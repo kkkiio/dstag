@@ -1,0 +1,27 @@
+CREATE TABLE IF NOT EXISTS threads (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    alias VARCHAR(255),
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW(),
+    CONSTRAINT threads_alias_unique UNIQUE (alias)
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    thread_id INTEGER REFERENCES threads(id),
+    content_snapshot TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS triggers (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    reason VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS trigger_messages (
+    trigger_id INTEGER REFERENCES triggers(id) PRIMARY KEY,
+    message_id INTEGER REFERENCES messages(id) PRIMARY KEY
+);
