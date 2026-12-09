@@ -50,14 +50,15 @@ erDiagram
     }
     Source ||--o{ Thread : "contains"
 
-    QuickFilterPolicy {
+    FilterPolicy {
         int id
         int source_id
-        string condition "regex | js"
+        string condition "regex | js | ai_classify"
         json config "condition-specific configuration"
         bool is_active
+        bool skip_record "Skip persist messages that matched this filter"
     }
-    Source ||--o{ QuickFilterPolicy : "has"
+    Source ||--o{ FilterPolicy : "has"
 
     Message {
         int id
