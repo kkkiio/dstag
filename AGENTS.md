@@ -53,10 +53,6 @@ Use `apps/` for deployable processes and `packages/` for libraries imported by t
 
 ## Policies & Mandatory Rules
 
-When implementing backend domain behavior, use Effect services and layers. When Effect API usage is uncertain, read the locally installed documentation in `node_modules/effect/AGENTS.md` and `node_modules/effect/ai-docs/` before writing code.
-
-When writing or changing database tests, use PGlite for fast tests and keep PostgreSQL as the production database contract; do not treat PGlite as the production database.
-
 ### No Comments
 
 No implementation comments in the code, write API docs comments only.

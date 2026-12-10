@@ -15,6 +15,8 @@ https://github.com/botiverse/oar
 
 https://hatchery.build/blog/the-bitter-lesson-for-agent-memory
 
+https://github.com/clavia-labs/agent-memory-benchmarks
+
 ## Message Modeling
 
 https://github.com/satorijs/satori ?
