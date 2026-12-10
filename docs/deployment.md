@@ -105,6 +105,23 @@ kubectl -n ds-tag create secret docker-registry ghcr-pull \
   --docker-password='<redacted>'
 ```
 
+For the free SWE-2.1 worker (`WORKER_BACKEND=devin-acp`), the server image
+includes the pinned Linux arm64 Devin CLI bundle, but the CLI still needs the
+user's interactive cloud credentials. Create the auth secret from the local
+files without committing them:
+
+```bash
+kubectl -n ds-tag create secret generic devin-cli-auth \
+  --from-file=credentials.toml=$HOME/.local/share/devin/credentials.toml \
+  --from-file=config.json=$HOME/.config/devin/config.json
+```
+
+Then set `server.devinCliSecret=devin-cli-auth`,
+`server.env.WORKER_BACKEND=devin-acp`, and optionally
+`server.env.DEVIN_WORKER_MODEL=swe-2-1-high`. The `devin` CLI stores logs and
+runtime state in the writable home directory; only the two auth files are
+mounted read-only.
+
 ## 3. Install / upgrade
 
 ```bash
@@ -114,6 +131,9 @@ helm upgrade --install ds-tag deploy/helm/ds-tag \
   --set global.imagePullSecrets[0]=ghcr-pull \
   --set imageTag=$TAG \
   --set server.secrets.existingSecret=ds-tag-app \
+  --set server.devinCliSecret=devin-cli-auth \
+  --set server.env.WORKER_BACKEND=devin-acp \
+  --set server.env.DEVIN_WORKER_MODEL=swe-2-1-high \
   --set postgresql.auth.existingSecret=ds-tag-postgres
 ```
 
@@ -150,8 +170,9 @@ Server env vars consumed by `apps/server/src/config.ts`: `PORT`,
 `DATABASE_URL` (falls back to embedded PGlite persisted at
 `DS_TAG_PGLITE_DIR` when unset), `ROUTER_JOURNAL_DIR`, `ROUTER_POLL_MS`,
 `SCHEDULER_POLL_MS`, `ROUTER_POLICY_VERSION`, `WORKER_BACKEND`
-(`local`/`devin`), `DEVIN_SERVICE_TOKEN` (or `DEVIN_API_KEY`) +
-`DEVIN_ORG_ID`, and `DEEPSEEK_API_KEY`. Extra vars can be injected via the
+(`local`/`devin`/`devin-acp`), `DEVIN_WORKER_MODEL`, `DEVIN_SERVICE_TOKEN`
+(or `DEVIN_API_KEY`) + `DEVIN_ORG_ID` for the billed REST backend, and
+`DEEPSEEK_API_KEY`. Extra vars can be injected via the
 `server.env` map or the app secret.
 
 ### External database
