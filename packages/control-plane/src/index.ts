@@ -1,5 +1,7 @@
 export { Api } from "./api/Api.js"
 export { SystemApi } from "./api/System.js"
+export * from "./domain/RouterControlPlane.js"
 export * from "./domain/Runtime.js"
 export * from "./persistence/Rows.js"
 export { SqlAssignmentStore } from "./persistence/SqlAssignmentStore.js"
+export { SqlRouterControlPlane } from "./persistence/SqlRouterControlPlane.js"
