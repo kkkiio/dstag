@@ -24,19 +24,13 @@ export const TriggerAddressed = Schema.Literals(["mention", "direct"])
 export type TriggerAddressed = typeof TriggerAddressed.Type
 
 /**
- * Validates the durable role of a logical agent identity.
+ * Validates the role an agent session plays for its channel.
+ *
+ * A router session evaluates triggers and records routing decisions, a worker
+ * session executes one assignment, and a watchdog session monitors liveness.
  */
 export const AgentRole = Schema.Literals(["router", "worker", "watchdog"])
 export type AgentRole = typeof AgentRole.Type
-
-/**
- * Validates the role values formerly stored directly on agent sessions.
- *
- * This alias is retained for compatibility. New code should use `AgentRole`;
- * the session row reads its role through the referenced logical agent.
- */
-export const AgentSessionRole = AgentRole
-export type AgentSessionRole = AgentRole
 
 /**
  * Validates the operational status of an agent session.
@@ -236,35 +230,20 @@ export const Trigger = Schema.Struct({
 export type Trigger = typeof Trigger.Type
 
 /**
- * Validates the control-plane representation of a long-lived logical agent.
+ * Validates the control-plane representation of one concrete agent run session.
  *
- * The agent owns durable identity, role, and configuration. AgentSessions are
- * rotatable operational episodes for one agent rather than independent logical
- * identities.
- */
-export const Agent = Schema.Struct({
-  id: DatabaseId,
-  channelId: DatabaseId,
-  alias: Schema.String,
-  role: AgentRole,
-  config: Schema.JsonObject,
-  createdAt: Schema.DateTimeUtc,
-  updatedAt: Schema.DateTimeUtc
-})
-export type Agent = typeof Agent.Type
-
-/**
- * Validates the control-plane representation of an agent session state machine.
- *
- * The session retains its channel as an operational routing denormalization;
- * the database enforces that it matches the referenced agent's channel.
+ * An agent session binds one continuous context and journal. Its lifecycle can
+ * start, resume, and end: crash recovery resumes the same session row, while a
+ * deliberate context reset creates a new session row. There is no long-lived
+ * agent identity behind the session; the role is a property of the session
+ * itself.
  */
 export const AgentSession = Schema.Struct({
   id: DatabaseId,
-  agentId: DatabaseId,
   channelId: DatabaseId,
   parentSessionId: Schema.NullOr(DatabaseId),
   alias: Schema.String,
+  role: AgentRole,
   status: AgentSessionStatus,
   summary: Schema.NullOr(Schema.String),
   stateSnapshot: Schema.JsonObject,

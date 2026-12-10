@@ -14,7 +14,6 @@ import {
   TicketOutcome,
   TicketStatus,
   TriggerAddressed,
-  type Agent,
   type AgentSession,
   type Assignment,
   type Channel,
@@ -51,20 +50,6 @@ export const ChannelRow = Schema.Struct({
   updated_at: Schema.DateTimeUtcFromDate
 })
 export type ChannelRow = typeof ChannelRow.Type
-
-/**
- * Validates a row read from the `agents` table.
- */
-export const AgentRow = Schema.Struct({
-  id: DatabaseBigIntId,
-  channel_id: DatabaseBigIntId,
-  alias: Schema.String,
-  role: AgentRole,
-  config: Schema.JsonObject,
-  created_at: Schema.DateTimeUtcFromDate,
-  updated_at: Schema.DateTimeUtcFromDate
-})
-export type AgentRow = typeof AgentRow.Type
 
 /**
  * Validates a row read from the `sources` table.
@@ -125,10 +110,10 @@ export type TriggerRow = typeof TriggerRow.Type
  */
 export const AgentSessionRow = Schema.Struct({
   id: DatabaseBigIntId,
-  agent_id: DatabaseBigIntId,
   channel_id: DatabaseBigIntId,
   parent_session_id: Schema.NullOr(DatabaseBigIntId),
   alias: Schema.String,
+  role: AgentRole,
   status: AgentSessionStatus,
   summary: Schema.NullOr(Schema.String),
   state_snapshot: Schema.JsonObject,
@@ -288,19 +273,6 @@ export const channelFromRow = (row: ChannelRow): Channel => ({
 })
 
 /**
- * Converts a validated agent row into its runtime representation.
- */
-export const agentFromRow = (row: AgentRow): Agent => ({
-  id: idText(row.id),
-  channelId: idText(row.channel_id),
-  alias: row.alias,
-  role: row.role,
-  config: row.config,
-  createdAt: row.created_at,
-  updatedAt: row.updated_at
-})
-
-/**
  * Converts a validated source row into its runtime representation.
  */
 export const sourceFromRow = (row: SourceRow): Source => ({
@@ -356,11 +328,11 @@ export const triggerFromRow = (row: TriggerRow): Trigger => ({
  */
 export const agentSessionFromRow = (row: AgentSessionRow): AgentSession => ({
   id: idText(row.id),
-  agentId: idText(row.agent_id),
   channelId: idText(row.channel_id),
   parentSessionId:
     row.parent_session_id === null ? null : idText(row.parent_session_id),
   alias: row.alias,
+  role: row.role,
   status: row.status,
   summary: row.summary,
   stateSnapshot: row.state_snapshot,

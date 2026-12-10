@@ -50,7 +50,6 @@ export type AppendSessionLogEntriesInput =
 /** Validates filters and cursor pagination input for `list_sessions`. */
 export const ListSessionsInput = Schema.Struct({
   channelId: Schema.optionalKey(DatabaseId),
-  agentId: Schema.optionalKey(DatabaseId),
   role: Schema.optionalKey(AgentRole),
   cursor: Schema.optionalKey(Schema.String),
   limit: Schema.optionalKey(PositiveInt)
@@ -117,9 +116,7 @@ export interface AppendSessionLogEntriesResult {
 /** Summary row returned by the fixed `list_sessions` memory operation. */
 export interface SessionLogSessionSummary {
   readonly sessionId: string
-  readonly agentId: string
   readonly channelId: string
-  readonly agentAlias: string
   readonly sessionAlias: string
   readonly role: typeof AgentRole.Type
   readonly status: typeof AgentSessionStatus.Type
@@ -194,9 +191,7 @@ const CursorPayload = Schema.Struct({
 
 const SessionSummaryRow = Schema.Struct({
   session_id: DatabaseBigIntId,
-  agent_id: DatabaseBigIntId,
   channel_id: DatabaseBigIntId,
-  agent_alias: Schema.String,
   session_alias: Schema.String,
   role: AgentRole,
   status: AgentSessionStatus,
@@ -254,9 +249,7 @@ const summaryFromRow = (
   row: typeof SessionSummaryRow.Type
 ): SessionLogSessionSummary => ({
   sessionId: row.session_id.toString(),
-  agentId: row.agent_id.toString(),
   channelId: row.channel_id.toString(),
-  agentAlias: row.agent_alias,
   sessionAlias: row.session_alias,
   role: row.role,
   status: row.status,
@@ -476,16 +469,13 @@ const makeLayer = (configInput: SessionLogMemoryConfigInput) => {
             }
 
             const channelId = decoded.channelId ?? null
-            const agentId = decoded.agentId ?? null
             const role = decoded.role ?? null
             const cursorActivityAt = cursorPayload?.activityAt ?? null
             const cursorSessionId = cursorPayload?.sessionId ?? null
             const rows = yield* sql`
             SELECT
               s.session_id,
-              s.agent_id,
               s.channel_id,
-              s.agent_alias,
               s.session_alias,
               s.role,
               s.status,
@@ -507,7 +497,6 @@ const makeLayer = (configInput: SessionLogMemoryConfigInput) => {
               s.ended_at
             FROM session_log_session_summaries s
             WHERE (${channelId}::bigint IS NULL OR s.channel_id = ${channelId}::bigint)
-              AND (${agentId}::bigint IS NULL OR s.agent_id = ${agentId}::bigint)
               AND (${role}::text IS NULL OR s.role = ${role}::text)
               AND (
                 ${cursorActivityAt}::timestamptz IS NULL

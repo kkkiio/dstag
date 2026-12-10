@@ -428,12 +428,9 @@ export const SqlRouterControlPlane = (
               const sessions = yield* sql<{ readonly id: string }>`
                 SELECT s.id::text AS id
                 FROM agent_sessions s
-                JOIN agents a
-                  ON a.id = s.agent_id
-                 AND a.channel_id = s.channel_id
                 WHERE s.id = ${routerSessionId}::bigint
                   AND s.channel_id = ${channelId}::bigint
-                  AND a.role = 'router'
+                  AND s.role = 'router'
                 FOR UPDATE OF s
               `
               if (sessions.length === 0) {
