@@ -419,28 +419,30 @@ describe("SqlAssignmentStore", () => {
             readonly sequence: number
             readonly entry_type: string
             readonly custom_type: string | null
+            readonly role: string | null
             readonly content: string | null
             readonly raw_data: Record<string, unknown>
           }>`
-        SELECT sequence, entry_type, custom_type, content, raw_data
+        SELECT sequence, entry_type, custom_type, role, content, raw_data
         FROM session_logs
         WHERE session_id = 2
         ORDER BY sequence
       `
           assert.strictEqual(logs.length, 2)
           assert.strictEqual(logs[0]?.sequence, 1)
-          assert.strictEqual(logs[0]?.entry_type, "custom")
+          assert.strictEqual(logs[0]?.entry_type, "message")
+          assert.strictEqual(logs[0]?.role, "assistant")
+          assert.strictEqual(logs[0]?.custom_type, null)
           assert.strictEqual(logs[0]?.content, "I am reading the failing logs")
-          assert.strictEqual(logs[0]?.custom_type, "ds-tag.worker.message")
-          assert.deepStrictEqual(logs[0]?.raw_data.data, {
+          assert.deepStrictEqual(logs[0]?.raw_data.metadata, {
             eventId: "event-1",
             source: "worker",
-            createdAt: 1700000001,
-            raw: { nested: true }
+            createdAt: 1700000001
           })
           assert.strictEqual(logs[1]?.sequence, 2)
           assert.strictEqual(logs[1]?.entry_type, "custom")
-          assert.strictEqual(logs[1]?.custom_type, "ds-tag.worker.observation")
+          assert.strictEqual(logs[1]?.custom_type, "ds-tag.worker.status")
+          assert.strictEqual(logs[1]?.content, "Worker waiting")
 
           const tickets = yield* sql<{
             readonly status: string
@@ -451,6 +453,23 @@ describe("SqlAssignmentStore", () => {
         WHERE id = 1
       `
           assert.deepStrictEqual(tickets, [{ status: "open", outcome: null }])
+
+          yield* store.recordObservation({
+            assignmentId: "1",
+            observation: {
+              status: "waiting",
+              messages: [],
+              cursor: "cursor-1"
+            }
+          })
+          const logCountAfterRepeatedStatus = yield* sql<{
+            readonly count: number
+          }>`
+        SELECT COUNT(*)::int AS count
+        FROM session_logs
+        WHERE session_id = 2
+      `
+          assert.strictEqual(logCountAfterRepeatedStatus[0]?.count, 2)
 
           yield* store.recordObservation({
             assignmentId: "1",

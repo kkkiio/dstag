@@ -22,7 +22,7 @@
       "path": "../../packages/agents-router"
     },
     {
-      "path": "../../packages/agents-devin"
+      "path": "../../packages/agents-devin-acp"
     },
     {
       "path": "../../packages/source-web"

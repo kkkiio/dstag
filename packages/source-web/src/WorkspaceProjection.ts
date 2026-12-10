@@ -104,16 +104,6 @@ interface OutboxRow {
   readonly created_at: Date
 }
 
-interface WorkerLogRow {
-  readonly entry_id: string
-  readonly session_alias: string
-  readonly assignment_id: string
-  readonly ticket_id: string
-  readonly thread_id: string
-  readonly content: string
-  readonly entry_at: Date
-}
-
 interface AgentSessionRow {
   readonly id: string
   readonly channel_id: string
@@ -159,9 +149,8 @@ const sortItems = (items: Array<ConversationItemDto>) =>
  * Assembles channels, threads (root trigger plus replies mixing triggers,
  * outbox replies, and synthesized eval/decision/mandate/assignment items),
  * agent sessions, and assignments directly from control-plane tables. Worker
- * `session_logs` content on assignment-bound sessions is projected as
- * `assignment` items so worker progress and reports appear inside the
- * originating thread.
+ * execution details remain in `session_logs` for memory/search rather than
+ * being projected into the conversation timeline.
  */
 export class WorkspaceProjection extends Context.Service<
   WorkspaceProjection,
@@ -193,7 +182,6 @@ export class WorkspaceProjection extends Context.Service<
             assignmentRows,
             subscriptionRows,
             outboxRows,
-            workerLogRows,
             sessionRows
           ] = yield* Effect.all([
             sql<ChannelRow>`
@@ -305,22 +293,6 @@ export class WorkspaceProjection extends Context.Service<
               o.created_at
             FROM outbox_messages o
             ORDER BY o.id
-          `,
-            sql<WorkerLogRow>`
-            SELECT
-              sl.entry_id,
-              s.alias AS session_alias,
-              a.id::text AS assignment_id,
-              t.id::text AS ticket_id,
-              t.origin_thread_id::text AS thread_id,
-              sl.content,
-              sl.entry_at
-            FROM session_logs sl
-            JOIN agent_sessions s ON s.id = sl.session_id
-            JOIN assignments a ON a.agent_session_id = s.id
-            JOIN tickets t ON t.id = a.ticket_id
-            WHERE sl.content IS NOT NULL
-            ORDER BY sl.session_id, sl.sequence
           `,
             sql<AgentSessionRow>`
             SELECT
@@ -497,24 +469,6 @@ export class WorkspaceProjection extends Context.Service<
                 ...(message.ticket_id === null
                   ? {}
                   : { ticketId: message.ticket_id })
-              }
-            })
-          }
-
-          for (const log of workerLogRows) {
-            const thread = threadRows.find((t) => t.id === log.thread_id)
-            if (thread === undefined) continue
-            pushItem({
-              id: `worker-log-${log.entry_id}-${log.assignment_id}`,
-              channelId: thread.channel_id,
-              threadId: log.thread_id,
-              authorId: workerAuthor,
-              createdAt: toIso(log.entry_at),
-              body: log.content,
-              kind: "assignment",
-              domainRefs: {
-                ticketId: log.ticket_id,
-                assignmentId: log.assignment_id
               }
             })
           }

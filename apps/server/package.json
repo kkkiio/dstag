@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@ds-tag/agents-devin": "workspace:*",
+    "@ds-tag/agents-devin-acp": "workspace:*",
     "@ds-tag/agents-router": "workspace:*",
     "@ds-tag/agents-scheduler": "workspace:*",
     "@ds-tag/control-plane": "workspace:*",

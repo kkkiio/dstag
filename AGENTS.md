@@ -13,7 +13,7 @@
 │   │   └── test/                 # Server/backend integration tests
 │   └── web/                      # React + Vite browser app
 ├── packages/
-│   ├── agents-devin/             # Devin cloud agent integration package
+│   ├── agents-devin-acp/         # Devin ACP worker integration package
 │   ├── agents-scheduler/         # Scheduler domain logic used by apps/server
 │   ├── control-plane/            # API definitions and control-plane domain logic
 │   │   └── migrations/           # PostgreSQL schema migrations

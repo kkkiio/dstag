@@ -426,49 +426,6 @@ export const devinAcpStdioConnector = (
       })
   })
 
-const WorkerReportSchema = Schema.Struct({
-  state: Schema.Literals([
-    "progress",
-    "waiting",
-    "ready",
-    "blocked",
-    "failed",
-    "dropped"
-  ]),
-  summary: Schema.String,
-  question: Schema.optional(Schema.NullOr(Schema.String)),
-  askedBy: Schema.optional(Schema.String),
-  answers: Schema.optional(Schema.String)
-})
-
-const isWorkerReport = Schema.is(WorkerReportSchema)
-
-const workerReportBlock = /<worker-report>\s*(\{[\s\S]*?)\s*<\/worker-report>/g
-
-/**
- * Extract the last `<worker-report>{...}</worker-report>` JSON block from
- * accumulated agent message text.
- *
- * Free Devin sessions do not support structured output, so workers report
- * durable status through this delimited convention. Returns `undefined` when
- * no valid block exists.
- */
-export const parseAcpWorkerReport = (
-  text: string
-): WorkerReport | undefined => {
-  let last: string | undefined
-  for (const match of text.matchAll(workerReportBlock)) {
-    last = match[1]
-  }
-  if (last === undefined) return undefined
-  try {
-    const parsed: unknown = JSON.parse(last)
-    return isWorkerReport(parsed) ? parsed : undefined
-  } catch {
-    return undefined
-  }
-}
-
 const cliModelAliases: Readonly<Record<string, string>> = {
   "swe-2-1-low": "devin-swe21-low",
   "swe-2-1-medium": "devin-swe21-medium",
@@ -547,8 +504,8 @@ interface BufferedEvent {
 interface AcpSessionState {
   readonly events: ReadonlyArray<BufferedEvent>
   readonly seq: number
-  readonly agentText: string
-  readonly report?: WorkerReport
+  readonly turnAgentText: string
+  readonly lastAgentMessage?: string
   readonly sessionStatus?: string
   readonly stopReason?: string
   readonly promptPending: number
@@ -567,7 +524,7 @@ interface AcpSession {
 const emptySessionState = (raw?: unknown): AcpSessionState => ({
   events: [],
   seq: 0,
-  agentText: "",
+  turnAgentText: "",
   promptPending: 0,
   connected: true,
   raw
@@ -585,11 +542,7 @@ const renderInput = (input: SchedulerInput) => {
   return `<input ${labels}>\n${input.text}\n</input>`
 }
 
-/**
- * Render the assignment prompt for ACP sessions. Unlike the REST adapter it
- * instructs the worker to report status through a `<worker-report>` JSON
- * block, because free Devin sessions cannot use `structured_output`.
- */
+/** Render the assignment prompt for ACP sessions. */
 export const renderAcpAssignmentPrompt = (
   input: StartWorkerAssignment
 ): string => {
@@ -602,16 +555,7 @@ export const renderAcpAssignmentPrompt = (
     input.mandateScope,
     "",
     "# Inputs",
-    inputs,
-    "",
-    "# Reporting",
-    "This session cannot use structured output. Report durable status by ending your message with exactly one block in this format whenever your status changes:",
-    "",
-    "<worker-report>",
-    '{"state":"progress","summary":"one sentence","question":null,"askedBy":"","answers":""}',
-    "</worker-report>",
-    "",
-    "state must be one of: progress while working, waiting when idle or waiting for more input, ready only when the result is ready for review, blocked or failed when a person must act, dropped when there is nothing useful to do. Always place the block last in your message."
+    inputs
   ].join("\n")
 }
 
@@ -643,59 +587,35 @@ const chunkText = (update: Record<string, unknown>): string => {
   return Predicate.isString(message) ? message : ""
 }
 
-const toWorkerMessage = (
-  kind: string,
-  update: Record<string, unknown>,
-  eventId: string,
-  createdAt: number
-): WorkerMessage | undefined => {
-  const meta = asRecord(update._meta) ?? {}
-  const base = { eventId, createdAt, raw: update }
-  switch (kind) {
-    case "agent_message_chunk":
-      return { ...base, source: "worker", text: chunkText(update) }
-    case "user_message_chunk":
-      return { ...base, source: "user", text: chunkText(update) }
-    case "agent_thought_chunk":
-      return {
-        ...base,
-        source: "worker",
-        text: `[thought] ${chunkText(update)}`
-      }
-    case "tool_call":
-    case "tool_call_update": {
-      const title = Predicate.isString(update.title) ? update.title : kind
-      const status = Predicate.isString(update.status)
-        ? ` (${update.status})`
-        : ""
-      return { ...base, source: "worker", text: `[tool] ${title}${status}` }
-    }
-    case "plan": {
-      const entries = Array.isArray(update.entries) ? update.entries : []
-      const text = entries
-        .map((entry) => asRecord(entry)?.title ?? asRecord(entry)?.content)
-        .filter(Predicate.isString)
-        .join("; ")
-      return { ...base, source: "worker", text: `[plan] ${text}` }
-    }
-    case "session_info_update": {
-      const eventType = meta["cognition.ai/eventType"]
-      return {
-        ...base,
-        source: "system",
-        text: Predicate.isString(eventType) ? eventType : "session_info_update"
-      }
-    }
-    case "config_option_update": {
-      const id = update.configId ?? update.id
-      return {
-        ...base,
-        source: "system",
-        text: `config ${Predicate.isString(id) ? id : "option"} updated`
-      }
-    }
-    default:
-      return undefined
+const appendMessageEvent = (
+  state: AcpSessionState,
+  sessionId: string,
+  source: WorkerMessage["source"],
+  text: string,
+  key: string
+): AcpSessionState => {
+  const seq = state.seq + 1
+  const createdAt = Date.now()
+  const eventId = `ds-tag/${sessionId}/${key}`
+  const update = {
+    "ds-tag/local": true,
+    kind: source === "user" ? "user_prompt" : "agent_turn",
+    text
+  }
+  const message: WorkerMessage = {
+    eventId,
+    source,
+    text,
+    createdAt,
+    raw: update
+  }
+  return {
+    ...state,
+    seq,
+    events: [
+      ...state.events.slice(-(maxBufferedEvents - 1)),
+      { seq, eventId, createdAt, update, message }
+    ]
   }
 }
 
@@ -710,24 +630,30 @@ const applyUpdate = (
   const kind = Predicate.isString(update.sessionUpdate)
     ? update.sessionUpdate
     : ""
-  const message = toWorkerMessage(kind, update, eventId, eventTimestamp(meta))
-  const agentText =
+  const turnAgentText =
     kind === "agent_message_chunk"
-      ? (state.agentText + chunkText(update)).slice(-maxAgentText)
-      : state.agentText
+      ? (state.turnAgentText + chunkText(update)).slice(-maxAgentText)
+      : state.turnAgentText
   const events = [
     ...state.events.slice(-(maxBufferedEvents - 1)),
-    { seq, eventId, createdAt: eventTimestamp(meta), update, message }
+    { seq, eventId, createdAt: eventTimestamp(meta), update }
   ]
   return {
     ...state,
     seq,
     events,
-    agentText,
-    report: parseAcpWorkerReport(agentText) ?? state.report,
+    turnAgentText,
     sessionStatus: sessionStatusFromMeta(meta) ?? state.sessionStatus,
     raw: update
   }
+}
+
+const reportForState = (state: AcpSessionState): WorkerReport | undefined => {
+  if (state.stopReason !== "end_turn" || state.lastAgentMessage === undefined) {
+    return undefined
+  }
+  const summary = state.lastAgentMessage.trim()
+  return summary.length > 0 ? { state: "ready", summary } : undefined
 }
 
 const deriveStatus = (state: AcpSessionState): WorkerStatus => {
@@ -737,18 +663,12 @@ const deriveStatus = (state: AcpSessionState): WorkerStatus => {
   if (state.sessionStatus === "exit") return "finished"
   if (state.sessionStatus === "suspended") return "suspended"
   if (state.promptPending > 0) return "running"
-  switch (state.report?.state) {
-    case "waiting":
-    case "blocked":
-      return "waiting"
-    case "failed":
-      return "failed"
-    case "ready":
-    case "dropped":
-      return "finished"
-    default:
-      return "running"
+  if (state.stopReason === "end_turn") return "finished"
+  if (state.stopReason === "error" || state.stopReason === "cancelled") {
+    return "failed"
   }
+  if (state.sessionStatus === "idle") return "waiting"
+  return "running"
 }
 
 const workerError =
@@ -851,17 +771,28 @@ const buildWorker = (
 
     const sendPrompt = Effect.fnUntraced(function* (
       session: AcpSession,
-      text: string
+      text: string,
+      key: string
     ) {
       const dispatched = yield* session.connection.send("session/prompt", {
         sessionId: session.sessionId,
         prompt: [{ type: "text", text }]
       })
-      yield* Ref.update(session.state, (state) => ({
-        ...state,
-        promptPending: state.promptPending + 1,
-        turnError: undefined
-      }))
+      yield* Ref.update(session.state, (state) =>
+        appendMessageEvent(
+          {
+            ...state,
+            turnAgentText: state.promptPending > 0 ? state.turnAgentText : "",
+            promptPending: state.promptPending + 1,
+            stopReason: undefined,
+            turnError: undefined
+          },
+          session.sessionId,
+          "user",
+          text,
+          `user-${key}`
+        )
+      )
       yield* Effect.forkIn(
         dispatched.await.pipe(
           Effect.onExit((exit) =>
@@ -870,7 +801,8 @@ const buildWorker = (
                 const result = asRecord(exit.value)
                 const meta = asRecord(result?._meta) ?? {}
                 const stopReason = result?.stopReason
-                return {
+                const text = state.turnAgentText.trim()
+                const settled = {
                   ...state,
                   promptPending: Math.max(0, state.promptPending - 1),
                   stopReason: Predicate.isString(stopReason)
@@ -878,8 +810,20 @@ const buildWorker = (
                     : state.stopReason,
                   sessionStatus:
                     sessionStatusFromMeta(meta) ?? state.sessionStatus,
+                  lastAgentMessage:
+                    text.length > 0 ? text : state.lastAgentMessage,
+                  turnAgentText: "",
                   raw: result ?? state.raw
                 }
+                return text.length > 0
+                  ? appendMessageEvent(
+                      settled,
+                      session.sessionId,
+                      "worker",
+                      text,
+                      `agent-${key}`
+                    )
+                  : settled
               }
               return {
                 ...state,
@@ -1140,9 +1084,11 @@ const buildWorker = (
       const session = yield* newSession(resolved).pipe(
         Effect.mapError(workerError("start"))
       )
-      yield* sendPrompt(session, renderAcpAssignmentPrompt(input)).pipe(
-        Effect.mapError(workerError("start.prompt"))
-      )
+      yield* sendPrompt(
+        session,
+        renderAcpAssignmentPrompt(input),
+        `assignment-${input.assignmentId}`
+      ).pipe(Effect.mapError(workerError("start.prompt")))
       return {
         binding: { type: "devin-acp", id: session.sessionId },
         raw: { sessionId: session.sessionId }
@@ -1154,7 +1100,7 @@ const buildWorker = (
       input: SchedulerInput
     ) {
       const session = yield* ensureSession(binding)
-      yield* sendPrompt(session, renderInput(input)).pipe(
+      yield* sendPrompt(session, renderInput(input), `input-${input.id}`).pipe(
         Effect.mapError(workerError("send.prompt"))
       )
     })
@@ -1179,7 +1125,7 @@ const buildWorker = (
       const last = state.events[state.events.length - 1]
       return {
         status: deriveStatus(state),
-        report: state.report,
+        report: reportForState(state),
         messages,
         cursor: last?.eventId ?? cursor,
         raw: state.raw
@@ -1229,13 +1175,12 @@ export const devinAcpWorkerAgentWithConnector = (
 
 /**
  * WorkerAgent layer that drives Devin Cloud sessions over
- * `devin acp --cloud`, enabling free SWE-2.1 models which the v3 REST API
- * cannot start.
+ * `devin acp --cloud`.
  *
  * One `devin acp --cloud` child process is spawned per session. The spawned
  * CLI must already be authenticated (`devin auth login`). Bindings have
  * `{ type: "devin-acp", id }` where `id` is the cloud session id returned by
- * `session/new`, e.g. `devin-<hex>` — the same id the REST API uses.
+ * `session/new`, e.g. `devin-<hex>`.
  */
 export const devinAcpWorkerAgentLayer = (
   config: DevinAcpConfig = {}

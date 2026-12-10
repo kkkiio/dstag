@@ -302,19 +302,34 @@ export const SqlAssignmentStore: Layer.Layer<
       readonly sessionId: string
       readonly sequence: number
       readonly entryId: string
-      readonly customType: string
+      readonly entryType: "message" | "custom"
+      readonly customType?: string
+      readonly role?: string
       readonly content: string | null
       readonly data: unknown
     }) => {
       const entryAt = new Date().toISOString()
-      const rawData = {
-        type: "custom",
-        id: input.entryId,
-        parentId: null,
-        timestamp: entryAt,
-        customType: input.customType,
-        data: jsonValue(input.data)
-      }
+      const rawData =
+        input.entryType === "message"
+          ? {
+              type: "message",
+              id: input.entryId,
+              parentId: null,
+              timestamp: entryAt,
+              message: {
+                role: input.role ?? "system",
+                content: input.content ?? ""
+              },
+              metadata: jsonValue(input.data)
+            }
+          : {
+              type: "custom",
+              id: input.entryId,
+              parentId: null,
+              timestamp: entryAt,
+              customType: input.customType,
+              data: jsonValue(input.data)
+            }
       return sql`
         INSERT INTO session_logs (
           session_id,
@@ -334,9 +349,9 @@ export const SqlAssignmentStore: Layer.Layer<
           ${input.sequence},
           ${input.entryId},
           NULL,
-          'custom',
-          ${input.customType},
-          NULL,
+          ${input.entryType},
+          ${input.customType ?? null},
+          ${input.role ?? null},
           ${input.content},
           ${jsonText(rawData)}::jsonb,
           FALSE,
@@ -469,6 +484,22 @@ export const SqlAssignmentStore: Layer.Layer<
               snapshotPatch.cursor = observation.cursor
             }
 
+            let sequence = yield* lockSession("recordObservation", sessionId)
+            const previousRows = yield* sql<{
+              readonly worker_status: string | null
+            }>`
+              SELECT state_snapshot ->> 'workerStatus' AS worker_status
+              FROM agent_sessions
+              WHERE id = ${sessionId}::bigint
+            `
+            const previousWorkerStatus = previousRows[0]?.worker_status ?? null
+            if (
+              previousWorkerStatus === observation.status &&
+              observation.messages.length === 0
+            ) {
+              return
+            }
+
             yield* sql`
               UPDATE agent_sessions
               SET
@@ -512,38 +543,43 @@ export const SqlAssignmentStore: Layer.Layer<
               WHERE id = ${assignmentId}::bigint
             `
 
-            let sequence = yield* lockSession("recordObservation", sessionId)
-
             for (const message of observation.messages) {
+              const role =
+                message.source === "worker"
+                  ? "assistant"
+                  : message.source === "user"
+                    ? "user"
+                    : "system"
               yield* appendSessionLog({
                 sessionId,
                 sequence,
                 entryId: `worker-message-${message.eventId}`,
-                customType: "ds-tag.worker.message",
+                entryType: "message",
+                role,
                 content: message.text,
                 data: {
                   eventId: message.eventId,
                   source: message.source,
-                  createdAt: message.createdAt,
-                  raw: jsonValue(message.raw)
+                  createdAt: message.createdAt
                 }
               })
               sequence += 1
             }
 
-            yield* appendSessionLog({
-              sessionId,
-              sequence,
-              entryId: `worker-observation-${assignmentId}-${sequence}`,
-              customType: "ds-tag.worker.observation",
-              content: report?.summary ?? `Worker ${observation.status}`,
-              data: {
-                status: observation.status,
-                report: report === undefined ? null : jsonValue(report),
-                cursor: observation.cursor ?? null,
-                raw: jsonValue(observation.raw)
-              }
-            })
+            if (previousWorkerStatus !== observation.status) {
+              yield* appendSessionLog({
+                sessionId,
+                sequence,
+                entryId: `worker-status-${assignmentId}-${sequence}`,
+                entryType: "custom",
+                customType: "ds-tag.worker.status",
+                content: `Worker ${observation.status}`,
+                data: {
+                  status: observation.status,
+                  cursor: observation.cursor ?? null
+                }
+              })
+            }
           })
         )
       },
@@ -586,6 +622,7 @@ export const SqlAssignmentStore: Layer.Layer<
                 sessionId: context.agent_session_id,
                 sequence,
                 entryId: `worker-failure-${assignmentId}-${sequence}`,
+                entryType: "custom",
                 customType: "ds-tag.worker.failure",
                 content: `${input.operation}: ${input.message}`,
                 data: {

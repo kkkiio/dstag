@@ -31,8 +31,8 @@ Check migration job logs:
 {{- if not .Values.server.secrets.existingSecret }}
 {{- if not .Values.server.secrets.create }}
 WARNING: no app secret configured. Set server.secrets.existingSecret
-(e.g. a Secret containing DEEPSEEK_API_KEY, DEVIN_SERVICE_TOKEN,
-DEVIN_ORG_ID) or server.secrets.create + stringData before agent
+(e.g. a Secret containing DEEPSEEK_API_KEY, DEVIN_ORG_ID)
+or server.secrets.create + stringData before agent
 features will work.
 {{- end }}
 {{- end }}

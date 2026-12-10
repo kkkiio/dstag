@@ -25,7 +25,10 @@ describe("DevinAcpWorkerAgent (live devin acp --cloud)", () => {
         const deadline = Date.now() + Duration.toMillis(Duration.minutes(3))
         while (
           Date.now() < deadline &&
-          (observation === undefined || observation.messages.length === 0)
+          (observation === undefined ||
+            !observation.messages.some(
+              (message) => message.source === "worker"
+            ))
         ) {
           yield* Effect.sleep("2 seconds")
           observation = yield* worker.observe(
@@ -34,7 +37,9 @@ describe("DevinAcpWorkerAgent (live devin acp --cloud)", () => {
           )
         }
         assert.isDefined(observation)
-        assert.ok(observation!.messages.length > 0)
+        assert.ok(
+          observation!.messages.some((message) => message.source === "worker")
+        )
 
         yield* worker.terminate(started.binding)
       }).pipe(

@@ -50,9 +50,9 @@ importers:
 
   apps/server:
     dependencies:
-      '@ds-tag/agents-devin':
+      '@ds-tag/agents-devin-acp':
         specifier: workspace:*
-        version: link:../../packages/agents-devin
+        version: link:../../packages/agents-devin-acp
       '@ds-tag/agents-router':
         specifier: workspace:*
         version: link:../../packages/agents-router
@@ -134,7 +134,7 @@ importers:
         specifier: 8.4.1
         version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0)
 
-  packages/agents-devin:
+  packages/agents-devin-acp:
     dependencies:
       '@ds-tag/agents-scheduler':
         specifier: workspace:*

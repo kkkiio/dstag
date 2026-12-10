@@ -35,7 +35,7 @@ export const loadDotEnv = (path = resolve(process.cwd(), ".env")): void => {
   }
 }
 
-export type WorkerBackend = "local" | "devin" | "devin-acp"
+export type WorkerBackend = "local" | "devin-acp"
 
 /** Resolved runtime configuration for the ds-tag server process. */
 export interface ServerConfig {
@@ -51,10 +51,6 @@ export interface ServerConfig {
     readonly model: string
     readonly orgId?: string
   }
-  readonly devin?: {
-    readonly apiKey: string
-    readonly orgId: string
-  }
 }
 
 const positiveInt = (value: string | undefined, fallback: number): number => {
@@ -68,31 +64,16 @@ const positiveInt = (value: string | undefined, fallback: number): number => {
  *
  * `DATABASE_URL` selects PostgreSQL; without it an embedded PGlite database is
  * used (persisted under `DS_TAG_PGLITE_DIR` when set). `WORKER_BACKEND` is
- * `local`, `devin`, or `devin-acp`; the default `auto` uses the billed REST Devin backend only when
- * `DEVIN_SERVICE_TOKEN` or `DEVIN_API_KEY` and `DEVIN_ORG_ID` are both present.
- * Secret values are returned in the config object but never printed.
+ * `local` or `devin-acp`; the default is `local`. Secret values are returned
+ * in the config object but never printed.
  */
 export const loadServerConfig = (
   env: NodeJS.ProcessEnv = process.env
 ): ServerConfig => {
-  const devinApiKey = env.DEVIN_SERVICE_TOKEN ?? env.DEVIN_API_KEY
   const devinOrgId = env.DEVIN_ORG_ID
-  const devinConfigured =
-    devinApiKey !== undefined &&
-    devinApiKey.length > 0 &&
-    devinOrgId !== undefined &&
-    devinOrgId.length > 0
   const backendEnv = env.WORKER_BACKEND
   const workerBackend: WorkerBackend =
-    backendEnv === "local"
-      ? "local"
-      : backendEnv === "devin-acp"
-        ? "devin-acp"
-        : backendEnv === "devin" && devinConfigured
-          ? "devin"
-          : devinConfigured
-            ? "devin"
-            : "local"
+    backendEnv === "devin-acp" ? "devin-acp" : "local"
 
   return {
     port: positiveInt(env.PORT, 3000),
@@ -118,10 +99,6 @@ export const loadServerConfig = (
               ? { orgId: devinOrgId }
               : {})
           }
-        : undefined,
-    devin:
-      workerBackend === "devin" && devinConfigured
-        ? { apiKey: devinApiKey, orgId: devinOrgId }
         : undefined
   }
 }

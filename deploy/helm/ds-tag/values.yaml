@@ -35,7 +35,7 @@ server:
   env: {}
   secrets:
     # Name of a pre-created Secret holding app env vars
-    # (DEEPSEEK_API_KEY, DEVIN_SERVICE_TOKEN, DEVIN_ORG_ID, ...).
+    # (DEEPSEEK_API_KEY, DEVIN_ORG_ID, ...).
     existingSecret: ""
     # Alternatively let the chart create the Secret from stringData below.
     # Supply stringData via a local-only values file or --set; never commit it.

@@ -194,11 +194,11 @@ describe("server end-to-end loop", () => {
             ),
             "expected a decision item mentioning the created ticket"
           )
-          assert.isTrue(
+          assert.isFalse(
             bodies.some((body) =>
               body.includes('Finished "Investigate the failed deploy"')
             ),
-            "expected the simulated worker report inside the thread"
+            "worker execution details should stay out of the conversation timeline"
           )
 
           const roles = workspace.agentSessions.map((session) => session.role)

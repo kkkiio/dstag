@@ -1,8 +1,5 @@
 import { NodeHttpServer } from "@effect/platform-node"
-import {
-  devinAcpWorkerAgentNodeLayer,
-  devinWorkerAgentLayer
-} from "@ds-tag/agents-devin"
+import { devinAcpWorkerAgentNodeLayer } from "@ds-tag/agents-devin-acp"
 import { piRouterAgentLayer } from "@ds-tag/agents-router"
 import { AgentsScheduler } from "@ds-tag/agents-scheduler"
 import type { WorkerAgent } from "@ds-tag/agents-scheduler"
@@ -132,12 +129,7 @@ export const makeServerLayer = (
             ? { orgId: config.devinAcp.orgId }
             : {})
         })
-      : config.workerBackend === "devin" && config.devin !== undefined
-        ? devinWorkerAgentLayer({
-            apiKey: config.devin.apiKey,
-            orgId: config.devin.orgId
-          })
-        : localWorkerLayer())
+      : localWorkerLayer())
   const SchedulerLive = AgentsScheduler.layer({
     pollInterval: `${config.schedulerPollMs} millis`
   }).pipe(Layer.provide(WorkerLive), Layer.provide(AssignmentStoreLive))

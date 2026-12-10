@@ -14,6 +14,6 @@ const schedulerLayer = AgentsScheduler.layer({
 
 ## Supported Agents
 
-- [x] Devin Cloud through `@ds-tag/agents-devin`
+- [x] Devin Cloud through `@ds-tag/agents-devin-acp`
 - [ ] Codex Cloud
 - [ ] Kubernetes Job Agent

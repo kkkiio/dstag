@@ -5,7 +5,6 @@ import {
   DevinAcpError,
   devinAcpWorkerAgentWithConnector,
   normalizeAcpModel,
-  parseAcpWorkerReport,
   type DevinAcpConnection,
   type DevinAcpConnector,
   type DevinAcpNotification
@@ -248,7 +247,7 @@ describe("DevinAcpWorkerAgent", () => {
         }
         assert.strictEqual(prompt.sessionId, "devin-fake-1")
         assert.match(prompt.prompt[0]!.text, /Investigate the issue/)
-        assert.match(prompt.prompt[0]!.text, /<worker-report>/)
+        assert.isFalse(/<worker-report>/.test(prompt.prompt[0]!.text))
       })
     )
   )
@@ -266,89 +265,105 @@ describe("DevinAcpWorkerAgent", () => {
     )
   )
 
-  it.live("observes streamed messages with durable event ids and cursor", () =>
-    withWorker(defaultHandler(), ({ worker, fakes }) =>
-      Effect.gen(function* () {
-        const started = yield* worker.start(assignment)
-        const fake = fakes[0]!
-
-        fake.push(
-          agentChunk(
-            "devin-fake-1",
-            "event-1",
-            'working <worker-report>{"state":"progress","summary":"halfway"}</worker-report>'
+  it.live("aggregates stream chunks into pi-style turn messages", () =>
+    Effect.gen(function* () {
+      const gate = yield* Deferred.make<void>()
+      yield* withWorker(
+        defaultHandler({
+          "session/prompt": Deferred.await(gate).pipe(
+            Effect.as({ stopReason: "end_turn" })
           )
-        )
-        fake.push(agentChunk("devin-fake-1", "event-2", "still working"))
+        }),
+        ({ worker, fakes }) =>
+          Effect.gen(function* () {
+            const started = yield* worker.start(assignment)
+            const fake = fakes[0]!
+            yield* eventually(
+              50,
+              () =>
+                Effect.sync(() =>
+                  fake.calls.some((call) => call.method === "session/prompt")
+                ),
+              Boolean
+            )
 
-        const first = yield* eventually(
-          50,
-          () => worker.observe(started.binding),
-          (observation) => observation.messages.length >= 2
-        )
-        assert.deepStrictEqual(
-          first.messages.map((message) => message.eventId),
-          ["event-1", "event-2"]
-        )
-        assert.strictEqual(first.messages[0]!.source, "worker")
-        assert.strictEqual(first.messages[0]!.createdAt, 1767225600000)
-        assert.deepStrictEqual(first.report, {
-          state: "progress",
-          summary: "halfway"
-        })
-        assert.strictEqual(first.cursor, "event-2")
+            fake.push(agentChunk("devin-fake-1", "event-1", "working "))
+            fake.push(agentChunk("devin-fake-1", "event-2", "still working"))
 
-        fake.push(agentChunk("devin-fake-1", "event-3", "done"))
-        const second = yield* eventually(
-          50,
-          () => worker.observe(started.binding, first.cursor),
-          (observation) => observation.messages.length >= 1
-        )
-        assert.deepStrictEqual(
-          second.messages.map((message) => message.eventId),
-          ["event-3"]
-        )
-        assert.strictEqual(second.cursor, "event-3")
-      })
-    )
+            yield* eventually(
+              50,
+              () => worker.observe(started.binding),
+              (observation) => observation.cursor === "event-2"
+            )
+            const before = yield* worker.observe(started.binding)
+            assert.strictEqual(before.status, "running")
+            assert.strictEqual(before.messages[0]!.source, "user")
+            assert.match(before.messages[0]!.text, /Investigate the issue/)
+            assert.isUndefined(before.report)
+
+            yield* Deferred.succeed(gate, undefined)
+            const finished = yield* eventually(
+              50,
+              () => worker.observe(started.binding, before.cursor),
+              (observation) =>
+                observation.messages.some(
+                  (message) => message.source === "worker"
+                )
+            )
+            const workerMessages = finished.messages.filter(
+              (message) => message.source === "worker"
+            )
+            assert.strictEqual(workerMessages.length, 1)
+            assert.strictEqual(workerMessages[0]!.text, "working still working")
+            assert.strictEqual(finished.status, "finished")
+            assert.strictEqual(
+              finished.report?.summary,
+              "working still working"
+            )
+            assert.strictEqual(finished.cursor, workerMessages[0]!.eventId)
+
+            const after = yield* worker.observe(
+              started.binding,
+              finished.cursor
+            )
+            assert.deepStrictEqual(after.messages, [])
+          })
+      )
+    })
   )
 
-  it.live("derives status from turn state and the latest report", () =>
-    withWorker(defaultHandler(), ({ worker, fakes }) =>
-      Effect.gen(function* () {
-        const started = yield* worker.start(assignment)
-        const fake = fakes[0]!
-
-        fake.push(
-          agentChunk(
-            "devin-fake-1",
-            "event-1",
-            '<worker-report>{"state":"waiting","summary":"need input"}</worker-report>'
+  it.live("derives completion from the native prompt stop reason", () =>
+    Effect.gen(function* () {
+      const gate = yield* Deferred.make<void>()
+      yield* withWorker(
+        defaultHandler({
+          "session/prompt": Deferred.await(gate).pipe(
+            Effect.as({ stopReason: "end_turn" })
           )
-        )
-        const waiting = yield* eventually(
-          50,
-          () => worker.observe(started.binding),
-          (observation) => observation.status !== "running"
-        )
-        assert.strictEqual(waiting.status, "waiting")
+        }),
+        ({ worker, fakes }) =>
+          Effect.gen(function* () {
+            const started = yield* worker.start(assignment)
+            fakes[0]!.push(agentChunk("devin-fake-1", "event-1", "all done"))
+            const running = yield* eventually(
+              50,
+              () => worker.observe(started.binding),
+              (observation) => observation.messages.length >= 1
+            )
+            assert.strictEqual(running.status, "running")
 
-        fake.push(
-          agentChunk(
-            "devin-fake-1",
-            "event-2",
-            '<worker-report>{"state":"ready","summary":"all done"}</worker-report>'
-          )
-        )
-        const finished = yield* eventually(
-          50,
-          () => worker.observe(started.binding),
-          (observation) => observation.status === "finished"
-        )
-        assert.strictEqual(finished.status, "finished")
-        assert.strictEqual(finished.report?.summary, "all done")
-      })
-    )
+            yield* Deferred.succeed(gate, undefined)
+            const finished = yield* eventually(
+              50,
+              () => worker.observe(started.binding),
+              (observation) => observation.status === "finished"
+            )
+            assert.strictEqual(finished.status, "finished")
+            assert.strictEqual(finished.report?.state, "ready")
+            assert.strictEqual(finished.report?.summary, "all done")
+          })
+      )
+    })
   )
 
   it.live("sends follow-up inputs as prompts", () =>
@@ -423,7 +438,7 @@ describe("DevinAcpWorkerAgent", () => {
             yield* Deferred.succeed(gate, undefined)
             yield* Effect.sleep("100 millis")
             const settled = yield* worker.observe(started.binding)
-            assert.strictEqual(settled.status, "running")
+            assert.strictEqual(settled.status, "finished")
             assert.isUndefined(settled.report)
           })
       )
@@ -460,7 +475,7 @@ describe("DevinAcpWorkerAgent", () => {
             const observation = yield* eventually(
               50,
               () => worker.observe({ type: "devin-acp", id: "devin-old" }),
-              (o) => o.messages.length >= 1
+              (o) => o.cursor === "event-old-1"
             )
             const fake = fakes[0]!
             const methods = fake.calls.map((call) => call.method)
@@ -468,33 +483,11 @@ describe("DevinAcpWorkerAgent", () => {
               "initialize",
               "session/load"
             ])
-            assert.deepStrictEqual(
-              observation.messages.map((m) => m.eventId),
-              ["event-old-1"]
-            )
-            assert.strictEqual(observation.messages[0]!.text, "history")
+            assert.deepStrictEqual(observation.messages, [])
+            assert.strictEqual(observation.cursor, "event-old-1")
           })
       )
   )
-
-  it("parses the last worker-report block", () => {
-    const text =
-      'a <worker-report>{"state":"progress","summary":"one"}</worker-report> b ' +
-      '<worker-report>{"state":"ready","summary":"two"}</worker-report> c'
-    assert.deepStrictEqual(parseAcpWorkerReport(text), {
-      state: "ready",
-      summary: "two"
-    })
-    assert.isUndefined(parseAcpWorkerReport("no block"))
-    assert.isUndefined(
-      parseAcpWorkerReport("<worker-report>{invalid}</worker-report>")
-    )
-    assert.isUndefined(
-      parseAcpWorkerReport(
-        '<worker-report>{"state":"nope","summary":"x"}</worker-report>'
-      )
-    )
-  })
 
   it("normalizes CLI model aliases", () => {
     assert.strictEqual(normalizeAcpModel("swe-2-1-high"), "devin-swe21-high")
@@ -537,18 +530,15 @@ describe("DevinAcpWorkerAgent", () => {
       const observation = yield* eventually(
         50,
         () => worker.observe(started.binding),
-        (o) => fake.connections.length >= 2 && o.messages.length >= 1
+        (o) => fake.connections.length >= 2 && o.cursor === "event-re-1"
       )
       assert.strictEqual(fake.connections.length, 2)
       assert.deepStrictEqual(
         fake.connections[1]!.calls.map((call) => call.method).slice(0, 2),
         ["initialize", "session/load"]
       )
-      assert.deepStrictEqual(
-        observation.messages.map((m) => m.eventId),
-        ["event-re-1"]
-      )
-      assert.strictEqual(observation.messages[0]!.text, "resumed")
+      assert.deepStrictEqual(observation.messages, [])
+      assert.strictEqual(observation.cursor, "event-re-1")
     }).pipe(Effect.scoped)
   )
 })
