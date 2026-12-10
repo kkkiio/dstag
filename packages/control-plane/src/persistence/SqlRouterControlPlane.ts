@@ -15,7 +15,8 @@ import {
 import {
   DatabaseId,
   MandateStrength,
-  TriggerAddressed
+  TriggerAddressed,
+  type SessionLogEntryType
 } from "../domain/Runtime.js"
 
 const CandidateThreadRow = Schema.Struct({
@@ -72,6 +73,9 @@ const jsonValue = (value: unknown): Schema.Json => {
 }
 
 const jsonText = (value: unknown) => JSON.stringify(jsonValue(value))
+
+const nullableJsonText = (value: Schema.JsonObject | null | undefined) =>
+  value === null || value === undefined ? null : jsonText(value)
 
 const positiveInteger = (value: number | undefined, fallback: number) => {
   if (value === undefined || !Number.isFinite(value)) return fallback
@@ -370,20 +374,46 @@ export const SqlRouterControlPlane = (
         ...(row.is_human ? { human: true } : {})
       })
 
-      const appendSessionLog = (
-        sessionId: string,
-        sequence: number,
-        kind: string,
-        content: string | null,
-        rawData: unknown
-      ) => sql`
-        INSERT INTO session_logs (session_id, sequence, kind, content, raw_data)
-        VALUES (
-          ${sessionId}::bigint,
-          ${sequence},
-          ${kind},
-          ${content},
-          ${jsonText(rawData)}::jsonb
+      const appendSessionLog = (input: {
+        readonly sessionId: string
+        readonly sequence: number
+        readonly entryId: string
+        readonly parentEntryId: string | null
+        readonly entryType: SessionLogEntryType
+        readonly customType: string | null
+        readonly role: string | null
+        readonly content: string | null
+        readonly rawData: unknown
+        readonly truncated: boolean
+        readonly truncation: Schema.JsonObject | null
+        readonly entryAt: string | null
+      }) => sql`
+        INSERT INTO session_logs (
+          session_id,
+          sequence,
+          entry_id,
+          parent_entry_id,
+          entry_type,
+          custom_type,
+          role,
+          content,
+          raw_data,
+          truncated,
+          truncation,
+          entry_at
+        ) VALUES (
+          ${input.sessionId}::bigint,
+          ${input.sequence},
+          ${input.entryId},
+          ${input.parentEntryId},
+          ${input.entryType},
+          ${input.customType},
+          ${input.role},
+          ${input.content},
+          ${jsonText(input.rawData)}::jsonb,
+          ${input.truncated},
+          ${nullableJsonText(input.truncation)}::jsonb,
+          COALESCE(${input.entryAt}::timestamptz, NOW())
         )
       `
 
@@ -396,12 +426,15 @@ export const SqlRouterControlPlane = (
           return yield* sql.withTransaction(
             Effect.gen(function* () {
               const sessions = yield* sql<{ readonly id: string }>`
-                SELECT id::text AS id
-                FROM agent_sessions
-                WHERE id = ${routerSessionId}::bigint
-                  AND channel_id = ${channelId}::bigint
-                  AND role = 'router'
-                FOR UPDATE
+                SELECT s.id::text AS id
+                FROM agent_sessions s
+                JOIN agents a
+                  ON a.id = s.agent_id
+                 AND a.channel_id = s.channel_id
+                WHERE s.id = ${routerSessionId}::bigint
+                  AND s.channel_id = ${channelId}::bigint
+                  AND a.role = 'router'
+                FOR UPDATE OF s
               `
               if (sessions.length === 0) {
                 return yield* new RouterControlPlaneError({
@@ -578,31 +611,58 @@ export const SqlRouterControlPlane = (
                 WHERE session_id = ${routerSessionId}::bigint
               `
               let sequence = sequenceRows[0]?.next_sequence ?? 1
+              let leafEntryId: string | null = null
               for (const entry of evaluation.sessionLogs) {
-                yield* appendSessionLog(
-                  routerSessionId,
+                yield* appendSessionLog({
+                  sessionId: routerSessionId,
                   sequence,
-                  entry.kind,
-                  entry.text ?? entry.errorMessage ?? null,
-                  entry
-                )
+                  entryId: entry.entryId,
+                  parentEntryId: entry.parentEntryId ?? null,
+                  entryType: entry.entryType,
+                  customType: entry.customType ?? null,
+                  role: entry.role ?? null,
+                  content: entry.content ?? null,
+                  rawData: entry.rawData,
+                  truncated: entry.truncated ?? false,
+                  truncation: entry.truncation ?? null,
+                  entryAt: entry.entryAt ?? null
+                })
+                leafEntryId = entry.entryId
                 sequence += 1
               }
-              yield* appendSessionLog(
-                routerSessionId,
+
+              const decisionEntryId = `router-decision-${decisionRow.id}`
+              const decisionEntryAt = new Date().toISOString()
+              const decisionCustomType = "ds-tag.router.decision"
+              yield* appendSessionLog({
+                sessionId: routerSessionId,
                 sequence,
-                "router_decision",
-                `Router decision ${decision.kind} for thread ${threadId}`,
-                {
-                  eventType: "control_plane_decision",
-                  evalId: evalRow.id,
-                  decisionId: decisionRow.id,
-                  threadId,
-                  triggerIds,
-                  decisionKind: decision.kind,
-                  ticketId: ticketId ?? null
-                }
-              )
+                entryId: decisionEntryId,
+                parentEntryId: leafEntryId,
+                entryType: "custom",
+                customType: decisionCustomType,
+                role: null,
+                content: `Router decision ${decision.kind} for thread ${threadId}`,
+                rawData: {
+                  type: "custom",
+                  id: decisionEntryId,
+                  parentId: leafEntryId,
+                  timestamp: decisionEntryAt,
+                  customType: decisionCustomType,
+                  data: {
+                    eventType: "control_plane_decision",
+                    evalId: evalRow.id,
+                    decisionId: decisionRow.id,
+                    threadId,
+                    triggerIds,
+                    decisionKind: decision.kind,
+                    ticketId: ticketId ?? null
+                  }
+                },
+                truncated: false,
+                truncation: null,
+                entryAt: decisionEntryAt
+              })
 
               return {
                 threadId,

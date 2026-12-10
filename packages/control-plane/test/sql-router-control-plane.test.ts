@@ -41,15 +41,32 @@ const makeEvaluator = (
               })
             )
           }
+          const entryId = `runtime-event-${calls.length}`
+          const entryAt = new Date().toISOString()
           return Effect.succeed({
             responseText: response.responseText,
             sessionLogs: response.sessionLogs ?? [
               {
-                eventType: "message_end",
-                kind: "message",
+                entryId,
+                parentEntryId: null,
+                entryType: "custom",
+                customType: "ds-tag.runtime.message_end",
                 role: "assistant",
-                text: response.responseText,
-                truncated: false
+                content: response.responseText,
+                rawData: {
+                  type: "custom",
+                  id: entryId,
+                  parentId: null,
+                  timestamp: entryAt,
+                  customType: "ds-tag.runtime.message_end",
+                  data: {
+                    eventType: "message_end",
+                    messageRole: "assistant",
+                    text: response.responseText
+                  }
+                },
+                truncated: false,
+                entryAt
               }
             ]
           })
@@ -116,8 +133,12 @@ const seedRouterChain = Effect.gen(function* () {
     VALUES (1, 'thread-1', 'C123:1700000000.000001')
   `
   yield* sql`
-    INSERT INTO agent_sessions (channel_id, alias, role)
-    VALUES (1, 'router-1', 'router')
+    INSERT INTO agents (channel_id, alias, role)
+    VALUES (1, 'router-main', 'router')
+  `
+  yield* sql`
+    INSERT INTO agent_sessions (agent_id, channel_id, alias)
+    VALUES (1, 1, 'router-1')
   `
 })
 
@@ -296,21 +317,57 @@ describe("SqlRouterControlPlane", () => {
 
         const logs = yield* sql<{
           readonly sequence: number
-          readonly kind: string
+          readonly entry_id: string
+          readonly parent_entry_id: string | null
+          readonly entry_type: string
+          readonly custom_type: string | null
+          readonly role: string | null
           readonly content: string | null
+          readonly raw_data: Record<string, unknown>
         }>`
-          SELECT sequence, kind, content
+          SELECT
+            sequence,
+            entry_id,
+            parent_entry_id,
+            entry_type,
+            custom_type,
+            role,
+            content,
+            raw_data
           FROM session_logs
           WHERE session_id = 1
           ORDER BY sequence
         `
         assert.deepStrictEqual(
-          logs.map((log) => [log.sequence, log.kind]),
+          logs.map((log) => [
+            log.sequence,
+            log.entry_type,
+            log.custom_type,
+            log.parent_entry_id
+          ]),
           [
-            [1, "message"],
-            [2, "router_decision"]
+            [1, "custom", "ds-tag.runtime.message_end", null],
+            [2, "custom", "ds-tag.router.decision", "runtime-event-1"]
           ]
         )
+        assert.strictEqual(logs[0]?.role, "assistant")
+        assert.strictEqual(
+          logs[0]?.content,
+          '{"kind":"ignore","reason":["No action is needed"]}'
+        )
+        const decisionRawData = logs[1]?.raw_data
+        assert.strictEqual(decisionRawData?.type, "custom")
+        assert.strictEqual(decisionRawData?.id, "router-decision-1")
+        assert.strictEqual(decisionRawData?.parentId, "runtime-event-1")
+        assert.deepStrictEqual(decisionRawData?.data, {
+          eventType: "control_plane_decision",
+          evalId: "1",
+          decisionId: "1",
+          threadId: "1",
+          triggerIds: [triggerId],
+          decisionKind: "ignore",
+          ticketId: null
+        })
 
         const second = yield* controlPlane.processUnevaluated({
           channelId: "1",
@@ -584,6 +641,41 @@ describe("SqlRouterControlPlane", () => {
     )
   })
 
+  it.live("rejects a session whose agent is not a router", () => {
+    const evaluator = makeEvaluator([])
+
+    return runWithTestDatabase(
+      evaluator.layer,
+      Effect.gen(function* () {
+        yield* seedRouterChain
+        yield* insertTrigger({
+          alias: "trigger-1",
+          text: "@ds investigate",
+          occurredAt: "2024-01-01T00:00:00Z",
+          addressed: "mention"
+        })
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`UPDATE agents SET role = 'worker' WHERE id = 1`
+
+        const controlPlane = yield* RouterControlPlane
+        const error = yield* controlPlane
+          .processUnevaluated({
+            channelId: "1",
+            routerSessionId: "1"
+          })
+          .pipe(Effect.flip)
+
+        assert.strictEqual(error._tag, "RouterControlPlaneError")
+        if (error._tag === "RouterControlPlaneError") {
+          assert.strictEqual(error.operation, "processThread")
+          assert.include(error.message, "Router session 1 does not exist")
+        }
+        assert.strictEqual(evaluator.calls.length, 0)
+        assert.strictEqual((yield* tableCounts)?.evals, 0)
+      })
+    )
+  })
+
   it.live(
     "fails malformed decisions without persisting partial eval state",
     () => {
@@ -645,10 +737,21 @@ describe("SqlRouterControlPlane", () => {
           }),
           sessionLogs: [
             {
-              eventType: "message_end",
-              kind: "x".repeat(65),
+              entryId: "runtime-event-too-long",
+              parentEntryId: null,
+              entryType: "custom",
+              customType: "x".repeat(256),
               role: "assistant",
-              text: "too long for session_logs.kind"
+              content: "too long for session_logs.custom_type",
+              rawData: {
+                type: "custom",
+                id: "runtime-event-too-long",
+                parentId: null,
+                timestamp: "2024-01-01T00:00:00.000Z",
+                customType: "x".repeat(256),
+                data: { eventType: "message_end" }
+              },
+              entryAt: "2024-01-01T00:00:00.000Z"
             }
           ]
         }

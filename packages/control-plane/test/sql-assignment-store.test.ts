@@ -74,6 +74,10 @@ const seedAssignmentChain = Effect.gen(function* () {
     VALUES ('general', 'General')
   `
   yield* sql`
+    INSERT INTO agents (channel_id, alias, role)
+    VALUES (1, 'router-main', 'router')
+  `
+  yield* sql`
     INSERT INTO sources (channel_id, alias, type, name, is_default)
     VALUES (1, 'slack-main', 'slack', 'Main Slack', TRUE)
   `
@@ -93,8 +97,8 @@ const seedAssignmentChain = Effect.gen(function* () {
     VALUES (1, 1, TRUE)
   `
   yield* sql`
-    INSERT INTO agent_sessions (channel_id, alias, role)
-    VALUES (1, 'router-1', 'router')
+    INSERT INTO agent_sessions (agent_id, channel_id, alias)
+    VALUES (1, 1, 'router-1')
   `
   yield* sql`
     INSERT INTO evals (
@@ -148,8 +152,11 @@ describe("SqlAssignmentStore", () => {
         const sql = yield* SqlClient.SqlClient
 
         yield* sql`
-          INSERT INTO session_logs (session_id, sequence, kind, content, raw_data)
-          VALUES (1, 1, 'note', 'Router session created', '{"source":"test"}'::jsonb)
+          INSERT INTO session_logs (
+            session_id, sequence, entry_id, entry_type, custom_type, content, raw_data
+          ) VALUES (
+            1, 1, 'entry-1', 'custom', 'ds-tag.test.note', 'Router session created', '{"source":"test"}'::jsonb
+          )
         `
 
         const channelRows = yield* sql`SELECT * FROM channels WHERE id = 1`
@@ -414,23 +421,30 @@ describe("SqlAssignmentStore", () => {
 
           const logs = yield* sql<{
             readonly sequence: number
-            readonly kind: string
+            readonly entry_type: string
+            readonly custom_type: string | null
             readonly content: string | null
             readonly raw_data: Record<string, unknown>
           }>`
-        SELECT sequence, kind, content, raw_data
+        SELECT sequence, entry_type, custom_type, content, raw_data
         FROM session_logs
         WHERE session_id = 2
         ORDER BY sequence
       `
           assert.strictEqual(logs.length, 2)
           assert.strictEqual(logs[0]?.sequence, 1)
-          assert.strictEqual(logs[0]?.kind, "worker_message")
+          assert.strictEqual(logs[0]?.entry_type, "custom")
           assert.strictEqual(logs[0]?.content, "I am reading the failing logs")
-          assert.strictEqual(logs[0]?.raw_data.eventId, "event-1")
+          assert.strictEqual(logs[0]?.custom_type, "ds-tag.worker.message")
+          assert.deepStrictEqual(logs[0]?.raw_data.data, {
+            eventId: "event-1",
+            source: "worker",
+            createdAt: 1700000001,
+            raw: { nested: true }
+          })
           assert.strictEqual(logs[1]?.sequence, 2)
-          assert.strictEqual(logs[1]?.kind, "worker_observation")
-          assert.strictEqual(logs[1]?.raw_data.cursor, "cursor-1")
+          assert.strictEqual(logs[1]?.entry_type, "custom")
+          assert.strictEqual(logs[1]?.custom_type, "ds-tag.worker.observation")
 
           const tickets = yield* sql<{
             readonly status: string
@@ -519,25 +533,35 @@ describe("SqlAssignmentStore", () => {
           const running = yield* store.listActive()
           assert.strictEqual(running[0]?.state, "running")
           const logs = yield* sql<{
-            readonly kind: string
+            readonly entry_type: string
+            readonly custom_type: string | null
             readonly content: string | null
             readonly raw_data: Record<string, unknown>
           }>`
-        SELECT kind, content, raw_data
+        SELECT entry_type, custom_type, content, raw_data
         FROM session_logs
         WHERE session_id = 2
         ORDER BY sequence
       `
-          assert.deepStrictEqual(logs, [
-            {
-              kind: "worker_failure",
-              content: "observe: observe timed out",
-              raw_data: {
-                operation: "observe",
-                message: "observe timed out"
-              }
-            }
-          ])
+          assert.deepStrictEqual(
+            logs.map((log) => [
+              log.entry_type,
+              log.custom_type,
+              log.content,
+              log.raw_data.data
+            ]),
+            [
+              [
+                "custom",
+                "ds-tag.worker.failure",
+                "observe: observe timed out",
+                {
+                  operation: "observe",
+                  message: "observe timed out"
+                }
+              ]
+            ]
+          )
         })
       )
   )

@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import {
-  AgentSessionRole,
+  AgentRole,
   AgentSessionStatus,
   AssignmentReportState,
   AssignmentState,
@@ -8,11 +8,13 @@ import {
   EvalStatus,
   InputKind,
   MandateStrength,
+  SessionLogEntryType,
   ThreadStatus,
   TicketEndedBy,
   TicketOutcome,
   TicketStatus,
   TriggerAddressed,
+  type Agent,
   type AgentSession,
   type Assignment,
   type Channel,
@@ -49,6 +51,20 @@ export const ChannelRow = Schema.Struct({
   updated_at: Schema.DateTimeUtcFromDate
 })
 export type ChannelRow = typeof ChannelRow.Type
+
+/**
+ * Validates a row read from the `agents` table.
+ */
+export const AgentRow = Schema.Struct({
+  id: DatabaseBigIntId,
+  channel_id: DatabaseBigIntId,
+  alias: Schema.String,
+  role: AgentRole,
+  config: Schema.JsonObject,
+  created_at: Schema.DateTimeUtcFromDate,
+  updated_at: Schema.DateTimeUtcFromDate
+})
+export type AgentRow = typeof AgentRow.Type
 
 /**
  * Validates a row read from the `sources` table.
@@ -109,10 +125,10 @@ export type TriggerRow = typeof TriggerRow.Type
  */
 export const AgentSessionRow = Schema.Struct({
   id: DatabaseBigIntId,
+  agent_id: DatabaseBigIntId,
   channel_id: DatabaseBigIntId,
   parent_session_id: Schema.NullOr(DatabaseBigIntId),
   alias: Schema.String,
-  role: AgentSessionRole,
   status: AgentSessionStatus,
   summary: Schema.NullOr(Schema.String),
   state_snapshot: Schema.JsonObject,
@@ -245,9 +261,16 @@ export const SessionLogRow = Schema.Struct({
   id: DatabaseBigIntId,
   session_id: DatabaseBigIntId,
   sequence: Schema.Int,
-  kind: Schema.String,
+  entry_id: Schema.String,
+  parent_entry_id: Schema.NullOr(Schema.String),
+  entry_type: SessionLogEntryType,
+  custom_type: Schema.NullOr(Schema.String),
+  role: Schema.NullOr(Schema.String),
   content: Schema.NullOr(Schema.String),
   raw_data: Schema.JsonObject,
+  truncated: Schema.Boolean,
+  truncation: Schema.NullOr(Schema.JsonObject),
+  entry_at: Schema.DateTimeUtcFromDate,
   created_at: Schema.DateTimeUtcFromDate
 })
 export type SessionLogRow = typeof SessionLogRow.Type
@@ -259,6 +282,19 @@ export const channelFromRow = (row: ChannelRow): Channel => ({
   id: idText(row.id),
   alias: row.alias,
   name: row.name,
+  config: row.config,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at
+})
+
+/**
+ * Converts a validated agent row into its runtime representation.
+ */
+export const agentFromRow = (row: AgentRow): Agent => ({
+  id: idText(row.id),
+  channelId: idText(row.channel_id),
+  alias: row.alias,
+  role: row.role,
   config: row.config,
   createdAt: row.created_at,
   updatedAt: row.updated_at
@@ -320,11 +356,11 @@ export const triggerFromRow = (row: TriggerRow): Trigger => ({
  */
 export const agentSessionFromRow = (row: AgentSessionRow): AgentSession => ({
   id: idText(row.id),
+  agentId: idText(row.agent_id),
   channelId: idText(row.channel_id),
   parentSessionId:
     row.parent_session_id === null ? null : idText(row.parent_session_id),
   alias: row.alias,
-  role: row.role,
   status: row.status,
   summary: row.summary,
   stateSnapshot: row.state_snapshot,
@@ -457,8 +493,15 @@ export const sessionLogFromRow = (row: SessionLogRow): SessionLog => ({
   id: idText(row.id),
   sessionId: idText(row.session_id),
   sequence: row.sequence,
-  kind: row.kind,
+  entryId: row.entry_id,
+  parentEntryId: row.parent_entry_id,
+  entryType: row.entry_type,
+  customType: row.custom_type,
+  role: row.role,
   content: row.content,
   rawData: row.raw_data,
+  truncated: row.truncated,
+  truncation: row.truncation,
+  entryAt: row.entry_at,
   createdAt: row.created_at
 })

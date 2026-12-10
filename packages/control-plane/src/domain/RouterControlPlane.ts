@@ -1,5 +1,5 @@
 import { Context, Effect, Schema } from "effect"
-import type { DecisionKind } from "./Runtime.js"
+import type { DecisionKind, SessionLogEntryType } from "./Runtime.js"
 
 const decisionReason = Schema.optionalKey(Schema.Array(Schema.String))
 
@@ -91,22 +91,32 @@ export interface RouterEvaluationInput {
 }
 
 /**
- * One semantic runtime log entry suitable for control-plane SessionLogs.
+ * One Pi-aligned SessionLogs projection returned by a Router evaluation.
  *
- * Implementations should project away provider-specific raw events before
- * returning these entries. Additional structurally compatible fields may be
- * preserved in `raw_data` by the persistence layer.
+ * Implementations project provider-specific runtime events before returning
+ * these entries. `entryId` must be unique within the control-plane router
+ * session. `rawData` is the projected Pi-shaped entry persisted in
+ * `session_logs.raw_data`; exact untrimmed runtime content belongs in the
+ * runtime journal. Entries are returned in append order, while durable
+ * sequence numbers are assigned by the control plane because one logical
+ * router session can span multiple evaluations.
+ *
+ * Custom entries must set `customType`, and non-custom entries must not set
+ * it. When `truncated` is true, `truncation` should describe the projection
+ * policy. Entries that violate these constraints are rejected by persistence
+ * and roll back the owning thread evaluation transaction.
  */
 export interface RouterEvaluationSessionLog {
-  readonly eventType: string
-  readonly kind: string
-  readonly role?: string
-  readonly text?: string
-  readonly toolName?: string
-  readonly toolCallId?: string
-  readonly isError?: boolean
-  readonly errorMessage?: string
+  readonly entryId: string
+  readonly parentEntryId?: string | null
+  readonly entryType: SessionLogEntryType
+  readonly customType?: string | null
+  readonly role?: string | null
+  readonly content?: string | null
+  readonly rawData: Schema.JsonObject
   readonly truncated?: boolean
+  readonly truncation?: Schema.JsonObject | null
+  readonly entryAt?: string
 }
 
 /** Input for one thread-scoped Router evaluation. */
@@ -118,7 +128,7 @@ export interface EvaluateRouterThread {
   readonly instruction: string
 }
 
-/** Raw response text plus semantic execution logs from one Router evaluation. */
+/** Raw response text plus Pi-aligned execution log projections from one Router evaluation. */
 export interface RouterThreadEvaluation {
   readonly responseText: string
   readonly sessionLogs: ReadonlyArray<RouterEvaluationSessionLog>
@@ -138,8 +148,9 @@ export class RouterEvaluatorError extends Schema.TaggedError<RouterEvaluatorErro
  * Narrow injected port used by RouterControlPlane to evaluate one thread batch.
  *
  * Implementations may adapt an active agents-router `RouterAgent` session or a
- * test fake. The port receives only DTOs and returns text plus semantic logs;
- * it has no database access and cannot directly mutate control-plane state.
+ * test fake. The port receives only DTOs and returns text plus Pi-aligned log
+ * projections; it has no database access and cannot directly mutate
+ * control-plane state.
  */
 export class RouterEvaluator extends Context.Service<
   RouterEvaluator,
