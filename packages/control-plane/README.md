@@ -20,6 +20,32 @@ Interact with users and delegate works to worker agents.
 
 Postgresql for persistent data storage.
 
+## Router Decision Contract v1
+
+The first Router control-plane slice treats the model response as structured data rather than as a database-writing actor. A Router evaluation returns exactly one JSON object, without markdown or surrounding prose:
+
+```json
+{ "kind": "ignore", "reason": ["short reason"] }
+```
+
+```json
+{ "kind": "unavailable", "reason": ["short reason"] }
+```
+
+```json
+{
+  "kind": "accept",
+  "title": "short ticket title",
+  "scope": "bounded mandate scope",
+  "summary": "worker-facing summary",
+  "reason": ["short reason"]
+}
+```
+
+`reason` is optional in all variants. `accept` requires non-empty `title`, `scope`, and `summary`; these populate the Ticket title, Mandate scope, and initial worker-facing audit context. `reopen` and `stop` remain database decision kinds but are deliberately outside this first response contract because their target-selection semantics are not implemented yet. Malformed JSON or schema-invalid JSON is a control-plane validation failure, not an `unavailable` decision.
+
+The SQL implementation batches triggers whose ids do not appear in `eval_triggers`. Candidate threads are processed in ascending database id order, and each batch is ordered by trigger `occurred_at` then id. Malformed responses roll back the thread transaction and leave the triggers eligible for a later retry because the schema currently has no separate trigger disposition or failure-claim table. Ticket aliases in this slice are deterministic (`ticket-decision-<decision-id>`).
+
 ## ER Diagram
 
 ```mermaid
