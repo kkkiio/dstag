@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.30",
     "@dstag/agents-devin-acp": "workspace:*",
     "@dstag/agents-router": "workspace:*",
     "@dstag/agents-scheduler": "workspace:*",
@@ -17,11 +18,14 @@
     "@dstag/source-dschat": "workspace:*",
     "@effect/platform-node": "4.2.0",
     "@effect/sql-pg": "4.2.0",
-    "@electric-sql/pglite": "0.6.1",
-    "@electric-sql/pglite-socket": "0.3.1",
-    "effect": "4.2.0"
+    "@effect/sql-pglite": "4.2.0",
+    "@electric-sql/pglite": "0.5.17",
+    "better-auth": "1.7.30",
+    "effect": "4.2.0",
+    "pg": "8.23.1"
   },
   "devDependencies": {
-    "@types/node": "26.6.11"
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1"
   }
 }

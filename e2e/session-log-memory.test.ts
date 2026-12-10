@@ -1,56 +1,22 @@
 import { assert, describe, it } from "@effect/vitest"
-import { PgClient } from "@effect/sql-pg"
-import { PGlite } from "@electric-sql/pglite"
-import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
 import { Effect, Layer } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
-import { readFileSync } from "node:fs"
 import {
   SessionLogMemory,
   SessionLogMemoryError,
   type AppendSessionLogEntryInput
-} from "../src/memory/SessionLogMemory.js"
+} from "../packages/control-plane/src/memory/SessionLogMemory.js"
 
-const schemaSql = readFileSync(
-  new URL("../migrations/schema.sql", import.meta.url),
-  "utf8"
-)
+import { migratedPgliteLayer } from "./pglite.js"
+import { dstagSchemaSql } from "./schema.js"
 
 const runWithTestDatabase = <A, E>(
   effect: Effect.Effect<A, E, SessionLogMemory | SqlClient.SqlClient>
-): Effect.Effect<A, E | SqlError.SqlError> =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const db = yield* Effect.acquireRelease(
-        Effect.promise(() => PGlite.create()),
-        (db) => Effect.promise(() => db.close())
-      )
-      yield* Effect.promise(() => db.exec(schemaSql))
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(async () => {
-          const server = new PGLiteSocketServer({
-            db,
-            host: "127.0.0.1",
-            port: 0,
-            maxConnections: 8
-          })
-          await server.start()
-          return server
-        }),
-        (server) => Effect.promise(() => server.stop())
-      )
-      const [host, port] = server.getServerConn().split(":")
-      const SqlLive = PgClient.layer({
-        host,
-        port: Number(port),
-        database: "postgres",
-        username: "postgres",
-        maxConnections: 2
-      })
-      const TestLive = SessionLogMemory.layer.pipe(Layer.provideMerge(SqlLive))
-      return yield* effect.pipe(Effect.provide(TestLive))
-    })
-  )
+): Effect.Effect<A, E | SqlError.SqlError> => {
+  const SqlLive = migratedPgliteLayer(dstagSchemaSql)
+  const TestLive = SessionLogMemory.layer.pipe(Layer.provideMerge(SqlLive))
+  return effect.pipe(Effect.provide(TestLive))
+}
 
 const seedSessions = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient

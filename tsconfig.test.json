@@ -4,5 +4,10 @@
     "noEmit": true,
     "types": ["node", "vitest"]
   },
-  "include": ["apps/**/*.test.ts", "packages/**/*.test.ts", "vitest.config.ts"]
+  "include": [
+    "apps/**/*.test.ts",
+    "packages/**/*.test.ts",
+    "e2e/**/*.ts",
+    "vitest.config.ts"
+  ]
 }

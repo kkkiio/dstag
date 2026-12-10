@@ -37,11 +37,19 @@ export const loadDotEnv = (path = resolve(process.cwd(), ".env")): void => {
 
 export type WorkerBackend = "local" | "devin-acp"
 
+/** Optional Better Auth settings used when PostgreSQL is configured. */
+export interface BetterAuthServerConfig {
+  readonly secret?: string
+  readonly baseURL: string
+  readonly trustedOrigins: ReadonlyArray<string>
+}
+
 /** Resolved runtime configuration for the dstag server process. */
 export interface ServerConfig {
   readonly port: number
   readonly databaseUrl?: string
   readonly pgliteDir?: string
+  readonly betterAuth: BetterAuthServerConfig
   readonly journalDir: string
   readonly routerPollMs: number
   readonly schedulerPollMs: number
@@ -59,13 +67,26 @@ const positiveInt = (value: string | undefined, fallback: number): number => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
 }
 
+const trustedOrigins = (value: string | undefined): ReadonlyArray<string> => {
+  const origins = value
+    ?.split(",")
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0)
+  return origins !== undefined && origins.length > 0
+    ? origins
+    : ["http://localhost:5173"]
+}
+
 /**
  * Reads server configuration from environment variables.
  *
  * `DATABASE_URL` selects PostgreSQL; without it an embedded PGlite database is
- * used (persisted under `DSTAG_PGLITE_DIR` when set). `WORKER_BACKEND` is
- * `local` or `devin-acp`; the default is `local`. Secret values are returned
- * in the config object but never printed.
+ * used (persisted under `DSTAG_PGLITE_DIR` when set). Better Auth routes are
+ * enabled only for PostgreSQL. `BETTER_AUTH_URL` defaults to the server's
+ * local HTTP origin, `BETTER_AUTH_TRUSTED_ORIGINS` is a comma-separated list,
+ * and `BETTER_AUTH_SECRET` should be at least 32 high-entropy characters.
+ * `WORKER_BACKEND` is `local` or `devin-acp`; the default is `local`. Secret
+ * values are returned in the config object but never printed.
  */
 export const loadServerConfig = (
   env: NodeJS.ProcessEnv = process.env
@@ -75,8 +96,10 @@ export const loadServerConfig = (
   const workerBackend: WorkerBackend =
     backendEnv === "devin-acp" ? "devin-acp" : "local"
 
+  const port = positiveInt(env.PORT, 3000)
+
   return {
-    port: positiveInt(env.PORT, 3000),
+    port,
     databaseUrl:
       env.DATABASE_URL !== undefined && env.DATABASE_URL.length > 0
         ? env.DATABASE_URL
@@ -85,6 +108,15 @@ export const loadServerConfig = (
       env.DSTAG_PGLITE_DIR !== undefined && env.DSTAG_PGLITE_DIR.length > 0
         ? env.DSTAG_PGLITE_DIR
         : undefined,
+    betterAuth: {
+      secret:
+        env.BETTER_AUTH_SECRET !== undefined &&
+        env.BETTER_AUTH_SECRET.length > 0
+          ? env.BETTER_AUTH_SECRET
+          : undefined,
+      baseURL: env.BETTER_AUTH_URL ?? `http://localhost:${port}`,
+      trustedOrigins: trustedOrigins(env.BETTER_AUTH_TRUSTED_ORIGINS)
+    },
     journalDir:
       env.ROUTER_JOURNAL_DIR ?? resolve(process.cwd(), ".dstag/journals"),
     routerPollMs: positiveInt(env.ROUTER_POLL_MS, 2000),

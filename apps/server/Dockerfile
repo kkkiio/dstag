@@ -41,8 +41,7 @@ RUN apt-get update \
     && mkdir -p /app/migrations /var/lib/dstag/journals /var/lib/dstag/pglite /home/node/.local/share/devin /home/node/.config/devin \
     && chown -R node:node /app /var/lib/dstag /home/node/.local/share/devin /home/node/.config/devin
 COPY --from=build --chown=node:node /prod/server/ ./
-COPY --from=build --chown=node:node /repo/packages/control-plane/migrations/ /app/node_modules/@dstag/control-plane/migrations/
-COPY --from=build --chown=node:node /repo/packages/control-plane/migrations/schema.sql /app/migrations/schema.sql
+COPY --from=build --chown=node:node /repo/migrations/ /app/migrations/
 USER node
 EXPOSE 3000
 ENV PORT=3000 \

@@ -16,9 +16,13 @@
     "typecheck:workspaces": "pnpm -r --if-present typecheck"
   },
   "devDependencies": {
+    "@dstag/agents-scheduler": "workspace:*",
+    "@dstag/control-plane": "workspace:*",
+    "@effect/sql-pglite": "4.2.0",
     "@effect/vitest": "4.2.0",
-    "@electric-sql/pglite": "0.6.1",
-    "@electric-sql/pglite-socket": "0.3.1",
+    "@electric-sql/pglite": "0.5.17",
+    "@electric-sql/pglite-prepopulatedfs": "0.5.17",
+    "@electric-sql/pglite-socket": "0.2.20",
     "@types/node": "26.6.11",
     "effect": "4.2.0",
     "prettier": "3.10.1",

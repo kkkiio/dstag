@@ -1,15 +1,14 @@
 import { assert, describe, it } from "@effect/vitest"
-import { schemaSqlPath } from "@dstag/control-plane"
-import { PgClient } from "@effect/sql-pg"
-import { PGlite } from "@electric-sql/pglite"
-import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
 import { Effect, Layer } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
-import { readFileSync } from "node:fs"
-import { detectAddressed, DschatSource } from "../src/DschatSource.js"
-import { WorkspaceProjection } from "../src/WorkspaceProjection.js"
+import {
+  detectAddressed,
+  DschatSource
+} from "../packages/source-dschat/src/DschatSource.js"
+import { WorkspaceProjection } from "../packages/source-dschat/src/WorkspaceProjection.js"
 
-const schemaSql = readFileSync(schemaSqlPath, "utf8")
+import { migratedPgliteLayer } from "./pglite.js"
+import { dstagSchemaSql } from "./schema.js"
 
 const runWithTestDatabase = <A, E>(
   effect: Effect.Effect<
@@ -17,45 +16,14 @@ const runWithTestDatabase = <A, E>(
     E,
     DschatSource | WorkspaceProjection | SqlClient.SqlClient
   >
-): Effect.Effect<A, E | SqlError.SqlError> =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const db = yield* Effect.acquireRelease(
-        Effect.promise(() => PGlite.create()),
-        (db) => Effect.promise(() => db.close())
-      )
-      yield* Effect.promise(() => db.exec(schemaSql))
-
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(async () => {
-          const server = new PGLiteSocketServer({
-            db,
-            host: "127.0.0.1",
-            port: 0,
-            maxConnections: 4
-          })
-          await server.start()
-          return server
-        }),
-        (server) => Effect.promise(() => server.stop())
-      )
-
-      const [host, port] = server.getServerConn().split(":")
-      const SqlLive = PgClient.layer({
-        host,
-        port: Number(port),
-        database: "postgres",
-        username: "postgres",
-        maxConnections: 1
-      })
-      const TestLive = Layer.mergeAll(
-        DschatSource.layer,
-        WorkspaceProjection.layer
-      ).pipe(Layer.provideMerge(SqlLive))
-
-      return yield* effect.pipe(Effect.provide(TestLive))
-    })
-  )
+): Effect.Effect<A, E | SqlError.SqlError> => {
+  const SqlLive = migratedPgliteLayer(dstagSchemaSql)
+  const TestLive = Layer.mergeAll(
+    DschatSource.layer,
+    WorkspaceProjection.layer
+  ).pipe(Layer.provideMerge(SqlLive))
+  return effect.pipe(Effect.provide(TestLive))
+}
 
 describe("detectAddressed", () => {
   it.effect("matches supported mentions case-insensitively", () =>

@@ -380,14 +380,3 @@ CREATE INDEX IF NOT EXISTS outbox_messages_pending_idx
 
 CREATE INDEX IF NOT EXISTS outbox_messages_thread_idx
     ON outbox_messages(thread_id, created_at);
-
-UPDATE sources
-SET
-    alias = CASE
-        WHEN alias LIKE 'web-%' THEN 'dschat-' || substr(alias, 5)
-        ELSE alias
-    END,
-    type = 'dschat',
-    name = 'dschat',
-    updated_at = NOW()
-WHERE type = 'web';

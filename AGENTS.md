@@ -10,15 +10,17 @@
 │   ├── gateway/                  # External platform webhook gateway app
 │   ├── server/                   # Control-plane API + embedded agents scheduler runtime
 │   │   ├── src/                  # Effect HTTP server entrypoint
-│   │   └── test/                 # Server/backend integration tests
+│   │   └── test/                 # Server unit tests
 │   └── dschat/                   # React + Vite chat app
 ├── packages/
 │   ├── agents-devin-acp/         # Devin ACP worker integration package
+│   ├── agents-router/            # Router/evaluator domain logic
 │   ├── agents-scheduler/         # Scheduler domain logic used by apps/server
 │   ├── control-plane/            # API definitions and control-plane domain logic
-│   │   └── migrations/           # PostgreSQL schema migrations
 │   ├── messaging/                # Messaging platform adapter logic
 │   └── source-dschat/            # dschat source and workspace projection package
+├── migrations/                   # PostgreSQL schema files
+├── e2e/                          # Database-backed end-to-end tests
 ├── deploy/
 │   └── helm/dstag/              # Kubernetes/Helm deployment configuration
 ├── docs/

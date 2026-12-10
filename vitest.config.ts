@@ -1,8 +1,27 @@
 import { defineConfig } from "vitest/config"
 
+const exclude = ["**/node_modules/**", "**/dist/**"]
+
 export default defineConfig({
   test: {
-    include: ["apps/**/*.test.ts", "packages/**/*.test.ts"],
-    exclude: ["**/node_modules/**", "**/dist/**"]
+    projects: [
+      {
+        test: {
+          name: "unit",
+          include: ["apps/**/*.test.ts", "packages/**/*.test.ts"],
+          exclude,
+          sequence: { groupOrder: 0 }
+        }
+      },
+      {
+        test: {
+          name: "e2e",
+          include: ["e2e/**/*.test.ts"],
+          exclude,
+          fileParallelism: false,
+          sequence: { groupOrder: 1 }
+        }
+      }
+    ]
   }
 })

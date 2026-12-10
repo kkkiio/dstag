@@ -21,7 +21,7 @@ spec:
         - name: export-schema
           image: {{ include "dstag.serverImage" . }}
           imagePullPolicy: {{ .Values.server.image.pullPolicy | default .Values.imagePullPolicy }}
-          command: ["sh", "-c", "cp /app/migrations/schema.sql /schema/schema.sql"]
+          command: ["sh", "-c", "cp /app/migrations/*.sql /schema/"]
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
@@ -40,9 +40,9 @@ spec:
             - sh
             - -c
             {{- if or .Values.externalDatabase.url .Values.externalDatabase.existingSecret }}
-            - until psql "$DATABASE_URL" -c 'select 1' >/dev/null 2>&1; do echo "waiting for database"; sleep 2; done; psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /schema/schema.sql
+            - until psql "$DATABASE_URL" -c 'select 1' >/dev/null 2>&1; do echo "waiting for database"; sleep 2; done; psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /schema/dstag.sql -f /schema/better-auth.sql -f /schema/dschat.sql
             {{- else }}
-            - until pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -t 3; do echo "waiting for postgres"; sleep 2; done; psql -v ON_ERROR_STOP=1 -f /schema/schema.sql
+            - until pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -t 3; do echo "waiting for postgres"; sleep 2; done; psql -v ON_ERROR_STOP=1 -f /schema/dstag.sql -f /schema/better-auth.sql -f /schema/dschat.sql
             {{- end }}
           env:
             {{- if .Values.externalDatabase.existingSecret }}

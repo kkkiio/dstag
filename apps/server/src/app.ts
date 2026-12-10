@@ -7,7 +7,7 @@ import {
   Api,
   RouterControlPlane,
   type RouterEvaluator,
-  schemaSqlPath,
+  schemaSqlPaths,
   SqlAssignmentStore,
   SqlRouterControlPlane,
   WorkspaceInternalError,
@@ -19,11 +19,14 @@ import {
   WorkspaceProjection
 } from "@dstag/source-dschat"
 import { Effect, Layer, Schedule } from "effect"
-import { HttpRouter } from "effect/http"
+import { HttpEffect, HttpRouter } from "effect/http"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
 import { SqlClient } from "effect/sql"
+import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
+import { Pool } from "pg"
+import { makeBetterAuth } from "./auth.js"
 import type { ServerConfig } from "./config.js"
 import { sqlClientLayer } from "./database.js"
 import { deepSeekRouterEvaluatorLayer } from "./DeepSeekRouterEvaluator.js"
@@ -36,16 +39,20 @@ const splitStatements = (sqlText: string): ReadonlyArray<string> =>
     .filter((statement) => statement.length > 0)
 
 /**
- * Applies the idempotent control-plane schema to the connected database.
+ * Applies the idempotent SQL migrations to the connected database.
  *
- * `schema.sql` contains only statement-terminating semicolons, so splitting on
- * `;` is safe and lets each statement run through the extended query protocol.
+ * The migration files contain only statement-terminating semicolons, so
+ * splitting on `;` is safe and lets each statement run through the extended
+ * query protocol. Files are applied in the order exported by the control-plane
+ * package because later files depend on tables created by earlier files.
  */
 export const runSchemaMigrations = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
-  const statements = splitStatements(readFileSync(schemaSqlPath, "utf8"))
-  for (const statement of statements) {
-    yield* sql.unsafe(statement)
+  for (const path of schemaSqlPaths) {
+    const statements = splitStatements(readFileSync(path, "utf8"))
+    for (const statement of statements) {
+      yield* sql.unsafe(statement)
+    }
   }
 })
 
@@ -77,6 +84,47 @@ const initialize = Effect.gen(function* () {
   yield* dschat.ensureDefaults()
   yield* provisionRouterSessions
 })
+
+/**
+ * Mounts Better Auth when PostgreSQL is configured.
+ *
+ * The embedded PGlite startup path remains available for local application
+ * tests, but the auth spike is intentionally backed only by `DATABASE_URL`.
+ * When no secret is configured, a high-entropy process-local secret is used;
+ * sessions and encrypted auth data do not survive process restart in that
+ * mode.
+ */
+const authRoutesLayer = (config: ServerConfig) => {
+  const databaseUrl = config.databaseUrl
+  if (databaseUrl === undefined) return Layer.empty
+
+  return Layer.unwrap(
+    Effect.gen(function* () {
+      const pool = yield* Effect.acquireRelease(
+        Effect.sync(() => new Pool({ connectionString: databaseUrl })),
+        (pool) => Effect.promise(() => pool.end())
+      )
+      const ephemeralSecret =
+        config.betterAuth.secret ?? randomBytes(32).toString("base64")
+      if (config.betterAuth.secret === undefined) {
+        yield* Effect.logWarning(
+          "BETTER_AUTH_SECRET is not configured; using a process-local development secret"
+        )
+      }
+      const auth = makeBetterAuth({
+        pool,
+        secret: ephemeralSecret,
+        baseURL: config.betterAuth.baseURL,
+        trustedOrigins: config.betterAuth.trustedOrigins
+      })
+      return HttpRouter.add(
+        "*",
+        "/api/auth/*",
+        HttpEffect.fromWebHandler(auth.handler)
+      )
+    })
+  )
+}
 
 /** Optional dependency overrides used by tests and alternate deployments. */
 export interface ServerDependencies {
@@ -270,7 +318,17 @@ export const makeServerLayer = (
     path: "/docs"
   })
 
-  const AllRoutes = Layer.mergeAll(ApiRoutes, DocsRoute, HttpRouter.cors())
+  const AuthRoutes = authRoutesLayer(config)
+
+  const AllRoutes = Layer.mergeAll(
+    ApiRoutes,
+    DocsRoute,
+    AuthRoutes,
+    HttpRouter.cors({
+      allowedOrigins: config.betterAuth.trustedOrigins,
+      credentials: true
+    })
+  )
 
   const HttpServerLayer = HttpRouter.serve(AllRoutes).pipe(
     Layer.provideMerge(

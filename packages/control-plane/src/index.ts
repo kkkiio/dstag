@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 export { Api } from "./api/Api.js"
@@ -10,12 +12,31 @@ export * from "./persistence/Rows.js"
 export { SqlAssignmentStore } from "./persistence/SqlAssignmentStore.js"
 export { SqlRouterControlPlane } from "./persistence/SqlRouterControlPlane.js"
 
+const findMigrationsDir = (): string => {
+  let current = dirname(fileURLToPath(import.meta.url))
+  for (;;) {
+    const candidate = join(current, "migrations")
+    if (existsSync(join(candidate, "dstag.sql"))) return candidate
+    const parent = dirname(current)
+    if (parent === current) {
+      throw new Error("Could not locate the repository migrations directory")
+    }
+    current = parent
+  }
+}
+
+const migrationsDir = findMigrationsDir()
+
 /**
- * Absolute path to the idempotent control-plane schema migration.
+ * Absolute paths to the idempotent SQL migrations in dependency order.
  *
- * The path resolves identically from `src/` and the compiled `dist/` output
- * because `migrations/` sits next to both directories in the package.
+ * The migration directory is discovered by walking upward from either the
+ * TypeScript source or compiled package output. In the packaged server image
+ * the same files are copied to `/app/migrations`, where the upward search
+ * also finds them.
  */
-export const schemaSqlPath = fileURLToPath(
-  new URL("../migrations/schema.sql", import.meta.url)
-)
+export const schemaSqlPaths = [
+  join(migrationsDir, "dstag.sql"),
+  join(migrationsDir, "better-auth.sql"),
+  join(migrationsDir, "dschat.sql")
+] as const

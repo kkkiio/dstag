@@ -21,13 +21,24 @@ services:
       postgres:
         condition: service_healthy
     volumes:
-      - ./packages/control-plane/migrations/schema.sql:/schema/schema.sql:ro
+      - ./migrations:/schema:ro
     environment:
       PGHOST: postgres
       PGUSER: dstag
       PGDATABASE: dstag
       PGPASSWORD: ${POSTGRES_PASSWORD:-dstag_local_dev}
-    command: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/schema/schema.sql"]
+    command:
+      [
+        "psql",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-f",
+        "/schema/dstag.sql",
+        "-f",
+        "/schema/better-auth.sql",
+        "-f",
+        "/schema/dschat.sql"
+      ]
     restart: "no"
 
   server:
