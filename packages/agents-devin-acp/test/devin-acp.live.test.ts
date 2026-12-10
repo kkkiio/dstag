@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
-import { WorkerAgent, type WorkerObservation } from "@ds-tag/agents-scheduler"
+import { WorkerAgent, type WorkerObservation } from "@dstag/agents-scheduler"
 import { Duration, Effect } from "effect"
 import { devinAcpWorkerAgentNodeLayer } from "../src/index.js"
 
-const live = process.env.DS_TAG_DEVIN_ACP_LIVE === "1"
+const live = process.env.DSTAG_DEVIN_ACP_LIVE === "1"
 
 describe("DevinAcpWorkerAgent (live devin acp --cloud)", () => {
   it.live.skipIf(!live)(

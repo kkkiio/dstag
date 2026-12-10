@@ -70,8 +70,8 @@ describe("control-plane schema", () => {
         INSERT INTO session_logs (
           session_id, sequence, entry_id, entry_type, custom_type, content, raw_data
         ) VALUES (
-          2, 1, 'entry-1', 'custom', 'ds-tag.test.note', 'Worker session created',
-          '{"type":"custom","id":"entry-1","parentId":null,"customType":"ds-tag.test.note"}'::jsonb
+          2, 1, 'entry-1', 'custom', 'dstag.test.note', 'Worker session created',
+          '{"type":"custom","id":"entry-1","parentId":null,"customType":"dstag.test.note"}'::jsonb
         );
 
         INSERT INTO outbox_messages (

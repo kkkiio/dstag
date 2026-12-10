@@ -1,5 +1,5 @@
 {
-  "name": "@ds-tag/source-web",
+  "name": "@dstag/source-web",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -17,7 +17,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@ds-tag/control-plane": "workspace:*",
+    "@dstag/control-plane": "workspace:*",
     "effect": "4.2.0"
   },
   "devDependencies": {

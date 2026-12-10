@@ -159,7 +159,7 @@ export type PostMessageResult = typeof PostMessageResult.Type
 export class WorkspaceNotFoundError extends HttpApiError.Problem<WorkspaceNotFoundError>()(
   "WorkspaceNotFoundError",
   {
-    type: "https://ds-tag.dev/problems/workspace-not-found",
+    type: "https://dstag.dev/problems/workspace-not-found",
     status: 404,
     title: "Workspace resource not found"
   },
@@ -173,7 +173,7 @@ export class WorkspaceNotFoundError extends HttpApiError.Problem<WorkspaceNotFou
 export class WorkspaceInternalError extends HttpApiError.Problem<WorkspaceInternalError>()(
   "WorkspaceInternalError",
   {
-    type: "https://ds-tag.dev/problems/workspace-internal",
+    type: "https://dstag.dev/problems/workspace-internal",
     status: 500,
     title: "Workspace operation failed"
   },

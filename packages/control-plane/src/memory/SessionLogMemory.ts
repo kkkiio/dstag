@@ -670,7 +670,7 @@ export class SessionLogMemory extends Context.Service<
       input: ReadLogsInput
     ): Effect.Effect<ReadLogsResult, SessionLogMemoryError>
   }
->()("ds-tag/control-plane/SessionLogMemory") {
+>()("dstag/control-plane/SessionLogMemory") {
   /** Uses `defaultSessionLogMemoryConfig`. */
   static readonly layer: Layer.Layer<
     SessionLogMemory,

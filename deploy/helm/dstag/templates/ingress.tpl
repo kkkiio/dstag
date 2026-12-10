@@ -2,9 +2,9 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ include "ds-tag.fullname" . }}
+  name: {{ include "dstag.fullname" . }}
   labels:
-    {{- include "ds-tag.labels" . | nindent 4 }}
+    {{- include "dstag.labels" . | nindent 4 }}
   {{- with .Values.ingress.annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
@@ -29,7 +29,7 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: {{ include "ds-tag.webName" . }}
+                name: {{ include "dstag.webName" . }}
                 port:
                   name: http
 {{- end }}

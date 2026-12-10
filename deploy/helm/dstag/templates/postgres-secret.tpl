@@ -5,9 +5,9 @@
 apiVersion: v1
 kind: Secret
 metadata:
-  name: {{ include "ds-tag.postgresSecretName" . }}
+  name: {{ include "dstag.postgresSecretName" . }}
   labels:
-    {{- include "ds-tag.labels" . | nindent 4 }}
+    {{- include "dstag.labels" . | nindent 4 }}
     app.kubernetes.io/component: postgres
 type: Opaque
 stringData:

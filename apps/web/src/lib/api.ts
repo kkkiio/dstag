@@ -121,7 +121,7 @@ async function request<TResponse>(
       }
     })
   } catch (cause) {
-    throw new ApiError("Could not reach the ds-tag server", 0, { cause })
+    throw new ApiError("Could not reach the dstag server", 0, { cause })
   }
 
   if (!response.ok) {
@@ -138,7 +138,7 @@ async function request<TResponse>(
 }
 
 /**
- * Typed client for the ds-tag control-plane HTTP API.
+ * Typed client for the dstag control-plane HTTP API.
  * Uses same-origin relative URLs; the Vite dev server proxies `/api` to the backend.
  */
 export const workspaceApi = {

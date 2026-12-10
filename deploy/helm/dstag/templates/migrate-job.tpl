@@ -2,9 +2,9 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "ds-tag.fullname" . }}-migrate
+  name: {{ include "dstag.fullname" . }}-migrate
   labels:
-    {{- include "ds-tag.labels" . | nindent 4 }}
+    {{- include "dstag.labels" . | nindent 4 }}
     app.kubernetes.io/component: migrations
 spec:
   backoffLimit: {{ .Values.migrations.backoffLimit }}
@@ -12,14 +12,14 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "ds-tag.selectorLabels" . | nindent 8 }}
+        {{- include "dstag.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: migrations
     spec:
-      {{- include "ds-tag.imagePullSecrets" . | nindent 6 }}
+      {{- include "dstag.imagePullSecrets" . | nindent 6 }}
       restartPolicy: Never
       initContainers:
         - name: export-schema
-          image: {{ include "ds-tag.serverImage" . }}
+          image: {{ include "dstag.serverImage" . }}
           imagePullPolicy: {{ .Values.server.image.pullPolicy | default .Values.imagePullPolicy }}
           command: ["sh", "-c", "cp /app/migrations/schema.sql /schema/schema.sql"]
           securityContext:
@@ -34,7 +34,7 @@ spec:
               mountPath: /schema
       containers:
         - name: psql
-          image: {{ include "ds-tag.postgresImage" . }}
+          image: {{ include "dstag.postgresImage" . }}
           imagePullPolicy: {{ .Values.postgresql.image.pullPolicy }}
           command:
             - sh
@@ -56,7 +56,7 @@ spec:
               value: {{ .Values.externalDatabase.url | quote }}
             {{- else }}
             - name: PGHOST
-              value: {{ include "ds-tag.postgresName" . }}
+              value: {{ include "dstag.postgresName" . }}
             - name: PGPORT
               value: {{ .Values.postgresql.service.port | quote }}
             - name: PGUSER
@@ -66,7 +66,7 @@ spec:
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "ds-tag.postgresSecretName" . }}
+                  name: {{ include "dstag.postgresSecretName" . }}
                   key: {{ .Values.postgresql.auth.passwordKey }}
             {{- end }}
             - name: PGCONNECT_TIMEOUT

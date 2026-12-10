@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { schemaSqlPath } from "@ds-tag/control-plane"
+import { schemaSqlPath } from "@dstag/control-plane"
 import { PgClient } from "@effect/sql-pg"
 import { PGlite } from "@electric-sql/pglite"
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket"

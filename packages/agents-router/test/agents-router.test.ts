@@ -161,7 +161,7 @@ const routerTestLayer = (rootDirectory: string, streamFn: StreamFn) => {
   return { layer, resolveInputs }
 }
 
-const tempDirectory = () => mkdtempSync(join(tmpdir(), "ds-tag-router-test-"))
+const tempDirectory = () => mkdtempSync(join(tmpdir(), "dstag-router-test-"))
 
 describe("RuntimeJournalStore", () => {
   it.effect("creates, appends, and inspects exact untrimmed entries", () =>
@@ -246,14 +246,14 @@ describe("RuntimeJournalStore", () => {
             yield* Effect.promise(() =>
               journal.append({
                 type: "custom",
-                customType: "ds-tag.runtime.note",
+                customType: "dstag.runtime.note",
                 data: { note: "worker started" }
               })
             )
             yield* Effect.promise(() =>
               journal.append({
                 type: "custom_message",
-                customType: "ds-tag.control",
+                customType: "dstag.control",
                 content: "operator instruction",
                 details: { source: "test" },
                 display: true
@@ -294,8 +294,8 @@ describe("RuntimeJournalStore", () => {
             assert.deepStrictEqual(
               projected.map((entry) => [entry.entryType, entry.customType]),
               [
-                ["custom", "ds-tag.runtime.note"],
-                ["custom_message", "ds-tag.control"],
+                ["custom", "dstag.runtime.note"],
+                ["custom_message", "dstag.control"],
                 ["usage", undefined]
               ]
             )
@@ -882,7 +882,7 @@ describe("SessionLogs projection", () => {
     const record = records[0]
     assert.strictEqual(record?.sequence, 1)
     assert.strictEqual(record?.entryType, "custom")
-    assert.strictEqual(record?.customType, "ds-tag.runtime.message_end")
+    assert.strictEqual(record?.customType, "dstag.runtime.message_end")
     assert.strictEqual(record?.role, "toolResult")
     assert.strictEqual(record?.truncated, true)
     assert.strictEqual(record?.content, "x".repeat(10))

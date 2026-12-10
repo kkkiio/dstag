@@ -159,7 +159,7 @@ export class RouterEvaluator extends Context.Service<
       input: EvaluateRouterThread
     ): Effect.Effect<RouterThreadEvaluation, RouterEvaluatorError>
   }
->()("ds-tag/control-plane/RouterEvaluator") {}
+>()("dstag/control-plane/RouterEvaluator") {}
 
 /** Configuration for SQL-backed Router control-plane processing. */
 export interface RouterControlPlaneConfig {
@@ -239,4 +239,4 @@ export class RouterControlPlane extends Context.Service<
       input: ProcessUnevaluatedTriggers
     ): Effect.Effect<RouterControlPlaneSummary, RouterControlPlaneError>
   }
->()("ds-tag/control-plane/RouterControlPlane") {}
+>()("dstag/control-plane/RouterControlPlane") {}

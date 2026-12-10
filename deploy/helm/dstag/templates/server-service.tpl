@@ -2,10 +2,10 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "ds-tag.serverName" . }}
+  name: {{ include "dstag.serverName" . }}
   labels:
-    {{- include "ds-tag.labels" . | nindent 4 }}
-    app.kubernetes.io/name: {{ include "ds-tag.name" . }}-server
+    {{- include "dstag.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ include "dstag.name" . }}-server
     app.kubernetes.io/component: server
 spec:
   type: {{ .Values.server.service.type }}
@@ -14,7 +14,7 @@ spec:
       port: {{ .Values.server.service.port }}
       targetPort: http
   selector:
-    {{- include "ds-tag.selectorLabels" . | nindent 4 }}
-    app.kubernetes.io/name: {{ include "ds-tag.name" . }}-server
+    {{- include "dstag.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ include "dstag.name" . }}-server
     app.kubernetes.io/component: server
 {{- end }}

@@ -99,7 +99,7 @@ export class WorkerAgent extends Context.Service<
     ): Effect.Effect<WorkerObservation, WorkerAgentError>
     terminate(binding: WorkerBinding): Effect.Effect<void, WorkerAgentError>
   }
->()("ds-tag/agents-scheduler/WorkerAgent") {}
+>()("dstag/agents-scheduler/WorkerAgent") {}
 
 export class SchedulerStoreError extends Schema.TaggedError<SchedulerStoreError>()(
   "SchedulerStoreError",
@@ -152,7 +152,7 @@ export class AssignmentStore extends Context.Service<
       input: RecordWorkerFailure
     ): Effect.Effect<void, SchedulerStoreError>
   }
->()("ds-tag/agents-scheduler/AssignmentStore") {}
+>()("dstag/agents-scheduler/AssignmentStore") {}
 
 export interface SchedulerConfig {
   readonly pollInterval: Duration.Input
@@ -188,7 +188,7 @@ export class AgentsScheduler extends Context.Service<
     syncOnce(): Effect.Effect<SchedulerSyncSummary, SchedulerStoreError>
     readonly run: Effect.Effect<void>
   }
->()("ds-tag/agents-scheduler/AgentsScheduler") {
+>()("dstag/agents-scheduler/AgentsScheduler") {
   static readonly layer = (
     config: SchedulerConfig
   ): Layer.Layer<AgentsScheduler, never, WorkerAgent | AssignmentStore> =>

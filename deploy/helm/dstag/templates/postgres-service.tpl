@@ -2,9 +2,9 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "ds-tag.postgresName" . }}
+  name: {{ include "dstag.postgresName" . }}
   labels:
-    {{- include "ds-tag.labels" . | nindent 4 }}
+    {{- include "dstag.labels" . | nindent 4 }}
     app.kubernetes.io/component: postgres
 spec:
   type: ClusterIP
@@ -13,15 +13,15 @@ spec:
       port: {{ .Values.postgresql.service.port }}
       targetPort: postgres
   selector:
-    {{- include "ds-tag.selectorLabels" . | nindent 4 }}
+    {{- include "dstag.selectorLabels" . | nindent 4 }}
     app.kubernetes.io/component: postgres
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "ds-tag.postgresName" . }}-headless
+  name: {{ include "dstag.postgresName" . }}-headless
   labels:
-    {{- include "ds-tag.labels" . | nindent 4 }}
+    {{- include "dstag.labels" . | nindent 4 }}
     app.kubernetes.io/component: postgres
 spec:
   clusterIP: None
@@ -31,6 +31,6 @@ spec:
       port: {{ .Values.postgresql.service.port }}
       targetPort: postgres
   selector:
-    {{- include "ds-tag.selectorLabels" . | nindent 4 }}
+    {{- include "dstag.selectorLabels" . | nindent 4 }}
     app.kubernetes.io/component: postgres
 {{- end }}

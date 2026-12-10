@@ -53,7 +53,7 @@ export interface SessionLogTruncationMetadata {
  *
  * `rawEntry` is a projected entry safe for PostgreSQL persistence. It is not a
  * peer entry taxonomy: operational observations use `entryType: "custom"` and
- * a `customType` in the `ds-tag` namespace. Exact untrimmed content remains in
+ * a `customType` in the `dstag` namespace. Exact untrimmed content remains in
  * the runtime journal.
  */
 export interface SessionLogRecord {
@@ -327,7 +327,7 @@ export const projectRuntimeSessionEvent = (
   const message = eventMessage(event)
   const messageFields =
     message === undefined ? undefined : projectMessageFields(message, options)
-  const customType = `ds-tag.runtime.${event.type}`
+  const customType = `dstag.runtime.${event.type}`
   const data: Record<string, unknown> = {
     eventType: event.type,
     ...(event.textDelta === undefined ? {} : { textDelta: event.textDelta }),

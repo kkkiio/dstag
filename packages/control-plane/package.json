@@ -1,5 +1,5 @@
 {
-  "name": "@ds-tag/control-plane",
+  "name": "@dstag/control-plane",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -17,7 +17,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@ds-tag/agents-scheduler": "workspace:*",
+    "@dstag/agents-scheduler": "workspace:*",
     "effect": "4.2.0"
   },
   "devDependencies": {

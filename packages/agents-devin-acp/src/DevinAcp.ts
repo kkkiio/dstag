@@ -8,7 +8,7 @@ import {
   type WorkerObservation,
   type WorkerReport,
   type WorkerStatus
-} from "@ds-tag/agents-scheduler"
+} from "@dstag/agents-scheduler"
 import { NodeServices } from "@effect/platform-node"
 import {
   Cause,
@@ -259,7 +259,7 @@ export const devinAcpStdioConnector = (
             id,
             error: {
               code: -32601,
-              message: `ds-tag does not implement client method ${String(method)}`
+              message: `dstag does not implement client method ${String(method)}`
             }
           })
         }
@@ -596,9 +596,9 @@ const appendMessageEvent = (
 ): AcpSessionState => {
   const seq = state.seq + 1
   const createdAt = Date.now()
-  const eventId = `ds-tag/${sessionId}/${key}`
+  const eventId = `dstag/${sessionId}/${key}`
   const update = {
-    "ds-tag/local": true,
+    "dstag/local": true,
     kind: source === "user" ? "user_prompt" : "agent_turn",
     text
   }
@@ -904,7 +904,7 @@ const buildWorker = (
               fs: { readTextFile: false, writeTextFile: false },
               terminal: false
             },
-            clientInfo: { name: "ds-tag", version: "0.0.0" }
+            clientInfo: { name: "dstag", version: "0.0.0" }
           },
           { timeout: requestTimeout }
         )

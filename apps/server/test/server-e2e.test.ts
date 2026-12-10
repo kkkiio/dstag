@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { RouterEvaluator, type WorkspaceDto } from "@ds-tag/control-plane"
+import { RouterEvaluator, type WorkspaceDto } from "@dstag/control-plane"
 import { Context, Effect, Layer } from "effect"
 import { HttpServer } from "effect/http"
 import { mkdtempSync } from "node:fs"
@@ -26,7 +26,7 @@ const acceptingEvaluator = Layer.succeed(
             entryId: `runtime-event-${input.threadId}`,
             parentEntryId: null,
             entryType: "custom",
-            customType: "ds-tag.runtime.message_end",
+            customType: "dstag.runtime.message_end",
             role: "assistant",
             content: "accept",
             rawData: {
@@ -34,7 +34,7 @@ const acceptingEvaluator = Layer.succeed(
               id: `runtime-event-${input.threadId}`,
               parentId: null,
               timestamp: new Date().toISOString(),
-              customType: "ds-tag.runtime.message_end",
+              customType: "dstag.runtime.message_end",
               data: { eventType: "message_end", text: "accept" }
             },
             truncated: false,
@@ -47,7 +47,7 @@ const acceptingEvaluator = Layer.succeed(
 
 const testConfig = (): ServerConfig => ({
   port: 0,
-  journalDir: mkdtempSync(join(tmpdir(), "ds-tag-journals-")),
+  journalDir: mkdtempSync(join(tmpdir(), "dstag-journals-")),
   routerPollMs: 50,
   schedulerPollMs: 25,
   routerPolicyVersion: "policy-v1",
@@ -217,7 +217,7 @@ describe("server end-to-end loop", () => {
         assert.strictEqual(missing.status, 404)
         assert.strictEqual(
           missing.body.type,
-          "https://ds-tag.dev/problems/workspace-not-found"
+          "https://dstag.dev/problems/workspace-not-found"
         )
       })
     )

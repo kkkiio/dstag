@@ -2,26 +2,26 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "ds-tag.webName" . }}
+  name: {{ include "dstag.webName" . }}
   labels:
-    {{- include "ds-tag.labels" . | nindent 4 }}
-    app.kubernetes.io/name: {{ include "ds-tag.name" . }}-web
+    {{- include "dstag.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ include "dstag.name" . }}-web
     app.kubernetes.io/component: web
 spec:
   replicas: {{ .Values.web.replicaCount }}
   selector:
     matchLabels:
-      {{- include "ds-tag.selectorLabels" . | nindent 6 }}
-      app.kubernetes.io/name: {{ include "ds-tag.name" . }}-web
+      {{- include "dstag.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/name: {{ include "dstag.name" . }}-web
       app.kubernetes.io/component: web
   template:
     metadata:
       labels:
-        {{- include "ds-tag.selectorLabels" . | nindent 8 }}
-        app.kubernetes.io/name: {{ include "ds-tag.name" . }}-web
+        {{- include "dstag.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/name: {{ include "dstag.name" . }}-web
         app.kubernetes.io/component: web
     spec:
-      {{- include "ds-tag.imagePullSecrets" . | nindent 6 }}
+      {{- include "dstag.imagePullSecrets" . | nindent 6 }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 101
@@ -30,14 +30,14 @@ spec:
           type: RuntimeDefault
       containers:
         - name: web
-          image: {{ include "ds-tag.webImage" . }}
+          image: {{ include "dstag.webImage" . }}
           imagePullPolicy: {{ .Values.web.image.pullPolicy | default .Values.imagePullPolicy }}
           ports:
             - name: http
               containerPort: 8080
           env:
             - name: API_UPSTREAM
-              value: {{ include "ds-tag.apiUpstream" . | quote }}
+              value: {{ include "dstag.apiUpstream" . | quote }}
             {{- range $k, $v := .Values.web.env }}
             - name: {{ $k }}
               value: {{ $v | quote }}

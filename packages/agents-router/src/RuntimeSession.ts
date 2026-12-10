@@ -162,7 +162,7 @@ export class RuntimeAgentFactory extends Context.Service<
       input: CreateRuntimeAgentInput
     ): Effect.Effect<RuntimeAgentClient, RuntimeSessionError>
   }
->()("ds-tag/agents-router/RuntimeAgentFactory") {
+>()("dstag/agents-router/RuntimeAgentFactory") {
   /** Constructs pi-agent-core agents with caller-supplied streaming. */
   static readonly layer: Layer.Layer<RuntimeAgentFactory> = Layer.succeed(
     RuntimeAgentFactory,
@@ -463,7 +463,7 @@ export class RuntimeSessionFactory extends Context.Service<
       input: InspectRuntimeSessionInput
     ): Effect.Effect<RuntimeSessionSnapshot, RuntimeSessionError>
   }
->()("ds-tag/agents-router/RuntimeSessionFactory") {
+>()("dstag/agents-router/RuntimeSessionFactory") {
   /**
    * Creates RuntimeSessions backed by RuntimeJournalStore and RuntimeAgentFactory.
    *

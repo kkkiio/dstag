@@ -2,10 +2,10 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "ds-tag.journalClaimName" . }}
+  name: {{ include "dstag.journalClaimName" . }}
   labels:
-    {{- include "ds-tag.labels" . | nindent 4 }}
-    app.kubernetes.io/name: {{ include "ds-tag.name" . }}-server
+    {{- include "dstag.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ include "dstag.name" . }}-server
     app.kubernetes.io/component: server
 spec:
   accessModes:

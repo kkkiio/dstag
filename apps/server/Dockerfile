@@ -17,9 +17,9 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 
 FROM deps AS build
 COPY . .
-RUN pnpm -r --filter "@ds-tag/server..." --if-present build
+RUN pnpm -r --filter "@dstag/server..." --if-present build
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm --filter @ds-tag/server deploy --prod --legacy /prod/server \
+    pnpm --filter @dstag/server deploy --prod --legacy /prod/server \
     && rm -rf /prod/server/src /prod/server/test /prod/server/tsconfig.json /prod/server/Dockerfile
 
 FROM ${NODE_IMAGE} AS runtime
@@ -38,15 +38,15 @@ RUN apt-get update \
       && ln -sf /opt/devin-cli/bin/devin /usr/local/bin/devin \
       && rm -rf /tmp/devin.tgz; \
     fi \
-    && mkdir -p /app/migrations /var/lib/ds-tag/journals /var/lib/ds-tag/pglite /home/node/.local/share/devin /home/node/.config/devin \
-    && chown -R node:node /app /var/lib/ds-tag /home/node/.local/share/devin /home/node/.config/devin
+    && mkdir -p /app/migrations /var/lib/dstag/journals /var/lib/dstag/pglite /home/node/.local/share/devin /home/node/.config/devin \
+    && chown -R node:node /app /var/lib/dstag /home/node/.local/share/devin /home/node/.config/devin
 COPY --from=build --chown=node:node /prod/server/ ./
-COPY --from=build --chown=node:node /repo/packages/control-plane/migrations/ /app/node_modules/@ds-tag/control-plane/migrations/
+COPY --from=build --chown=node:node /repo/packages/control-plane/migrations/ /app/node_modules/@dstag/control-plane/migrations/
 COPY --from=build --chown=node:node /repo/packages/control-plane/migrations/schema.sql /app/migrations/schema.sql
 USER node
 EXPOSE 3000
 ENV PORT=3000 \
-    ROUTER_JOURNAL_DIR=/var/lib/ds-tag/journals \
-    DS_TAG_PGLITE_DIR=/var/lib/ds-tag/pglite
-VOLUME ["/var/lib/ds-tag/journals"]
+    ROUTER_JOURNAL_DIR=/var/lib/dstag/journals \
+    DSTAG_PGLITE_DIR=/var/lib/dstag/pglite
+VOLUME ["/var/lib/dstag/journals"]
 CMD ["node", "dist/index.js"]

@@ -120,7 +120,7 @@ describe("workspace state helpers", () => {
     expect(shouldHandoffToAgent("/assign follow up")).toBe(true)
     expect(shouldHandoffToAgent("/agent replay the batch")).toBe(true)
     expect(shouldHandoffToAgent("ordinary channel update")).toBe(false)
-    expect(shouldHandoffToAgent("email me at ziheng@ds-tag.dev")).toBe(false)
+    expect(shouldHandoffToAgent("email me at ziheng@dstag.dev")).toBe(false)
   })
 
   it("still recognizes legacy agent handles as input", () => {

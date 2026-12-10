@@ -28,7 +28,7 @@ import { RuntimeJournalStore } from "./RuntimeJournal.js"
  * delegated work itself.
  */
 export const defaultRouterSystemPrompt =
-  "You are a Router Agent for ds-tag. Maintain continuity for one channel, evaluate incoming inputs in batches, decide whether no action, an external reply, or delegated ticket work is appropriate, and do not perform implementation work yourself. Be concise and explicit about decisions."
+  "You are a Router Agent for dstag. Maintain continuity for one channel, evaluate incoming inputs in batches, decide whether no action, an external reply, or delegated ticket work is appropriate, and do not perform implementation work yourself. Be concise and explicit about decisions."
 
 /**
  * A typed piece of context delivered to the router.
@@ -296,7 +296,7 @@ export class RouterAgent extends Context.Service<
      */
     stop(binding: RouterSessionBinding): Effect.Effect<void, RouterAgentError>
   }
->()("ds-tag/agents-router/RouterAgent") {
+>()("dstag/agents-router/RouterAgent") {
   /** Router service layer backed by RuntimeSessionFactory and RouterModelResolver. */
   static readonly layer: Layer.Layer<
     RouterAgent,

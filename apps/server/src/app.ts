@@ -1,8 +1,8 @@
 import { NodeHttpServer } from "@effect/platform-node"
-import { devinAcpWorkerAgentNodeLayer } from "@ds-tag/agents-devin-acp"
-import { piRouterAgentLayer } from "@ds-tag/agents-router"
-import { AgentsScheduler } from "@ds-tag/agents-scheduler"
-import type { WorkerAgent } from "@ds-tag/agents-scheduler"
+import { devinAcpWorkerAgentNodeLayer } from "@dstag/agents-devin-acp"
+import { piRouterAgentLayer } from "@dstag/agents-router"
+import { AgentsScheduler } from "@dstag/agents-scheduler"
+import type { WorkerAgent } from "@dstag/agents-scheduler"
 import {
   Api,
   RouterControlPlane,
@@ -12,12 +12,12 @@ import {
   SqlRouterControlPlane,
   WorkspaceInternalError,
   WorkspaceNotFoundError
-} from "@ds-tag/control-plane"
+} from "@dstag/control-plane"
 import {
   WebNotFoundError,
   WebSource,
   WorkspaceProjection
-} from "@ds-tag/source-web"
+} from "@dstag/source-web"
 import { Effect, Layer, Schedule } from "effect"
 import { HttpRouter } from "effect/http"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"

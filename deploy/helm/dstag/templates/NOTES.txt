@@ -1,14 +1,14 @@
-ds-tag {{ .Chart.AppVersion }} deployed to namespace {{ .Release.Namespace }}.
+dstag {{ .Chart.AppVersion }} deployed to namespace {{ .Release.Namespace }}.
 
 Components:
 {{- if .Values.server.enabled }}
-  - server (control-plane API + embedded scheduler/router): {{ include "ds-tag.serverName" . }}
+  - server (control-plane API + embedded scheduler/router): {{ include "dstag.serverName" . }}
 {{- end }}
 {{- if .Values.web.enabled }}
-  - web UI: {{ include "ds-tag.webName" . }}
+  - web UI: {{ include "dstag.webName" . }}
 {{- end }}
 {{- if .Values.postgresql.enabled }}
-  - in-cluster PostgreSQL: {{ include "ds-tag.postgresName" . }}
+  - in-cluster PostgreSQL: {{ include "dstag.postgresName" . }}
 {{- else }}
   - external database via externalDatabase.*
 {{- end }}
@@ -17,16 +17,16 @@ Access the web UI:
 {{- if .Values.ingress.enabled }}
   https{{ if not .Values.ingress.tls.enabled }}(http){{ end }}://{{ .Values.ingress.host }}
 {{- else }}
-  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "ds-tag.webName" . }} 8080:{{ .Values.web.service.port }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "dstag.webName" . }} 8080:{{ .Values.web.service.port }}
   then open http://localhost:8080
 {{- end }}
 
 API docs (port-forward):
-  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "ds-tag.serverName" . }} 3000:{{ .Values.server.service.port }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "dstag.serverName" . }} 3000:{{ .Values.server.service.port }}
   http://localhost:3000/docs
 
 Check migration job logs:
-  kubectl -n {{ .Release.Namespace }} logs job/{{ include "ds-tag.fullname" . }}-migrate
+  kubectl -n {{ .Release.Namespace }} logs job/{{ include "dstag.fullname" . }}-migrate
 
 {{- if not .Values.server.secrets.existingSecret }}
 {{- if not .Values.server.secrets.create }}

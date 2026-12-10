@@ -2,29 +2,29 @@
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: {{ include "ds-tag.postgresName" . }}
+  name: {{ include "dstag.postgresName" . }}
   labels:
-    {{- include "ds-tag.labels" . | nindent 4 }}
+    {{- include "dstag.labels" . | nindent 4 }}
     app.kubernetes.io/component: postgres
 spec:
-  serviceName: {{ include "ds-tag.postgresName" . }}-headless
+  serviceName: {{ include "dstag.postgresName" . }}-headless
   replicas: 1
   selector:
     matchLabels:
-      {{- include "ds-tag.selectorLabels" . | nindent 6 }}
+      {{- include "dstag.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: postgres
   template:
     metadata:
       labels:
-        {{- include "ds-tag.selectorLabels" . | nindent 8 }}
+        {{- include "dstag.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: postgres
     spec:
-      {{- include "ds-tag.imagePullSecrets" . | nindent 6 }}
+      {{- include "dstag.imagePullSecrets" . | nindent 6 }}
       securityContext:
         fsGroup: 70
       containers:
         - name: postgres
-          image: {{ include "ds-tag.postgresImage" . }}
+          image: {{ include "dstag.postgresImage" . }}
           imagePullPolicy: {{ .Values.postgresql.image.pullPolicy }}
           ports:
             - name: postgres
@@ -37,7 +37,7 @@ spec:
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "ds-tag.postgresSecretName" . }}
+                  name: {{ include "dstag.postgresSecretName" . }}
                   key: {{ .Values.postgresql.auth.passwordKey }}
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata

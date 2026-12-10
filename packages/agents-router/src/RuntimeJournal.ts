@@ -704,7 +704,7 @@ export class RuntimeJournalStore extends Context.Service<
       readonly expectedRuntimeSessionId?: string
     }): Effect.Effect<RuntimeJournalInspection, RuntimeJournalError>
   }
->()("ds-tag/agents-router/RuntimeJournalStore") {
+>()("dstag/agents-router/RuntimeJournalStore") {
   /**
    * Creates a journal store rooted at one file-volume directory.
    *

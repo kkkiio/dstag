@@ -1,4 +1,4 @@
-import { DatabaseId } from "@ds-tag/control-plane"
+import { DatabaseId } from "@dstag/control-plane"
 import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
@@ -124,7 +124,7 @@ export class WebSource extends Context.Service<
       readonly text: string
     }): Effect.Effect<WebIngestResult, WebSourceError | WebNotFoundError>
   }
->()("ds-tag/source-web/WebSource") {
+>()("dstag/source-web/WebSource") {
   /** WebSource layer requiring `SqlClient.SqlClient`. */
   static readonly layer: Layer.Layer<WebSource, never, SqlClient.SqlClient> =
     Layer.effect(

@@ -1,6 +1,6 @@
 # Composer
 
-The composer lets a user write and send channel messages with Slack-like keyboard behavior, preserve drafts, and explicitly address ds-tag through `@ds`.
+The composer lets a user write and send channel messages with Slack-like keyboard behavior, preserve drafts, and explicitly address dstag through `@ds`.
 
 ## Sub-features
 

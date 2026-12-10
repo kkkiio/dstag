@@ -1,6 +1,6 @@
 # Channel settings
 
-Channel settings let a user configure the small ds-tag-specific behavior scoped to a channel, especially router behavior and potentially a system prompt, without leaving the Slack-like product model.
+Channel settings let a user configure the small dstag-specific behavior scoped to a channel, especially router behavior and potentially a system prompt, without leaving the Slack-like product model.
 
 ## Sub-features
 

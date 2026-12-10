@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# Placeholder: @ds-tag/gateway has no runnable entrypoint yet
+# Placeholder: @dstag/gateway has no runnable entrypoint yet
 # (apps/gateway contains only package.json). Re-enable builds of this
 # target once src/ and a build script exist. The Helm chart deploys only
 # server + web; gateway stays disabled in values.yaml.

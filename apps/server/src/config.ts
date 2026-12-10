@@ -37,7 +37,7 @@ export const loadDotEnv = (path = resolve(process.cwd(), ".env")): void => {
 
 export type WorkerBackend = "local" | "devin-acp"
 
-/** Resolved runtime configuration for the ds-tag server process. */
+/** Resolved runtime configuration for the dstag server process. */
 export interface ServerConfig {
   readonly port: number
   readonly databaseUrl?: string
@@ -63,7 +63,7 @@ const positiveInt = (value: string | undefined, fallback: number): number => {
  * Reads server configuration from environment variables.
  *
  * `DATABASE_URL` selects PostgreSQL; without it an embedded PGlite database is
- * used (persisted under `DS_TAG_PGLITE_DIR` when set). `WORKER_BACKEND` is
+ * used (persisted under `DSTAG_PGLITE_DIR` when set). `WORKER_BACKEND` is
  * `local` or `devin-acp`; the default is `local`. Secret values are returned
  * in the config object but never printed.
  */
@@ -82,11 +82,11 @@ export const loadServerConfig = (
         ? env.DATABASE_URL
         : undefined,
     pgliteDir:
-      env.DS_TAG_PGLITE_DIR !== undefined && env.DS_TAG_PGLITE_DIR.length > 0
-        ? env.DS_TAG_PGLITE_DIR
+      env.DSTAG_PGLITE_DIR !== undefined && env.DSTAG_PGLITE_DIR.length > 0
+        ? env.DSTAG_PGLITE_DIR
         : undefined,
     journalDir:
-      env.ROUTER_JOURNAL_DIR ?? resolve(process.cwd(), ".ds-tag/journals"),
+      env.ROUTER_JOURNAL_DIR ?? resolve(process.cwd(), ".dstag/journals"),
     routerPollMs: positiveInt(env.ROUTER_POLL_MS, 2000),
     schedulerPollMs: positiveInt(env.SCHEDULER_POLL_MS, 1000),
     routerPolicyVersion: env.ROUTER_POLICY_VERSION ?? "policy-v1",

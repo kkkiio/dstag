@@ -8,7 +8,7 @@ import {
   type SchedulerAssignment,
   type SchedulerInput,
   type WorkerStatus
-} from "@ds-tag/agents-scheduler"
+} from "@dstag/agents-scheduler"
 import { Effect, Layer, Option, Result, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import {
@@ -572,7 +572,7 @@ export const SqlAssignmentStore: Layer.Layer<
                 sequence,
                 entryId: `worker-status-${assignmentId}-${sequence}`,
                 entryType: "custom",
-                customType: "ds-tag.worker.status",
+                customType: "dstag.worker.status",
                 content: `Worker ${observation.status}`,
                 data: {
                   status: observation.status,
@@ -623,7 +623,7 @@ export const SqlAssignmentStore: Layer.Layer<
                 sequence,
                 entryId: `worker-failure-${assignmentId}-${sequence}`,
                 entryType: "custom",
-                customType: "ds-tag.worker.failure",
+                customType: "dstag.worker.failure",
                 content: `${input.operation}: ${input.message}`,
                 data: {
                   operation: input.operation,

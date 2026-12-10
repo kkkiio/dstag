@@ -1,4 +1,4 @@
-# ds-tag AGENTS.md
+# dstag AGENTS.md
 
 ## Project Structure Guide
 
@@ -20,7 +20,7 @@
 │   ├── messaging/                # Messaging platform adapter logic
 │   └── source-web/               # Shared web-facing source package
 ├── deploy/
-│   └── helm/ds-tag/              # Kubernetes/Helm deployment configuration
+│   └── helm/dstag/              # Kubernetes/Helm deployment configuration
 ├── docs/
 │   ├── research/                # Research notes and design exploration
 │   └── featuremap/              # User-facing feature verification map for the web MVP

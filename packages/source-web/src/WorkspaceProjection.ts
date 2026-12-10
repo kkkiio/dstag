@@ -5,7 +5,7 @@ import type {
   ConversationItemDto,
   ThreadDto,
   WorkspaceDto
-} from "@ds-tag/control-plane"
+} from "@dstag/control-plane"
 import { Context, Effect, Layer } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
 
@@ -127,7 +127,7 @@ export class WorkspaceProjection extends Context.Service<
   {
     workspace(): Effect.Effect<WorkspaceDto, SqlError.SqlError>
   }
->()("ds-tag/source-web/WorkspaceProjection") {
+>()("dstag/source-web/WorkspaceProjection") {
   /** WorkspaceProjection layer requiring `SqlClient.SqlClient`. */
   static readonly layer: Layer.Layer<
     WorkspaceProjection,

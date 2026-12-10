@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { WorkerAgent } from "@ds-tag/agents-scheduler"
+import { WorkerAgent } from "@dstag/agents-scheduler"
 import { Deferred, Effect, Queue, Ref, Scope } from "effect"
 import {
   DevinAcpError,

@@ -38,7 +38,7 @@ importers:
 
   apps/gateway:
     dependencies:
-      '@ds-tag/messaging':
+      '@dstag/messaging':
         specifier: workspace:*
         version: link:../../packages/messaging
       '@effect/platform-node':
@@ -50,19 +50,19 @@ importers:
 
   apps/server:
     dependencies:
-      '@ds-tag/agents-devin-acp':
+      '@dstag/agents-devin-acp':
         specifier: workspace:*
         version: link:../../packages/agents-devin-acp
-      '@ds-tag/agents-router':
+      '@dstag/agents-router':
         specifier: workspace:*
         version: link:../../packages/agents-router
-      '@ds-tag/agents-scheduler':
+      '@dstag/agents-scheduler':
         specifier: workspace:*
         version: link:../../packages/agents-scheduler
-      '@ds-tag/control-plane':
+      '@dstag/control-plane':
         specifier: workspace:*
         version: link:../../packages/control-plane
-      '@ds-tag/source-web':
+      '@dstag/source-web':
         specifier: workspace:*
         version: link:../../packages/source-web
       '@effect/platform-node':
@@ -136,7 +136,7 @@ importers:
 
   packages/agents-devin-acp:
     dependencies:
-      '@ds-tag/agents-scheduler':
+      '@dstag/agents-scheduler':
         specifier: workspace:*
         version: link:../agents-scheduler
       '@effect/platform-node':
@@ -166,7 +166,7 @@ importers:
 
   packages/control-plane:
     dependencies:
-      '@ds-tag/agents-scheduler':
+      '@dstag/agents-scheduler':
         specifier: workspace:*
         version: link:../agents-scheduler
       effect:
@@ -188,7 +188,7 @@ importers:
 
   packages/source-web:
     dependencies:
-      '@ds-tag/control-plane':
+      '@dstag/control-plane':
         specifier: workspace:*
         version: link:../control-plane
       effect:

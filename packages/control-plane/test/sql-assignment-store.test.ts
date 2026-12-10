@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { AssignmentStore } from "@ds-tag/agents-scheduler"
+import { AssignmentStore } from "@dstag/agents-scheduler"
 import { PgClient } from "@effect/sql-pg"
 import { PGlite } from "@electric-sql/pglite"
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
@@ -151,7 +151,7 @@ describe("SqlAssignmentStore", () => {
           INSERT INTO session_logs (
             session_id, sequence, entry_id, entry_type, custom_type, content, raw_data
           ) VALUES (
-            1, 1, 'entry-1', 'custom', 'ds-tag.test.note', 'Router session created', '{"source":"test"}'::jsonb
+            1, 1, 'entry-1', 'custom', 'dstag.test.note', 'Router session created', '{"source":"test"}'::jsonb
           )
         `
 
@@ -441,7 +441,7 @@ describe("SqlAssignmentStore", () => {
           })
           assert.strictEqual(logs[1]?.sequence, 2)
           assert.strictEqual(logs[1]?.entry_type, "custom")
-          assert.strictEqual(logs[1]?.custom_type, "ds-tag.worker.status")
+          assert.strictEqual(logs[1]?.custom_type, "dstag.worker.status")
           assert.strictEqual(logs[1]?.content, "Worker waiting")
 
           const tickets = yield* sql<{
@@ -568,7 +568,7 @@ describe("SqlAssignmentStore", () => {
             [
               [
                 "custom",
-                "ds-tag.worker.failure",
+                "dstag.worker.failure",
                 "observe: observe timed out",
                 {
                   operation: "observe",

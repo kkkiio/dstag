@@ -1,11 +1,11 @@
 # Agents Scheduler
 
-Opaque agent scheduler core for ds-tag assignments.
+Opaque agent scheduler core for dstag assignments.
 
 ## Usage
 
 ```ts
-import { AgentsScheduler } from "@ds-tag/agents-scheduler"
+import { AgentsScheduler } from "@dstag/agents-scheduler"
 
 const schedulerLayer = AgentsScheduler.layer({
   pollInterval: "10 seconds"
@@ -14,6 +14,6 @@ const schedulerLayer = AgentsScheduler.layer({
 
 ## Supported Agents
 
-- [x] Devin Cloud through `@ds-tag/agents-devin-acp`
+- [x] Devin Cloud through `@dstag/agents-devin-acp`
 - [ ] Codex Cloud
 - [ ] Kubernetes Job Agent

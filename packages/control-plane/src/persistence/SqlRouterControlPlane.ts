@@ -656,7 +656,7 @@ export const SqlRouterControlPlane = (
 
               const decisionEntryId = `router-decision-${decisionRow.id}`
               const decisionEntryAt = new Date().toISOString()
-              const decisionCustomType = "ds-tag.router.decision"
+              const decisionCustomType = "dstag.router.decision"
               yield* appendSessionLog({
                 sessionId: routerSessionId,
                 sequence,

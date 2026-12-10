@@ -50,7 +50,7 @@ const makeEvaluator = (
                 entryId,
                 parentEntryId: null,
                 entryType: "custom",
-                customType: "ds-tag.runtime.message_end",
+                customType: "dstag.runtime.message_end",
                 role: "assistant",
                 content: response.responseText,
                 rawData: {
@@ -58,7 +58,7 @@ const makeEvaluator = (
                   id: entryId,
                   parentId: null,
                   timestamp: entryAt,
-                  customType: "ds-tag.runtime.message_end",
+                  customType: "dstag.runtime.message_end",
                   data: {
                     eventType: "message_end",
                     messageRole: "assistant",
@@ -346,8 +346,8 @@ describe("SqlRouterControlPlane", () => {
             log.parent_entry_id
           ]),
           [
-            [1, "custom", "ds-tag.runtime.message_end", null],
-            [2, "custom", "ds-tag.router.decision", "runtime-event-1"]
+            [1, "custom", "dstag.runtime.message_end", null],
+            [2, "custom", "dstag.router.decision", "runtime-event-1"]
           ]
         )
         assert.strictEqual(logs[0]?.role, "assistant")

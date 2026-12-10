@@ -1,16 +1,16 @@
-name: ds-tag
+name: dstag
 
 services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: ds_tag
-      POSTGRES_USER: ds_tag
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ds_tag_local_dev}
+      POSTGRES_DB: dstag
+      POSTGRES_USER: dstag
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dstag_local_dev}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ds_tag -d ds_tag"]
+      test: ["CMD-SHELL", "pg_isready -U dstag -d dstag"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -24,9 +24,9 @@ services:
       - ./packages/control-plane/migrations/schema.sql:/schema/schema.sql:ro
     environment:
       PGHOST: postgres
-      PGUSER: ds_tag
-      PGDATABASE: ds_tag
-      PGPASSWORD: ${POSTGRES_PASSWORD:-ds_tag_local_dev}
+      PGUSER: dstag
+      PGDATABASE: dstag
+      PGPASSWORD: ${POSTGRES_PASSWORD:-dstag_local_dev}
     command: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/schema/schema.sql"]
     restart: "no"
 
@@ -40,15 +40,15 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
-      DATABASE_URL: postgres://ds_tag:${POSTGRES_PASSWORD:-ds_tag_local_dev}@postgres:5432/ds_tag
-      ROUTER_JOURNAL_DIR: /var/lib/ds-tag/journals
+      DATABASE_URL: postgres://dstag:${POSTGRES_PASSWORD:-dstag_local_dev}@postgres:5432/dstag
+      ROUTER_JOURNAL_DIR: /var/lib/dstag/journals
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEVIN_SERVICE_TOKEN: ${DEVIN_SERVICE_TOKEN:-}
       DEVIN_ORG_ID: ${DEVIN_ORG_ID:-}
     ports:
       - "3000:3000"
     volumes:
-      - journals:/var/lib/ds-tag/journals
+      - journals:/var/lib/dstag/journals
 
   web:
     build:

@@ -4,14 +4,14 @@ import {
   productionRouterModel,
   RouterAgent,
   type RouterSessionBinding
-} from "@ds-tag/agents-router"
+} from "@dstag/agents-router"
 import {
   RouterEvaluator,
   RouterEvaluatorError,
   type EvaluateRouterThread,
   type RouterEvaluationSessionLog,
   type RouterThreadEvaluation
-} from "@ds-tag/control-plane"
+} from "@dstag/control-plane"
 import { Effect, Layer, Result, Schema, Semaphore } from "effect"
 import { SqlClient } from "effect/sql"
 import { existsSync } from "node:fs"

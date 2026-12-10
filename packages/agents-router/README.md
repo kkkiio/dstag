@@ -1,4 +1,4 @@
-# @ds-tag/agents-router
+# @dstag/agents-router
 
 Router Agent runtime adapter built directly on `@earendil-works/pi-agent-core` and `@earendil-works/pi-ai`. It does not depend on `@earendil-works/pi-coding-agent`.
 
@@ -59,7 +59,7 @@ Journal creation writes the header through a same-directory temporary file and a
 ## Example
 
 ```ts
-import { piRouterAgentLayer, RouterAgent } from "@ds-tag/agents-router"
+import { piRouterAgentLayer, RouterAgent } from "@dstag/agents-router"
 import { Effect } from "effect"
 
 const program = Effect.gen(function* () {
@@ -82,7 +82,7 @@ const program = Effect.gen(function* () {
 
   yield* router.stop(binding)
   return result.responseText
-}).pipe(Effect.provide(piRouterAgentLayer("/var/lib/ds-tag/router-journals")))
+}).pipe(Effect.provide(piRouterAgentLayer("/var/lib/dstag/router-journals")))
 ```
 
 Supplying a custom memory bootstrap is optional for fresh sessions. ContextReset always requires an explicit memory bootstrap so the caller controls what continuity survives the reset.

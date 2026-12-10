@@ -18,19 +18,19 @@ server:
   image:
     # Empty falls back to global.imageRegistry
     registry: ""
-    repository: ds-tag/server
+    repository: dstag/server
     tag: ""
     digest: ""
     pullPolicy: ""
   port: 3000
   # Mounted PVC path read via ROUTER_JOURNAL_DIR env.
-  journalDir: /var/lib/ds-tag/journals
+  journalDir: /var/lib/dstag/journals
   # Existing Secret with credentials.toml and config.json for the Devin CLI.
   # Required when WORKER_BACKEND=devin-acp. Never commit the secret contents.
   devinCliSecret: ""
-  # Optional DS_TAG_PGLITE_DIR override for the embedded PGlite fallback used
+  # Optional DSTAG_PGLITE_DIR override for the embedded PGlite fallback used
   # when no DATABASE_URL is configured. Point inside journalDir (e.g.
-  # /var/lib/ds-tag/journals/pglite) to persist it on the PVC.
+  # /var/lib/dstag/journals/pglite) to persist it on the PVC.
   pgliteDir: ""
   env: {}
   secrets:
@@ -76,7 +76,7 @@ web:
   replicaCount: 1
   image:
     registry: ""
-    repository: ds-tag/web
+    repository: dstag/web
     tag: ""
     digest: ""
     pullPolicy: ""
@@ -107,8 +107,8 @@ postgresql:
     digest: ""
     pullPolicy: IfNotPresent
   auth:
-    database: ds_tag
-    username: ds_tag
+    database: dstag
+    username: dstag
     # Dev-only inline password. Prefer existingSecret for real deployments;
     # supply via a local-only values file or --set, never commit real values.
     password: ""

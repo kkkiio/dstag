@@ -40,7 +40,7 @@ export class RouterModelResolver extends Context.Service<
       input: ResolveRouterModelInput
     ): Effect.Effect<RuntimeModelBinding, RouterModelResolutionError>
   }
->()("ds-tag/agents-router/RouterModelResolver") {
+>()("dstag/agents-router/RouterModelResolver") {
   /** Resolves models from pi-ai provider catalogs without contacting provider APIs. */
   static readonly layer: Layer.Layer<RouterModelResolver> = Layer.effect(
     RouterModelResolver,

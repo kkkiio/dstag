@@ -17,10 +17,10 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 
 FROM deps AS build
 COPY . .
-RUN pnpm -r --filter "@ds-tag/web..." --if-present build
+RUN pnpm -r --filter "@dstag/web..." --if-present build
 
 FROM docker.io/nginxinc/nginx-unprivileged:1.27-alpine AS runtime
-ENV API_UPSTREAM=http://ds-tag-server:3000
+ENV API_UPSTREAM=http://dstag-server:3000
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 COPY <<'EOF' /etc/nginx/templates/default.conf.template
 server {

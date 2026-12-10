@@ -8,17 +8,17 @@ PLATFORMS="${PLATFORMS:-linux/arm64}"
 cd "$(dirname "$0")/.."
 
 for target in server web; do
-  echo "==> building $REGISTRY/ds-tag/$target:$TAG ($PLATFORMS)"
+  echo "==> building $REGISTRY/dstag/$target:$TAG ($PLATFORMS)"
   docker buildx build \
     --platform "$PLATFORMS" \
     -f "apps/$target/Dockerfile" \
-    -t "$REGISTRY/ds-tag/$target:$TAG" \
+    -t "$REGISTRY/dstag/$target:$TAG" \
     --push \
     .
 done
 
 echo "==> digests"
 for target in server web; do
-  docker buildx imagetools inspect "$REGISTRY/ds-tag/$target:$TAG" \
+  docker buildx imagetools inspect "$REGISTRY/dstag/$target:$TAG" \
     | grep -E '^(Name|Digest|Platform)' || true
 done

@@ -1,5 +1,5 @@
 {
-  "name": "ds-tag",
+  "name": "dstag",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.4",
@@ -8,8 +8,8 @@
     "fmt": "prettier --write \"**/*.{ts,tsx,json,jsonc,css,html,md,yaml,yml}\"",
     "build": "pnpm -r --if-present build",
     "dev": "pnpm -r --parallel --if-present dev",
-    "dev:server": "pnpm --filter @ds-tag/server dev",
-    "dev:web": "pnpm --filter @ds-tag/web dev",
+    "dev:server": "pnpm --filter @dstag/server dev",
+    "dev:web": "pnpm --filter @dstag/web dev",
     "test": "vitest run",
     "typecheck": "pnpm typecheck:workspaces && pnpm typecheck:tests",
     "typecheck:tests": "tsc -p tsconfig.test.json --noEmit",

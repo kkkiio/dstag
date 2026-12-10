@@ -108,14 +108,14 @@ describe("SessionLogMemory", () => {
               entryId: "entry-2",
               parentEntryId: "entry-1",
               entryType: "custom",
-              customType: "ds-tag.test.decision",
+              customType: "dstag.test.decision",
               content: "deploy investigation alpha",
               rawData: {
                 type: "custom",
                 id: "entry-2",
                 parentId: "entry-1",
                 timestamp: "2026-01-01T00:01:00.000Z",
-                customType: "ds-tag.test.decision",
+                customType: "dstag.test.decision",
                 data: { decision: "investigate" }
               },
               entryAt: "2026-01-01T00:01:00.000Z"
@@ -201,10 +201,7 @@ describe("SessionLogMemory", () => {
           assert.strictEqual(hits.entries.length, 1)
           assert.strictEqual(hits.entries[0]?.entryId, "entry-2")
           assert.strictEqual(hits.entries[0]?.entryType, "custom")
-          assert.strictEqual(
-            hits.entries[0]?.customType,
-            "ds-tag.test.decision"
-          )
+          assert.strictEqual(hits.entries[0]?.customType, "dstag.test.decision")
           assert.ok(hits.entries[0] !== undefined && hits.entries[0].rank > 0)
 
           const window = yield* memory.readLogs({

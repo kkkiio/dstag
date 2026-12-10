@@ -1,5 +1,5 @@
 {
-  "name": "@ds-tag/server",
+  "name": "@dstag/server",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -10,11 +10,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@ds-tag/agents-devin-acp": "workspace:*",
-    "@ds-tag/agents-router": "workspace:*",
-    "@ds-tag/agents-scheduler": "workspace:*",
-    "@ds-tag/control-plane": "workspace:*",
-    "@ds-tag/source-web": "workspace:*",
+    "@dstag/agents-devin-acp": "workspace:*",
+    "@dstag/agents-router": "workspace:*",
+    "@dstag/agents-scheduler": "workspace:*",
+    "@dstag/control-plane": "workspace:*",
+    "@dstag/source-web": "workspace:*",
     "@effect/platform-node": "4.2.0",
     "@effect/sql-pg": "4.2.0",
     "@electric-sql/pglite": "0.6.1",

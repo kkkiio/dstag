@@ -2,10 +2,10 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "ds-tag.serverName" . }}
+  name: {{ include "dstag.serverName" . }}
   labels:
-    {{- include "ds-tag.labels" . | nindent 4 }}
-    app.kubernetes.io/name: {{ include "ds-tag.name" . }}-server
+    {{- include "dstag.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ include "dstag.name" . }}-server
     app.kubernetes.io/component: server
 spec:
   replicas: {{ .Values.server.replicaCount }}
@@ -13,17 +13,17 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      {{- include "ds-tag.selectorLabels" . | nindent 6 }}
-      app.kubernetes.io/name: {{ include "ds-tag.name" . }}-server
+      {{- include "dstag.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/name: {{ include "dstag.name" . }}-server
       app.kubernetes.io/component: server
   template:
     metadata:
       labels:
-        {{- include "ds-tag.selectorLabels" . | nindent 8 }}
-        app.kubernetes.io/name: {{ include "ds-tag.name" . }}-server
+        {{- include "dstag.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/name: {{ include "dstag.name" . }}-server
         app.kubernetes.io/component: server
     spec:
-      {{- include "ds-tag.imagePullSecrets" . | nindent 6 }}
+      {{- include "dstag.imagePullSecrets" . | nindent 6 }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -33,7 +33,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: server
-          image: {{ include "ds-tag.serverImage" . }}
+          image: {{ include "dstag.serverImage" . }}
           imagePullPolicy: {{ .Values.server.image.pullPolicy | default .Values.imagePullPolicy }}
           ports:
             - name: http
@@ -46,7 +46,7 @@ spec:
             - name: ROUTER_JOURNAL_DIR
               value: {{ .Values.server.journalDir | quote }}
             {{- with .Values.server.pgliteDir }}
-            - name: DS_TAG_PGLITE_DIR
+            - name: DSTAG_PGLITE_DIR
               value: {{ . | quote }}
             {{- end }}
             {{- if .Values.externalDatabase.existingSecret }}
@@ -64,10 +64,10 @@ spec:
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "ds-tag.postgresSecretName" . }}
+                  name: {{ include "dstag.postgresSecretName" . }}
                   key: {{ .Values.postgresql.auth.passwordKey }}
             - name: DATABASE_URL
-              value: postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@{{ include "ds-tag.postgresName" . }}:{{ .Values.postgresql.service.port }}/{{ .Values.postgresql.auth.database }}
+              value: postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@{{ include "dstag.postgresName" . }}:{{ .Values.postgresql.service.port }}/{{ .Values.postgresql.auth.database }}
             {{- end }}
             {{- range $k, $v := .Values.server.env }}
             - name: {{ $k }}
@@ -76,7 +76,7 @@ spec:
           {{- if or .Values.server.secrets.existingSecret .Values.server.secrets.create }}
           envFrom:
             - secretRef:
-                name: {{ include "ds-tag.appSecretName" . }}
+                name: {{ include "dstag.appSecretName" . }}
           {{- end }}
           livenessProbe:
             {{- toYaml .Values.server.livenessProbe | nindent 12 }}
@@ -111,7 +111,7 @@ spec:
         - name: journals
           {{- if .Values.server.persistence.enabled }}
           persistentVolumeClaim:
-            claimName: {{ include "ds-tag.journalClaimName" . }}
+            claimName: {{ include "dstag.journalClaimName" . }}
           {{- else }}
           emptyDir: {}
           {{- end }}
