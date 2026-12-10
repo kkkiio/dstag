@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
+  createRouterMemoryTools,
   defaultRouterSystemPrompt,
   piRouterAgentLayer,
   productionRouterModel,
@@ -212,18 +213,98 @@ describe("RuntimeJournalStore", () => {
             inspection.entries,
             { toolResultTextMaxChars: 20 }
           )
-          assert.strictEqual(projected[0]?.kind, "tool_result")
+          assert.strictEqual(projected[0]?.entryType, "message")
+          assert.strictEqual(projected[0]?.role, "toolResult")
           assert.strictEqual(projected[0]?.truncated, true)
-          const projectedText = projected[0]?.content?.[0]
-          assert.strictEqual(projectedText?.type, "text")
-          if (projectedText?.type === "text") {
-            assert.strictEqual(projectedText.text.length, 20)
-          }
+          assert.strictEqual(projected[0]?.content?.length, 20)
+          assert.strictEqual(
+            (
+              projected[0]?.rawEntry.message as {
+                content: Array<{ text: string }>
+              }
+            ).content[0]?.text.length,
+            20
+          )
         }).pipe(Effect.provide(RuntimeJournalStore.layer(root)))
       } finally {
         rmSync(root, { recursive: true, force: true })
       }
     })
+  )
+
+  it.effect(
+    "round-trips custom, custom_message, and usage entries exactly",
+    () =>
+      Effect.gen(function* () {
+        const root = tempDirectory()
+        try {
+          yield* Effect.gen(function* () {
+            const store = yield* RuntimeJournalStore
+            const journal = yield* store.create({
+              runtimeSessionId: "runtime-custom"
+            })
+            yield* Effect.promise(() =>
+              journal.append({
+                type: "custom",
+                customType: "ds-tag.runtime.note",
+                data: { note: "worker started" }
+              })
+            )
+            yield* Effect.promise(() =>
+              journal.append({
+                type: "custom_message",
+                customType: "ds-tag.control",
+                content: "operator instruction",
+                details: { source: "test" },
+                display: true
+              })
+            )
+            yield* Effect.promise(() =>
+              journal.append({
+                type: "usage",
+                kind: "llm",
+                provider: "test-provider",
+                model: "test-model",
+                usage: emptyUsage,
+                note: "one completion"
+              })
+            )
+            yield* Effect.promise(() => journal.close())
+            const inspection = yield* store.inspect({
+              filePath: journal.filePath,
+              expectedRuntimeSessionId: "runtime-custom"
+            })
+            assert.deepStrictEqual(
+              inspection.entries.map((entry) => entry.type),
+              ["custom", "custom_message", "usage"]
+            )
+            assert.strictEqual(
+              inspection.entries[1]?.parentId,
+              inspection.entries[0]?.id
+            )
+            assert.strictEqual(
+              inspection.entries[2]?.parentId,
+              inspection.entries[1]?.id
+            )
+            assert.strictEqual(inspection.state.messages.length, 1)
+            assert.strictEqual(inspection.state.messages[0]?.role, "user")
+            const projected = projectRuntimeJournalEntriesToSessionLogs(
+              inspection.entries
+            )
+            assert.deepStrictEqual(
+              projected.map((entry) => [entry.entryType, entry.customType]),
+              [
+                ["custom", "ds-tag.runtime.note"],
+                ["custom_message", "ds-tag.control"],
+                ["usage", undefined]
+              ]
+            )
+            assert.strictEqual(projected[1]?.content, "operator instruction")
+          }).pipe(Effect.provide(RuntimeJournalStore.layer(root)))
+        } finally {
+          rmSync(root, { recursive: true, force: true })
+        }
+      })
   )
 
   it.effect("treats unterminated trailing bytes as uncommitted on open", () =>
@@ -800,15 +881,22 @@ describe("SessionLogs projection", () => {
     assert.strictEqual(records.length, 1)
     const record = records[0]
     assert.strictEqual(record?.sequence, 1)
-    assert.strictEqual(record?.kind, "tool_result")
+    assert.strictEqual(record?.entryType, "custom")
+    assert.strictEqual(record?.customType, "ds-tag.runtime.message_end")
+    assert.strictEqual(record?.role, "toolResult")
     assert.strictEqual(record?.truncated, true)
-    const text = record?.content?.[0]
-    assert.strictEqual(text?.type, "text")
-    if (text?.type === "text") {
-      assert.strictEqual(text.text, "x".repeat(10))
-      assert.strictEqual(text.truncated, true)
+    assert.strictEqual(record?.content, "x".repeat(10))
+    const data = record?.rawEntry.data as {
+      toolContent: Array<{
+        type: string
+        text?: string
+        truncated?: boolean
+        omitted?: true
+      }>
     }
-    assert.deepStrictEqual(record?.content?.[1], {
+    assert.strictEqual(data.toolContent[0]?.text, "x".repeat(10))
+    assert.strictEqual(data.toolContent[0]?.truncated, true)
+    assert.deepStrictEqual(data.toolContent[1], {
       type: "image",
       omitted: true
     })
@@ -817,5 +905,58 @@ describe("SessionLogs projection", () => {
     if (original.type === "text") {
       assert.strictEqual(original.text.length, 100)
     }
+  })
+})
+
+describe("Router memory tools", () => {
+  it("exposes only the three fixed explicit memory operations", async () => {
+    const calls: Array<readonly [string, unknown]> = []
+    const tools = createRouterMemoryTools({
+      listSessions: async (input) => {
+        calls.push(["list_sessions", input])
+        return { sessions: [], nextCursor: null }
+      },
+      searchLogs: async (input) => {
+        calls.push(["search_logs", input])
+        return { entries: [], hasMore: false }
+      },
+      readLogs: async (input) => {
+        calls.push(["read_logs", input])
+        return { entries: [], hasMore: false }
+      }
+    })
+
+    assert.deepStrictEqual(
+      tools.map((tool) => tool.name),
+      ["list_sessions", "search_logs", "read_logs"]
+    )
+    await tools[0]!.execute(
+      "call-1",
+      { role: "router", limit: 2 },
+      undefined,
+      undefined
+    )
+    await tools[1]!.execute(
+      "call-2",
+      { query: "alpha", sessionId: "1" },
+      undefined,
+      undefined
+    )
+    const read = await tools[2]!.execute(
+      "call-3",
+      { sessionId: "1", sequenceFrom: 2 },
+      undefined,
+      undefined
+    )
+    assert.deepStrictEqual(calls, [
+      ["list_sessions", { role: "router", limit: 2 }],
+      ["search_logs", { query: "alpha", sessionId: "1" }],
+      ["read_logs", { sessionId: "1", sequenceFrom: 2 }]
+    ])
+    assert.deepStrictEqual(read.structuredContent, {
+      entries: [],
+      hasMore: false
+    })
+    assert.strictEqual(read.content[0]?.type, "text")
   })
 })

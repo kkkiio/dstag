@@ -205,30 +205,55 @@ export const SqlAssignmentStore: Layer.Layer<
 
     const insertWorkerSession = SqlSchema.findOne({
       Request: Schema.Struct({
+        agentId: DatabaseId,
         channelId: DatabaseId,
         parentSessionId: Schema.NullOr(DatabaseId),
         alias: Schema.String,
         worker: WorkerBindingSnapshot
       }),
       Result: InsertedSessionRow,
-      execute: ({ channelId, parentSessionId, alias, worker }) => sql`
+      execute: ({ agentId, channelId, parentSessionId, alias, worker }) => sql`
         INSERT INTO agent_sessions (
+          agent_id,
           channel_id,
           parent_session_id,
           alias,
-          role,
           status,
           state_snapshot
         ) VALUES (
+          ${agentId}::bigint,
           ${channelId}::bigint,
           ${parentSessionId}::bigint,
           ${alias},
-          'worker',
           'running',
           ${jsonText({ worker })}::jsonb
         )
         RETURNING id::text AS id
       `
+    })
+
+    const ensureWorkerAgent = Effect.fnUntraced(function* (
+      channelId: string,
+      alias: string
+    ) {
+      yield* sql`
+        INSERT INTO agents (channel_id, alias, role)
+        VALUES (${channelId}::bigint, ${alias}, 'worker')
+        ON CONFLICT (alias) DO NOTHING
+      `
+      const rows = yield* sql<{ readonly id: string }>`
+        SELECT id::text AS id
+        FROM agents
+        WHERE alias = ${alias}
+      `
+      const id = rows[0]?.id
+      if (id === undefined) {
+        return yield* new SchedulerStoreError({
+          operation: "ensureWorkerAgent",
+          message: `Worker agent ${alias} could not be loaded`
+        })
+      }
+      return id
     })
 
     const requireAssignmentContext = (
@@ -298,22 +323,53 @@ export const SqlAssignmentStore: Layer.Layer<
         return sequenceRows[0]?.next_sequence ?? 1
       })
 
-    const appendSessionLog = (
-      sessionId: string,
-      sequence: number,
-      kind: string,
-      content: string | null,
-      rawData: unknown
-    ) => sql`
-      INSERT INTO session_logs (session_id, sequence, kind, content, raw_data)
-      VALUES (
-        ${sessionId}::bigint,
-        ${sequence},
-        ${kind},
-        ${content},
-        ${jsonText(rawData)}::jsonb
-      )
-    `
+    const appendSessionLog = (input: {
+      readonly sessionId: string
+      readonly sequence: number
+      readonly entryId: string
+      readonly customType: string
+      readonly content: string | null
+      readonly data: unknown
+    }) => {
+      const entryAt = new Date().toISOString()
+      const rawData = {
+        type: "custom",
+        id: input.entryId,
+        parentId: null,
+        timestamp: entryAt,
+        customType: input.customType,
+        data: jsonValue(input.data)
+      }
+      return sql`
+        INSERT INTO session_logs (
+          session_id,
+          sequence,
+          entry_id,
+          parent_entry_id,
+          entry_type,
+          custom_type,
+          role,
+          content,
+          raw_data,
+          truncated,
+          truncation,
+          entry_at
+        ) VALUES (
+          ${input.sessionId}::bigint,
+          ${input.sequence},
+          ${input.entryId},
+          NULL,
+          'custom',
+          ${input.customType},
+          NULL,
+          ${input.content},
+          ${jsonText(rawData)}::jsonb,
+          FALSE,
+          NULL,
+          ${entryAt}::timestamptz
+        )
+      `
+    }
 
     const listActive = () =>
       queryActiveAssignments(undefined).pipe(
@@ -339,10 +395,16 @@ export const SqlAssignmentStore: Layer.Layer<
             let sessionId = context.agent_session_id
 
             if (sessionId === null) {
+              const workerAlias = `assignment-${assignmentId}-worker`
+              const agentId = yield* ensureWorkerAgent(
+                context.channel_id,
+                workerAlias
+              )
               const inserted = yield* insertWorkerSession({
+                agentId,
                 channelId: context.channel_id,
                 parentSessionId: context.parent_session_id,
-                alias: `assignment-${assignmentId}-worker`,
+                alias: workerAlias,
                 worker: input.binding
               })
               sessionId = inserted.id
@@ -483,33 +545,35 @@ export const SqlAssignmentStore: Layer.Layer<
             let sequence = yield* lockSession("recordObservation", sessionId)
 
             for (const message of observation.messages) {
-              yield* appendSessionLog(
+              yield* appendSessionLog({
                 sessionId,
                 sequence,
-                "worker_message",
-                message.text,
-                {
+                entryId: `worker-message-${message.eventId}`,
+                customType: "ds-tag.worker.message",
+                content: message.text,
+                data: {
                   eventId: message.eventId,
                   source: message.source,
                   createdAt: message.createdAt,
                   raw: jsonValue(message.raw)
                 }
-              )
+              })
               sequence += 1
             }
 
-            yield* appendSessionLog(
+            yield* appendSessionLog({
               sessionId,
               sequence,
-              "worker_observation",
-              report?.summary ?? `Worker ${observation.status}`,
-              {
+              entryId: `worker-observation-${assignmentId}-${sequence}`,
+              customType: "ds-tag.worker.observation",
+              content: report?.summary ?? `Worker ${observation.status}`,
+              data: {
                 status: observation.status,
                 report: report === undefined ? null : jsonValue(report),
                 cursor: observation.cursor ?? null,
                 raw: jsonValue(observation.raw)
               }
-            )
+            })
           })
         )
       },
@@ -548,16 +612,17 @@ export const SqlAssignmentStore: Layer.Layer<
                 "recordWorkerFailure",
                 context.agent_session_id
               )
-              yield* appendSessionLog(
-                context.agent_session_id,
+              yield* appendSessionLog({
+                sessionId: context.agent_session_id,
                 sequence,
-                "worker_failure",
-                `${input.operation}: ${input.message}`,
-                {
+                entryId: `worker-failure-${assignmentId}-${sequence}`,
+                customType: "ds-tag.worker.failure",
+                content: `${input.operation}: ${input.message}`,
+                data: {
                   operation: input.operation,
                   message: input.message
                 }
-              )
+              })
             }
           })
         )
