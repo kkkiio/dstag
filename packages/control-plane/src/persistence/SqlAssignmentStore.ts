@@ -1,0 +1,576 @@
+import {
+  AssignmentStore,
+  SchedulerStoreError,
+  type MarkAssignmentStarted,
+  type MarkInputsDelivered,
+  type RecordWorkerFailure,
+  type RecordWorkerObservation,
+  type SchedulerAssignment,
+  type SchedulerInput,
+  type WorkerStatus
+} from "@ds-tag/agents-scheduler"
+import { Effect, Layer, Option, Result, Schema } from "effect"
+import { SqlClient, SqlSchema } from "effect/sql"
+import {
+  AssignmentState,
+  DatabaseId,
+  InputKind,
+  WorkerBindingSnapshot
+} from "../domain/Runtime.js"
+
+const SchedulerInputRow = Schema.Struct({
+  id: DatabaseId,
+  kind: InputKind,
+  text: Schema.String,
+  human: Schema.Boolean,
+  context: Schema.Boolean
+})
+
+const ActiveAssignmentRow = Schema.Struct({
+  assignment_id: DatabaseId,
+  ticket_id: DatabaseId,
+  title: Schema.String,
+  mandate_scope: Schema.String,
+  state: AssignmentState,
+  worker_binding: Schema.NullOr(WorkerBindingSnapshot),
+  worker_cursor: Schema.NullOr(Schema.String),
+  inputs: Schema.Array(SchedulerInputRow)
+})
+
+const AssignmentContextRow = Schema.Struct({
+  assignment_id: DatabaseId,
+  ticket_id: DatabaseId,
+  channel_id: DatabaseId,
+  agent_session_id: Schema.NullOr(DatabaseId),
+  parent_session_id: Schema.NullOr(DatabaseId),
+  state: AssignmentState
+})
+
+const InsertedSessionRow = Schema.Struct({
+  id: DatabaseId
+})
+
+const decodeDatabaseId = Schema.decodeUnknownEffect(DatabaseId)
+
+const errorMessage = (cause: unknown): string =>
+  cause instanceof Error ? cause.message : String(cause)
+
+const toStoreError = (operation: string) => (cause: unknown) =>
+  cause instanceof SchedulerStoreError
+    ? cause
+    : new SchedulerStoreError({
+        operation,
+        message: errorMessage(cause),
+        cause
+      })
+
+const jsonValue = (value: unknown): Schema.Json => {
+  const direct = Schema.decodeUnknownResult(Schema.Json)(value)
+  if (Result.isSuccess(direct)) return direct.success
+
+  try {
+    const serialized = JSON.stringify(value)
+    if (serialized === undefined) return null
+    const normalized = Schema.decodeUnknownResult(Schema.Json)(
+      JSON.parse(serialized)
+    )
+    return Result.isSuccess(normalized) ? normalized.success : null
+  } catch {
+    return null
+  }
+}
+
+const jsonText = (value: unknown) => JSON.stringify(jsonValue(value))
+
+const workerSessionStatus = (status: WorkerStatus) => {
+  switch (status) {
+    case "running":
+      return "running" as const
+    case "waiting":
+    case "suspended":
+      return "waiting" as const
+    case "finished":
+      return "ended" as const
+    case "failed":
+      return "failed" as const
+  }
+}
+
+const isTerminalWorkerStatus = (status: WorkerStatus) =>
+  status === "finished" || status === "failed"
+
+const toSchedulerInput = (
+  row: typeof SchedulerInputRow.Type
+): SchedulerInput => ({
+  id: row.id,
+  kind: row.kind,
+  text: row.text,
+  ...(row.human ? { human: true } : {}),
+  ...(row.context ? { context: true } : {})
+})
+
+const toSchedulerAssignment = (
+  row: typeof ActiveAssignmentRow.Type
+): SchedulerAssignment => ({
+  assignmentId: row.assignment_id,
+  ticketId: row.ticket_id,
+  title: row.title,
+  mandateScope: row.mandate_scope,
+  state: row.state,
+  worker: row.worker_binding ?? undefined,
+  inputs: row.inputs.map(toSchedulerInput),
+  cursor: row.worker_cursor ?? undefined
+})
+
+/**
+ * SQL implementation of the scheduler's durable `AssignmentStore` port.
+ *
+ * The layer requires `SqlClient.SqlClient` and provides `AssignmentStore`. It
+ * projects pending and running assignments together with ticket titles,
+ * mandate scopes, undelivered inputs, and the worker binding and cursor stored
+ * in the worker session's `state_snapshot`. Input delivery and observation
+ * writes are transactional. Worker terminal states end only the Assignment;
+ * this layer never updates Ticket state or Ticket outcome.
+ */
+export const SqlAssignmentStore: Layer.Layer<
+  AssignmentStore,
+  never,
+  SqlClient.SqlClient
+> = Layer.effect(
+  AssignmentStore,
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+
+    const queryActiveAssignments = SqlSchema.findAll({
+      Request: Schema.Void,
+      Result: ActiveAssignmentRow,
+      execute: () => sql`
+        SELECT
+          a.id::text AS assignment_id,
+          a.ticket_id::text AS ticket_id,
+          t.title,
+          m.scope AS mandate_scope,
+          a.state,
+          s.state_snapshot -> 'worker' AS worker_binding,
+          s.state_snapshot ->> 'cursor' AS worker_cursor,
+          COALESCE(input_batch.inputs, '[]'::jsonb) AS inputs
+        FROM assignments a
+        JOIN tickets t ON t.id = a.ticket_id
+        JOIN mandates m ON m.id = t.mandate_id
+        LEFT JOIN agent_sessions s ON s.id = a.agent_session_id
+        LEFT JOIN LATERAL (
+          SELECT jsonb_agg(
+            jsonb_build_object(
+              'id', i.id::text,
+              'kind', i.kind,
+              'text', COALESCE(
+                i.note,
+                tr.content_snapshot,
+                (i.payload ->> 'text'),
+                (i.payload ->> 'message'),
+                ''
+              ),
+              'human', i.is_human,
+              'context', i.is_context
+            ) ORDER BY i.created_at, i.id
+          ) AS inputs
+          FROM inputs i
+          LEFT JOIN triggers tr ON tr.id = i.trigger_id
+          WHERE i.ticket_id = a.ticket_id
+            AND i.delivered_at IS NULL
+        ) input_batch ON TRUE
+        WHERE a.state IN ('pending', 'running')
+        ORDER BY a.created_at, a.id
+      `
+    })
+
+    const queryAssignmentContext = SqlSchema.findOneOption({
+      Request: Schema.Struct({ assignmentId: DatabaseId }),
+      Result: AssignmentContextRow,
+      execute: ({ assignmentId }) => sql`
+        SELECT
+          a.id::text AS assignment_id,
+          a.ticket_id::text AS ticket_id,
+          t.channel_id::text AS channel_id,
+          a.agent_session_id::text AS agent_session_id,
+          e.router_session_id::text AS parent_session_id,
+          a.state
+        FROM assignments a
+        JOIN tickets t ON t.id = a.ticket_id
+        JOIN decisions d ON d.id = t.decision_id
+        JOIN evals e ON e.id = d.eval_id
+        WHERE a.id = ${assignmentId}::bigint
+      `
+    })
+
+    const insertWorkerSession = SqlSchema.findOne({
+      Request: Schema.Struct({
+        channelId: DatabaseId,
+        parentSessionId: Schema.NullOr(DatabaseId),
+        alias: Schema.String,
+        worker: WorkerBindingSnapshot
+      }),
+      Result: InsertedSessionRow,
+      execute: ({ channelId, parentSessionId, alias, worker }) => sql`
+        INSERT INTO agent_sessions (
+          channel_id,
+          parent_session_id,
+          alias,
+          role,
+          status,
+          state_snapshot
+        ) VALUES (
+          ${channelId}::bigint,
+          ${parentSessionId}::bigint,
+          ${alias},
+          'worker',
+          'running',
+          ${jsonText({ worker })}::jsonb
+        )
+        RETURNING id::text AS id
+      `
+    })
+
+    const requireAssignmentContext = (
+      operation: string,
+      assignmentId: string
+    ) =>
+      Effect.gen(function* () {
+        const context = yield* queryAssignmentContext({ assignmentId })
+        if (Option.isNone(context)) {
+          return yield* new SchedulerStoreError({
+            operation,
+            message: `Assignment ${assignmentId} does not exist`
+          })
+        }
+        return context.value
+      })
+
+    const markInputDelivered = (
+      operation: string,
+      assignmentId: string,
+      inputId: string
+    ) =>
+      Effect.gen(function* () {
+        const rows = yield* sql`
+          UPDATE inputs
+          SET
+            delivered_to_assignment_id = ${assignmentId}::bigint,
+            delivered_at = COALESCE(delivered_at, NOW())
+          WHERE id = ${inputId}::bigint
+            AND ticket_id = (
+              SELECT ticket_id FROM assignments WHERE id = ${assignmentId}::bigint
+            )
+            AND (
+              delivered_to_assignment_id IS NULL
+              OR delivered_to_assignment_id = ${assignmentId}::bigint
+            )
+          RETURNING id
+        `
+        if (rows.length === 0) {
+          return yield* new SchedulerStoreError({
+            operation,
+            message: `Input ${inputId} is not deliverable to assignment ${assignmentId}`
+          })
+        }
+      })
+
+    const lockSession = (operation: string, sessionId: string) =>
+      Effect.gen(function* () {
+        const rows = yield* sql`
+          SELECT id
+          FROM agent_sessions
+          WHERE id = ${sessionId}::bigint
+          FOR UPDATE
+        `
+        if (rows.length === 0) {
+          return yield* new SchedulerStoreError({
+            operation,
+            message: `Agent session ${sessionId} does not exist`
+          })
+        }
+
+        const sequenceRows = yield* sql<{ readonly next_sequence: number }>`
+          SELECT COALESCE(MAX(sequence), 0) + 1 AS next_sequence
+          FROM session_logs
+          WHERE session_id = ${sessionId}::bigint
+        `
+        return sequenceRows[0]?.next_sequence ?? 1
+      })
+
+    const appendSessionLog = (
+      sessionId: string,
+      sequence: number,
+      kind: string,
+      content: string | null,
+      rawData: unknown
+    ) => sql`
+      INSERT INTO session_logs (session_id, sequence, kind, content, raw_data)
+      VALUES (
+        ${sessionId}::bigint,
+        ${sequence},
+        ${kind},
+        ${content},
+        ${jsonText(rawData)}::jsonb
+      )
+    `
+
+    const listActive = () =>
+      queryActiveAssignments(undefined).pipe(
+        Effect.map((rows) => rows.map(toSchedulerAssignment)),
+        Effect.mapError(toStoreError("listActive")),
+        Effect.withSpan("SqlAssignmentStore.listActive")
+      )
+
+    const markStarted = Effect.fn("SqlAssignmentStore.markStarted")(
+      function* (input: MarkAssignmentStarted) {
+        const assignmentId = yield* decodeDatabaseId(input.assignmentId)
+        const inputIds = yield* Effect.forEach(
+          [...new Set(input.inputIds)],
+          (inputId) => decodeDatabaseId(inputId)
+        )
+
+        yield* sql.withTransaction(
+          Effect.gen(function* () {
+            const context = yield* requireAssignmentContext(
+              "markStarted",
+              assignmentId
+            )
+            let sessionId = context.agent_session_id
+
+            if (sessionId === null) {
+              const inserted = yield* insertWorkerSession({
+                channelId: context.channel_id,
+                parentSessionId: context.parent_session_id,
+                alias: `assignment-${assignmentId}-worker`,
+                worker: input.binding
+              })
+              sessionId = inserted.id
+            } else {
+              yield* sql`
+                UPDATE agent_sessions
+                SET
+                  status = 'running',
+                  state_snapshot = state_snapshot || ${jsonText({ worker: input.binding })}::jsonb,
+                  ended_at = NULL,
+                  updated_at = NOW()
+                WHERE id = ${sessionId}::bigint
+              `
+            }
+
+            yield* sql`
+              UPDATE assignments
+              SET
+                agent_session_id = ${sessionId}::bigint,
+                state = 'running',
+                started_at = COALESCE(started_at, NOW()),
+                delivered_at = COALESCE(delivered_at, NOW()),
+                delivery_error = NULL,
+                delivery_failed_at = NULL
+              WHERE id = ${assignmentId}::bigint
+            `
+
+            for (const inputId of inputIds) {
+              yield* markInputDelivered("markStarted", assignmentId, inputId)
+            }
+          })
+        )
+      },
+      Effect.mapError(toStoreError("markStarted"))
+    )
+
+    const markInputsDelivered = Effect.fn(
+      "SqlAssignmentStore.markInputsDelivered"
+    )(
+      function* (input: MarkInputsDelivered) {
+        const assignmentId = yield* decodeDatabaseId(input.assignmentId)
+        const inputIds = yield* Effect.forEach(
+          [...new Set(input.inputIds)],
+          (inputId) => decodeDatabaseId(inputId)
+        )
+
+        yield* sql.withTransaction(
+          Effect.gen(function* () {
+            yield* requireAssignmentContext("markInputsDelivered", assignmentId)
+            for (const inputId of inputIds) {
+              yield* markInputDelivered(
+                "markInputsDelivered",
+                assignmentId,
+                inputId
+              )
+            }
+          })
+        )
+      },
+      Effect.mapError(toStoreError("markInputsDelivered"))
+    )
+
+    const recordObservation = Effect.fn("SqlAssignmentStore.recordObservation")(
+      function* (input: RecordWorkerObservation) {
+        const assignmentId = yield* decodeDatabaseId(input.assignmentId)
+
+        yield* sql.withTransaction(
+          Effect.gen(function* () {
+            const context = yield* requireAssignmentContext(
+              "recordObservation",
+              assignmentId
+            )
+            if (context.agent_session_id === null) {
+              return yield* new SchedulerStoreError({
+                operation: "recordObservation",
+                message: `Assignment ${assignmentId} has no worker session for observation recording`
+              })
+            }
+
+            const sessionId = context.agent_session_id
+            const observation = input.observation
+            const report = observation.report
+            const sessionStatus = workerSessionStatus(observation.status)
+            const terminal = isTerminalWorkerStatus(observation.status)
+            const idle =
+              observation.status === "waiting" ||
+              observation.status === "suspended"
+            const snapshotPatch: Record<string, unknown> = {
+              workerStatus: observation.status
+            }
+            if (observation.cursor !== undefined) {
+              snapshotPatch.cursor = observation.cursor
+            }
+
+            yield* sql`
+              UPDATE agent_sessions
+              SET
+                status = ${sessionStatus},
+                summary = COALESCE(${report?.summary ?? null}, summary),
+                state_snapshot = state_snapshot || ${jsonText(snapshotPatch)}::jsonb,
+                ended_at = CASE
+                  WHEN ${terminal} THEN COALESCE(ended_at, NOW())
+                  ELSE ended_at
+                END,
+                updated_at = NOW()
+              WHERE id = ${sessionId}::bigint
+            `
+
+            yield* sql`
+              UPDATE assignments
+              SET
+                state = CASE
+                  WHEN ${terminal} THEN 'ended'
+                  ELSE state
+                END,
+                report_state = COALESCE(${report?.state ?? null}, report_state),
+                report_summary = COALESCE(${report?.summary ?? null}, report_summary),
+                reported_at = CASE
+                  WHEN ${report !== undefined} THEN NOW()
+                  ELSE reported_at
+                END,
+                idle_at = CASE
+                  WHEN ${idle} THEN COALESCE(idle_at, NOW())
+                  WHEN ${observation.status === "running"} THEN NULL
+                  ELSE idle_at
+                END,
+                ended_at = CASE
+                  WHEN ${terminal} THEN COALESCE(ended_at, NOW())
+                  ELSE ended_at
+                END,
+                ended_reason = CASE
+                  WHEN ${terminal} THEN ${`worker_${observation.status}`}
+                  ELSE ended_reason
+                END
+              WHERE id = ${assignmentId}::bigint
+            `
+
+            let sequence = yield* lockSession("recordObservation", sessionId)
+
+            for (const message of observation.messages) {
+              yield* appendSessionLog(
+                sessionId,
+                sequence,
+                "worker_message",
+                message.text,
+                {
+                  eventId: message.eventId,
+                  source: message.source,
+                  createdAt: message.createdAt,
+                  raw: jsonValue(message.raw)
+                }
+              )
+              sequence += 1
+            }
+
+            yield* appendSessionLog(
+              sessionId,
+              sequence,
+              "worker_observation",
+              report?.summary ?? `Worker ${observation.status}`,
+              {
+                status: observation.status,
+                report: report === undefined ? null : jsonValue(report),
+                cursor: observation.cursor ?? null,
+                raw: jsonValue(observation.raw)
+              }
+            )
+          })
+        )
+      },
+      Effect.mapError(toStoreError("recordObservation"))
+    )
+
+    const recordWorkerFailure = Effect.fn(
+      "SqlAssignmentStore.recordWorkerFailure"
+    )(
+      function* (input: RecordWorkerFailure) {
+        const assignmentId = yield* decodeDatabaseId(input.assignmentId)
+
+        yield* sql.withTransaction(
+          Effect.gen(function* () {
+            const context = yield* requireAssignmentContext(
+              "recordWorkerFailure",
+              assignmentId
+            )
+            const rows = yield* sql`
+              UPDATE assignments
+              SET
+                delivery_error = ${`${input.operation}: ${input.message}`},
+                delivery_failed_at = NOW()
+              WHERE id = ${assignmentId}::bigint
+              RETURNING id
+            `
+            if (rows.length === 0) {
+              return yield* new SchedulerStoreError({
+                operation: "recordWorkerFailure",
+                message: `Assignment ${assignmentId} does not exist`
+              })
+            }
+
+            if (context.agent_session_id !== null) {
+              const sequence = yield* lockSession(
+                "recordWorkerFailure",
+                context.agent_session_id
+              )
+              yield* appendSessionLog(
+                context.agent_session_id,
+                sequence,
+                "worker_failure",
+                `${input.operation}: ${input.message}`,
+                {
+                  operation: input.operation,
+                  message: input.message
+                }
+              )
+            }
+          })
+        )
+      },
+      Effect.mapError(toStoreError("recordWorkerFailure"))
+    )
+
+    return AssignmentStore.of({
+      listActive,
+      markStarted,
+      markInputsDelivered,
+      recordObservation,
+      recordWorkerFailure
+    })
+  })
+)
