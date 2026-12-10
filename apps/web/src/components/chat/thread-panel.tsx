@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
+import { resolveActor } from "@/data/chat"
 import { cn } from "@/lib/utils"
 import { ApprovalCard } from "./message-item"
 
@@ -115,7 +116,7 @@ export function ThreadPanel({
   onResolveApproval
 }: ThreadPanelProps) {
   const [reply, setReply] = useState("")
-  const rootAuthor = actorsById[thread.root.authorId] ?? actorsById.you
+  const rootAuthor = resolveActor(thread.root.authorId, actorsById)
   const replies = thread.replies
 
   function submit() {
@@ -175,7 +176,7 @@ export function ThreadPanel({
             <ThreadMessage
               key={threadReply.id}
               message={threadReply}
-              author={actorsById[threadReply.authorId] ?? actorsById.you}
+              author={resolveActor(threadReply.authorId, actorsById)}
               compact
             />
           ))}

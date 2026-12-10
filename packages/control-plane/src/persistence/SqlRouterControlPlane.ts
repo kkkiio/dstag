@@ -86,12 +86,16 @@ const positiveInteger = (value: number | undefined, fallback: number) => {
  * SQL implementation of the first Router control-plane integration slice.
  *
  * The layer requires `SqlClient.SqlClient` and the narrow `RouterEvaluator`
- * port. Each candidate thread is processed in its own transaction. The router
+ * port. Each candidate thread is processed in its own transaction. Candidate
+ * selection requires at least one unevaluated addressed trigger per thread;
+ * unaddressed unevaluated triggers join the batch as context. The router
  * AgentSession row and Thread row are locked before evaluation, unevaluated
  * triggers are re-read inside the transaction, and the complete Eval chain is
  * written only after response JSON validates against `RouterDecision`.
- * Malformed responses roll back that thread's transaction and fail the pass;
- * they do not mark triggers as evaluated.
+ * Accepted decisions also create a pending Assignment in the same
+ * transaction. Malformed responses roll back that thread's transaction; they
+ * fail the pass unless `isolateThreadFailures` is enabled, in which case the
+ * thread is reported as `failed` and remaining candidates still run.
  */
 export const SqlRouterControlPlane = (
   config: RouterControlPlaneConfig
@@ -130,6 +134,7 @@ export const SqlRouterControlPlane = (
               WHERE et.trigger_id = tr.id
             )
           GROUP BY tt.thread_id
+          HAVING COUNT(*) FILTER (WHERE tr.addressed IS NOT NULL) > 0
           ORDER BY tt.thread_id
           LIMIT ${limit}
         `
@@ -332,6 +337,19 @@ export const SqlRouterControlPlane = (
         `
       })
 
+      const insertAssignment = SqlSchema.findOne({
+        Request: Schema.Struct({
+          ticketId: DatabaseId,
+          alias: Schema.String
+        }),
+        Result: InsertedIdRow,
+        execute: ({ ticketId, alias }) => sql`
+          INSERT INTO assignments (ticket_id, alias)
+          VALUES (${ticketId}::bigint, ${alias})
+          RETURNING id::text AS id
+        `
+      })
+
       const insertInput = SqlSchema.findOne({
         Request: Schema.Struct({
           ticketId: DatabaseId,
@@ -371,7 +389,8 @@ export const SqlRouterControlPlane = (
         threadId: row.thread_id,
         sourceId: row.source_id,
         occurredAt: DateTime.formatIso(row.occurred_at),
-        ...(row.is_human ? { human: true } : {})
+        ...(row.is_human ? { human: true } : {}),
+        ...(row.addressed === null ? { context: true } : {})
       })
 
       const appendSessionLog = (input: {
@@ -554,6 +573,7 @@ export const SqlRouterControlPlane = (
               })
 
               let ticketId: string | undefined
+              let assignmentId: string | undefined
               if (decision.kind === "accept") {
                 const mandateRow = yield* insertMandate({
                   decisionId: decisionRow.id,
@@ -577,6 +597,12 @@ export const SqlRouterControlPlane = (
                   title: decision.title
                 })
                 ticketId = ticketRow.id
+
+                const assignmentRow = yield* insertAssignment({
+                  ticketId: ticketRow.id,
+                  alias: `assignment-ticket-${ticketRow.id}`
+                })
+                assignmentId = assignmentRow.id
 
                 yield* sql`
                   INSERT INTO thread_subscriptions (thread_id, ticket_id, is_context)
@@ -668,7 +694,8 @@ export const SqlRouterControlPlane = (
                 evalId: evalRow.id,
                 decisionId: decisionRow.id,
                 decisionKind: decision.kind,
-                ...(ticketId === undefined ? {} : { ticketId })
+                ...(ticketId === undefined ? {} : { ticketId }),
+                ...(assignmentId === undefined ? {} : { assignmentId })
               } satisfies RouterControlPlaneThreadOutcome
             })
           )
@@ -685,10 +712,28 @@ export const SqlRouterControlPlane = (
             channelId,
             limit: threadLimit
           })
+          const isolate = config.isolateThreadFailures === true
           const outcomes = yield* Effect.forEach(
             candidates,
-            (candidate) =>
-              processThread(channelId, routerSessionId, candidate.thread_id),
+            (candidate) => {
+              const processed = processThread(
+                channelId,
+                routerSessionId,
+                candidate.thread_id
+              )
+              return isolate
+                ? processed.pipe(
+                    Effect.catch((error) =>
+                      Effect.succeed({
+                        threadId: candidate.thread_id,
+                        status: "failed",
+                        triggerIds: [],
+                        errorMessage: errorMessage(error)
+                      } satisfies RouterControlPlaneThreadOutcome)
+                    )
+                  )
+                : processed
+            },
             { concurrency: 1 }
           )
           const decided = outcomes.filter(
@@ -698,12 +743,18 @@ export const SqlRouterControlPlane = (
           return {
             candidateThreads: outcomes.length,
             decidedThreads: decided.length,
+            failedThreads: outcomes.filter(
+              (outcome) => outcome.status === "failed"
+            ).length,
             triggersEvaluated: decided.reduce(
               (count, outcome) => count + outcome.triggerIds.length,
               0
             ),
             ticketsCreated: decided.filter(
               (outcome) => outcome.decisionKind === "accept"
+            ).length,
+            assignmentsCreated: decided.filter(
+              (outcome) => outcome.assignmentId !== undefined
             ).length,
             outcomes
           } satisfies RouterControlPlaneSummary

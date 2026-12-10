@@ -166,6 +166,13 @@ export interface RouterControlPlaneConfig {
   readonly policyVersion: string
   readonly threadLimit?: number
   readonly triggerLimitPerThread?: number
+  /**
+   * When true, a thread whose evaluation or persistence fails produces a
+   * `failed` thread outcome instead of failing the whole pass, so one
+   * poisoned thread cannot starve the remaining candidates. The failed
+   * thread's triggers stay unevaluated and are retried by a later pass.
+   */
+  readonly isolateThreadFailures?: boolean
 }
 
 /**
@@ -183,20 +190,24 @@ export interface ProcessUnevaluatedTriggers {
 /** Persistence outcome for one candidate thread. */
 export interface RouterControlPlaneThreadOutcome {
   readonly threadId: string
-  readonly status: "decided" | "already-evaluated"
+  readonly status: "decided" | "already-evaluated" | "failed"
   readonly triggerIds: ReadonlyArray<string>
   readonly evalId?: string
   readonly decisionId?: string
   readonly decisionKind?: DecisionKind
   readonly ticketId?: string
+  readonly assignmentId?: string
+  readonly errorMessage?: string
 }
 
 /** Summary returned after one unevaluated-trigger processing pass. */
 export interface RouterControlPlaneSummary {
   readonly candidateThreads: number
   readonly decidedThreads: number
+  readonly failedThreads: number
   readonly triggersEvaluated: number
   readonly ticketsCreated: number
+  readonly assignmentsCreated: number
   readonly outcomes: ReadonlyArray<RouterControlPlaneThreadOutcome>
 }
 
@@ -213,12 +224,13 @@ export class RouterControlPlaneError extends Schema.TaggedError<RouterControlPla
 /**
  * Control-plane service that interprets structured Router decisions.
  *
- * The implementation identifies triggers absent from `eval_triggers`, batches
- * them by thread, delegates evaluation to `RouterEvaluator`, validates the
- * structured decision, and transactionally records the Eval/Decision chain.
- * Accepted decisions create Mandate, Ticket, initial trigger Inputs, and the
- * origin Thread subscription. No assignment dispatch or external replies are
- * performed here.
+ * The implementation identifies threads holding at least one unevaluated
+ * addressed trigger, batches each thread's unevaluated triggers (unaddressed
+ * triggers participate as context), delegates evaluation to
+ * `RouterEvaluator`, validates the structured decision, and transactionally
+ * records the Eval/Decision chain. Accepted decisions create Mandate, Ticket,
+ * initial trigger Inputs, the origin Thread subscription, and a pending
+ * Assignment for scheduler dispatch. No external replies are performed here.
  */
 export class RouterControlPlane extends Context.Service<
   RouterControlPlane,

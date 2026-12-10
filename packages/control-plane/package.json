@@ -21,6 +21,7 @@
     "effect": "4.2.0"
   },
   "devDependencies": {
-    "@effect/sql-pg": "4.2.0"
+    "@effect/sql-pg": "4.2.0",
+    "@types/node": "26.6.11"
   }
 }

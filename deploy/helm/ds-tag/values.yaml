@@ -1,54 +1,154 @@
 global:
+  # Optional registry prefix applied to every image, e.g. ghcr.io/xieziheng
   imageRegistry: ""
+  # Names of existing Secrets containing registry credentials
   imagePullSecrets: []
+
+# Default tag for server/web images when their own image.tag is empty.
+# Empty falls back to the chart appVersion.
+imageTag: ""
+imagePullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+server:
+  enabled: true
+  replicaCount: 1
+  image:
+    # Empty falls back to global.imageRegistry
+    registry: ""
+    repository: ds-tag/server
+    tag: ""
+    digest: ""
+    pullPolicy: ""
+  port: 3000
+  # Mounted PVC path read via ROUTER_JOURNAL_DIR env.
+  journalDir: /var/lib/ds-tag/journals
+  # Existing Secret with credentials.toml and config.json for the Devin CLI.
+  # Required when WORKER_BACKEND=devin-acp. Never commit the secret contents.
+  devinCliSecret: ""
+  # Optional DS_TAG_PGLITE_DIR override for the embedded PGlite fallback used
+  # when no DATABASE_URL is configured. Point inside journalDir (e.g.
+  # /var/lib/ds-tag/journals/pglite) to persist it on the PVC.
+  pgliteDir: ""
+  env: {}
+  secrets:
+    # Name of a pre-created Secret holding app env vars
+    # (DEEPSEEK_API_KEY, DEVIN_SERVICE_TOKEN, DEVIN_ORG_ID, ...).
+    existingSecret: ""
+    # Alternatively let the chart create the Secret from stringData below.
+    # Supply stringData via a local-only values file or --set; never commit it.
+    create: false
+    stringData: {}
+  persistence:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    size: 1Gi
+    accessModes:
+      - ReadWriteOnce
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: http
+    initialDelaySeconds: 10
+    periodSeconds: 30
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  service:
+    type: ClusterIP
+    port: 80
 
 web:
   enabled: true
   replicaCount: 1
   image:
+    registry: ""
     repository: ds-tag/web
     tag: ""
+    digest: ""
+    pullPolicy: ""
+  # Defaults to http://<release>-server:80 when empty.
+  apiUpstream: ""
+  env: {}
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 250m
+      memory: 128Mi
+  service:
+    type: ClusterIP
+    port: 80
 
-server:
-  enabled: true
-  replicaCount: 2
-  image:
-    repository: ds-tag/server
-    tag: ""
+# NOTE: the scheduler and router runtimes are embedded in apps/server.
+# There is intentionally no separate scheduler deployment.
+# apps/gateway has no runnable source yet and is not deployed.
 
-gateway:
+postgresql:
   enabled: true
-  replicaCount: 1
   image:
-    repository: ds-tag/gateway
-    tag: ""
+    registry: docker.io
+    repository: postgres
+    tag: "16-alpine"
+    digest: ""
+    pullPolicy: IfNotPresent
+  auth:
+    database: ds_tag
+    username: ds_tag
+    # Dev-only inline password. Prefer existingSecret for real deployments;
+    # supply via a local-only values file or --set, never commit real values.
+    password: ""
+    existingSecret: ""
+    passwordKey: password
+  persistence:
+    enabled: true
+    storageClass: ""
+    size: 2Gi
+    accessModes:
+      - ReadWriteOnce
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  service:
+    port: 5432
 
-scheduler:
+# Used when postgresql.enabled=false to point at an external database.
+externalDatabase:
+  url: ""
+  existingSecret: ""
+  secretKey: url
+
+# Standalone migration Job applying migrations/schema.sql with psql.
+# The server also applies the same idempotent schema at startup, so this Job
+# mainly provides an explicit migration record and works for external DBs.
+migrations:
   enabled: true
-  replicaCount: 1
-  image:
-    repository: ds-tag/agents-scheduler
-    tag: ""
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 300
 
 ingress:
-  enabled: true
+  enabled: false
   className: ""
   host: ""
+  annotations: {}
   tls:
     enabled: false
     secretName: ""
-
-postgresql:
-  enabled: false
-  external:
-    host: ""
-    port: 5432
-    database: ds_tag
-    username: ds_tag
-    existingSecret: ""
-
-migrations:
-  enabled: true
-
-schedulerRbac:
-  enabled: false

@@ -78,7 +78,10 @@ const makeEvaluator = (
 
 const runWithTestDatabase = <A, E>(
   evaluatorLayer: Layer.Layer<RouterEvaluator>,
-  effect: Effect.Effect<A, E, RouterControlPlane | SqlClient.SqlClient>
+  effect: Effect.Effect<A, E, RouterControlPlane | SqlClient.SqlClient>,
+  options?: {
+    readonly isolateThreadFailures?: boolean
+  }
 ): Effect.Effect<A, E | SqlError.SqlError> =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -111,7 +114,8 @@ const runWithTestDatabase = <A, E>(
         maxConnections: 2
       })
       const TestLive = SqlRouterControlPlane({
-        policyVersion: "policy-v1"
+        policyVersion: "policy-v1",
+        isolateThreadFailures: options?.isolateThreadFailures
       }).pipe(Layer.provideMerge(SqlLive), Layer.provideMerge(evaluatorLayer))
 
       return yield* effect.pipe(Effect.provide(TestLive))
@@ -392,8 +396,14 @@ describe("SqlRouterControlPlane", () => {
         yield* seedRouterChain
         yield* insertTrigger({
           alias: "trigger-1",
-          text: "deployment emitted an ambiguous webhook event",
+          text: "@ds what happened to the deployment?",
           occurredAt: "2024-01-01T00:00:00Z",
+          addressed: "mention"
+        })
+        yield* insertTrigger({
+          alias: "trigger-2",
+          text: "deployment emitted an ambiguous webhook event",
+          occurredAt: "2024-01-01T00:01:00Z",
           actor: "deploy-bot",
           isHuman: false
         })
@@ -407,6 +417,17 @@ describe("SqlRouterControlPlane", () => {
 
         assert.strictEqual(summary.decidedThreads, 1)
         assert.strictEqual(summary.outcomes[0]?.decisionKind, "unavailable")
+        assert.strictEqual(evaluator.calls.length, 1)
+        assert.deepStrictEqual(
+          evaluator.calls[0]?.inputs.map((input) => [
+            input.id,
+            input.context ?? false
+          ]),
+          [
+            ["1", false],
+            ["2", true]
+          ]
+        )
         const decisions = yield* sql<{
           readonly kind: string
           readonly strength: string
@@ -418,7 +439,7 @@ describe("SqlRouterControlPlane", () => {
         assert.deepStrictEqual(decisions, [
           {
             kind: "unavailable",
-            strength: "inferred",
+            strength: "explicit",
             reason: ["The batch does not contain enough context"]
           }
         ])
@@ -470,8 +491,11 @@ describe("SqlRouterControlPlane", () => {
           })
 
           assert.strictEqual(summary.ticketsCreated, 1)
+          assert.strictEqual(summary.assignmentsCreated, 1)
+          assert.strictEqual(summary.failedThreads, 0)
           assert.strictEqual(summary.outcomes[0]?.decisionKind, "accept")
           assert.strictEqual(summary.outcomes[0]?.ticketId, "1")
+          assert.strictEqual(summary.outcomes[0]?.assignmentId, "1")
           assert.deepStrictEqual(
             evaluator.calls[0]?.inputs.map((input) => input.id),
             [firstTriggerId, secondTriggerId]
@@ -524,6 +548,24 @@ describe("SqlRouterControlPlane", () => {
             { thread_id: "1", ticket_id: "1", is_context: false }
           ])
 
+          const assignments = yield* sql<{
+            readonly ticket_id: string
+            readonly alias: string
+            readonly state: string
+            readonly agent_session_id: string | null
+          }>`
+            SELECT ticket_id::text, alias, state, agent_session_id::text
+            FROM assignments
+          `
+          assert.deepStrictEqual(assignments, [
+            {
+              ticket_id: "1",
+              alias: "assignment-ticket-1",
+              state: "pending",
+              agent_session_id: null
+            }
+          ])
+
           const inputs = yield* sql<{
             readonly trigger_id: string
             readonly kind: string
@@ -569,7 +611,7 @@ describe("SqlRouterControlPlane", () => {
             tickets: 1,
             thread_subscriptions: 1,
             inputs: 2,
-            assignments: 0,
+            assignments: 1,
             session_logs: 2
           })
 
@@ -636,6 +678,105 @@ describe("SqlRouterControlPlane", () => {
       })
     )
   })
+
+  it.live(
+    "does not candidate threads that have only unaddressed triggers",
+    () => {
+      const evaluator = makeEvaluator([])
+
+      return runWithTestDatabase(
+        evaluator.layer,
+        Effect.gen(function* () {
+          yield* seedRouterChain
+          yield* insertTrigger({
+            alias: "trigger-1",
+            text: "background noise without a mention",
+            occurredAt: "2024-01-01T00:00:00Z"
+          })
+          const controlPlane = yield* RouterControlPlane
+
+          const summary = yield* controlPlane.processUnevaluated({
+            channelId: "1",
+            routerSessionId: "1"
+          })
+
+          assert.strictEqual(summary.candidateThreads, 0)
+          assert.strictEqual(evaluator.calls.length, 0)
+          assert.strictEqual((yield* tableCounts)?.evals, 0)
+        })
+      )
+    }
+  )
+
+  it.live(
+    "isolates per-thread failures and continues with remaining candidates",
+    () => {
+      const evaluator = makeEvaluator([
+        { responseText: "not json at all" },
+        {
+          responseText: JSON.stringify({
+            kind: "accept",
+            title: "Thread two follow-up",
+            scope: "Follow up on thread two",
+            summary: "Thread two needs a response"
+          })
+        }
+      ])
+
+      return runWithTestDatabase(
+        evaluator.layer,
+        Effect.gen(function* () {
+          yield* seedRouterChain
+          yield* insertTrigger({
+            alias: "trigger-1",
+            text: "@ds first thread ask",
+            occurredAt: "2024-01-01T00:00:00Z",
+            addressed: "mention"
+          })
+          const sql = yield* SqlClient.SqlClient
+          yield* sql`
+            INSERT INTO threads (source_id, alias, external_key)
+            VALUES (1, 'thread-2', 'C123:1700000000.000002')
+          `
+          yield* insertTrigger({
+            alias: "trigger-2",
+            text: "@ds second thread ask",
+            occurredAt: "2024-01-01T00:01:00Z",
+            addressed: "mention",
+            threadId: "2"
+          })
+          const controlPlane = yield* RouterControlPlane
+
+          const summary = yield* controlPlane.processUnevaluated({
+            channelId: "1",
+            routerSessionId: "1"
+          })
+
+          assert.strictEqual(summary.candidateThreads, 2)
+          assert.strictEqual(summary.decidedThreads, 1)
+          assert.strictEqual(summary.failedThreads, 1)
+          assert.strictEqual(summary.ticketsCreated, 1)
+          assert.deepStrictEqual(
+            summary.outcomes.map((outcome) => [
+              outcome.threadId,
+              outcome.status
+            ]),
+            [
+              ["1", "failed"],
+              ["2", "decided"]
+            ]
+          )
+          assert.strictEqual(evaluator.calls.length, 2)
+
+          const counts = yield* tableCounts
+          assert.strictEqual(counts?.evals, 1)
+          assert.strictEqual(counts?.tickets, 1)
+          assert.strictEqual(counts?.assignments, 1)
+        }),
+        { isolateThreadFailures: true }
+      )
+    }
+  )
 
   it.live("rejects a session whose role is not router", () => {
     const evaluator = makeEvaluator([])

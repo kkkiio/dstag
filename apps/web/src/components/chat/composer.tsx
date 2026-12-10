@@ -122,7 +122,7 @@ export function Composer({
             </ComposerIconButton>
             <ComposerIconButton
               label="Hand off to an agent"
-              onClick={() => insertSnippet("@router ")}
+              onClick={() => insertSnippet("@ds ")}
             >
               <Zap className="size-4" />
             </ComposerIconButton>
@@ -138,9 +138,6 @@ export function Composer({
           </Button>
         </div>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Mention @router or @devin to hand work to an agent.
-      </p>
     </form>
   )
 }

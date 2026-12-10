@@ -9,6 +9,7 @@ import type {
 } from "@/types/workspace"
 import { Separator } from "@/components/ui/separator"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { resolveActor } from "@/data/chat"
 import { MessageItem } from "./message-item"
 
 interface MessageListProps {
@@ -75,7 +76,7 @@ export function MessageList({
         {threads.length ? (
           <div className="space-y-1">
             {threads.map((thread) => {
-              const author = actorsById[thread.root.authorId] ?? actorsById.you
+              const author = resolveActor(thread.root.authorId, actorsById)
               return (
                 <MessageItem
                   key={thread.id}

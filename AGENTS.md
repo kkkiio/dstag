@@ -60,6 +60,7 @@ Use `apps/` for deployable processes and `packages/` for libraries imported by t
 No implementation comments in the code, write API docs comments only.
 
 Write docs comments with:
+
 - One sentence describing the purpose
 - Examples if applicable
 - Explanation of parameters and return values

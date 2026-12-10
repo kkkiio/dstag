@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { AlertTriangle, LoaderCircle } from "lucide-react"
 
 import { AgentStatusStrip } from "@/components/chat/agent-status-strip"
 import { ChannelSidebar } from "@/components/chat/channel-sidebar"
@@ -7,23 +8,31 @@ import { ConversationHeader } from "@/components/chat/conversation-header"
 import { MessageList } from "@/components/chat/message-list"
 import { ThreadPanel } from "@/components/chat/thread-panel"
 import { WorkspaceRail } from "@/components/chat/workspace-rail"
+import { Button } from "@/components/ui/button"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { actors, initialWorkspace } from "@/data/chat"
+import { actors } from "@/data/chat"
+import { ApiError, workspaceApi } from "@/lib/api"
+import { mapWorkspace } from "@/lib/workspace-mapper"
 import {
-  appendReply,
-  appendThread,
   buildAgentStatusItems,
-  buildRouterAcknowledgement,
+  confirmPendingSend,
   countWaitingAssignments,
   createUserReply,
   createUserThread,
+  failPendingSend,
   filterThreads,
+  initialSyncState,
   markChannelRead,
-  resolveApproval,
-  shouldAcknowledgeWithRouter,
-  toggleReaction
+  queuePendingSend,
+  reconcileWorkspace,
+  recordChannelRead,
+  resolveApprovalWithOverlay,
+  shouldHandoffToAgent,
+  toggleReactionWithOverlay
 } from "@/lib/workspace-state"
 import type { ApprovalStatus } from "@/types/workspace"
+
+const POLL_INTERVAL_MS = 2000
 
 function formatTime(date: Date) {
   return new Intl.DateTimeFormat(undefined, {
@@ -32,24 +41,33 @@ function formatTime(date: Date) {
   }).format(date)
 }
 
+function describeError(error: unknown, fallback: string) {
+  return error instanceof ApiError ? error.message : fallback
+}
+
 export function App() {
-  const [workspace, setWorkspace] = useState(initialWorkspace)
-  const [activeChannelId, setActiveChannelId] = useState("general")
-  const [openThreadId, setOpenThreadId] = useState<string | null>(
-    "thread-filter-policy-approval"
-  )
+  const [sync, setSync] = useState(initialSyncState)
+  const [hasLoaded, setHasLoaded] = useState(false)
+  const [fatalError, setFatalError] = useState<string | null>(null)
+  const [sendError, setSendError] = useState<string | null>(null)
+  const [activeChannelId, setActiveChannelId] = useState<string | null>(null)
+  const [openThreadId, setOpenThreadId] = useState<string | null>(null)
   const [draftsByChannel, setDraftsByChannel] = useState<
     Record<string, string>
   >({})
   const [searchQuery, setSearchQuery] = useState("")
   const localSequence = useRef(0)
+  const hasLoadedRef = useRef(false)
 
+  const workspace = sync.workspace
   const activeChannel =
     workspace.channels.find((channel) => channel.id === activeChannelId) ??
     workspace.channels[0]
+
   const activeThreads = useMemo(
-    () => workspace.threadsByChannel[activeChannel.id] ?? [],
-    [activeChannel.id, workspace.threadsByChannel]
+    () =>
+      activeChannel ? (workspace.threadsByChannel[activeChannel.id] ?? []) : [],
+    [activeChannel, workspace.threadsByChannel]
   )
   const visibleThreads = useMemo(
     () => filterThreads(activeThreads, searchQuery),
@@ -62,33 +80,55 @@ export function App() {
     [workspace.agentSessions, workspace.assignments]
   )
   const waitingCount = countWaitingAssignments(workspace.assignments)
-  const draft = draftsByChannel[activeChannel.id] ?? ""
+  const draft = activeChannel ? (draftsByChannel[activeChannel.id] ?? "") : ""
+
+  const refresh = useCallback(async () => {
+    try {
+      const dto = await workspaceApi.getWorkspace()
+      const server = mapWorkspace(dto)
+      setSync((current) => reconcileWorkspace(server, current.overlay))
+      hasLoadedRef.current = true
+      setHasLoaded(true)
+      setFatalError(null)
+    } catch (error) {
+      if (hasLoadedRef.current) {
+        setSendError(describeError(error, "Workspace refresh failed"))
+      } else {
+        setFatalError(describeError(error, "Failed to load workspace"))
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+    const interval = window.setInterval(() => void refresh(), POLL_INTERVAL_MS)
+    return () => window.clearInterval(interval)
+  }, [refresh])
 
   function nextLocalId(prefix: string) {
     localSequence.current += 1
-    return `${prefix}-${localSequence.current}`
+    return `local-${prefix}-${localSequence.current}`
   }
 
-  function scheduleRouterAcknowledgement(channelId: string, threadId: string) {
-    window.setTimeout(() => {
-      const acknowledgement = buildRouterAcknowledgement({
-        id: nextLocalId("out"),
-        channelId,
-        threadId,
-        evalId: nextLocalId("EV"),
-        createdAtLabel: formatTime(new Date())
-      })
-      setWorkspace((current) =>
-        appendReply(current, channelId, threadId, acknowledgement)
+  function markRead(channelId: string) {
+    setSync((current) => {
+      const channel = current.workspace.channels.find(
+        (candidate) => candidate.id === channelId
       )
-    }, 450)
+      return {
+        workspace: markChannelRead(current.workspace, channelId),
+        overlay: channel
+          ? recordChannelRead(current.overlay, channel)
+          : current.overlay
+      }
+    })
   }
 
   function selectChannel(channelId: string) {
     setActiveChannelId(channelId)
     setOpenThreadId(null)
     setSearchQuery("")
-    setWorkspace((current) => markChannelRead(current, channelId))
+    markRead(channelId)
   }
 
   function openAssignment(assignmentId: string) {
@@ -100,10 +140,11 @@ export function App() {
     setActiveChannelId(assignment.channelId)
     setOpenThreadId(assignment.threadId)
     setSearchQuery("")
-    setWorkspace((current) => markChannelRead(current, assignment.channelId))
+    markRead(assignment.channelId)
   }
 
   function updateDraft(value: string) {
+    if (!activeChannel) return
     setDraftsByChannel((current) => ({
       ...current,
       [activeChannel.id]: value
@@ -111,50 +152,95 @@ export function App() {
   }
 
   function sendMessage(text: string) {
-    const createdAtLabel = formatTime(new Date())
+    if (!activeChannel) return
+    const channelId = activeChannel.id
+    const clientMutationId = nextLocalId("send")
     const thread = createUserThread({
       id: nextLocalId("thread"),
       itemId: nextLocalId("trg"),
-      channelId: activeChannel.id,
+      channelId,
       authorId: actors.you.id,
       body: text,
-      createdAtLabel
+      createdAtLabel: formatTime(new Date())
     })
 
-    setWorkspace((current) => appendThread(current, thread))
-    setDraftsByChannel((current) => ({
-      ...current,
-      [activeChannel.id]: ""
-    }))
+    setSync((current) =>
+      queuePendingSend(current, {
+        clientMutationId,
+        kind: "thread",
+        channelId,
+        threadId: thread.id,
+        item: thread.root,
+        optimisticThread: thread
+      })
+    )
+    setDraftsByChannel((current) => ({ ...current, [channelId]: "" }))
+    setSendError(null)
 
-    if (shouldAcknowledgeWithRouter(text)) {
+    if (shouldHandoffToAgent(text)) {
       setOpenThreadId(thread.id)
-      scheduleRouterAcknowledgement(activeChannel.id, thread.id)
     }
+
+    workspaceApi
+      .postChannelMessage(channelId, text)
+      .then((result) => {
+        setSync((current) =>
+          confirmPendingSend(current, clientMutationId, result)
+        )
+        setOpenThreadId((current) =>
+          current === thread.id ? result.threadId : current
+        )
+        void refresh()
+      })
+      .catch((error) => {
+        setSync((current) => failPendingSend(current, clientMutationId))
+        setDraftsByChannel((current) => ({ ...current, [channelId]: text }))
+        setSendError(describeError(error, "Failed to send message"))
+      })
   }
 
   function sendReply(threadId: string, text: string) {
+    if (!activeChannel) return
+    const channelId = activeChannel.id
+    const clientMutationId = nextLocalId("send")
     const reply = createUserReply({
       id: nextLocalId("trg"),
-      channelId: activeChannel.id,
+      channelId,
       threadId,
       authorId: actors.you.id,
       body: text,
       createdAtLabel: formatTime(new Date())
     })
 
-    setWorkspace((current) =>
-      appendReply(current, activeChannel.id, threadId, reply)
+    setSync((current) =>
+      queuePendingSend(current, {
+        clientMutationId,
+        kind: "reply",
+        channelId,
+        threadId,
+        item: reply
+      })
     )
+    setSendError(null)
 
-    if (shouldAcknowledgeWithRouter(text)) {
-      scheduleRouterAcknowledgement(activeChannel.id, threadId)
-    }
+    workspaceApi
+      .postThreadReply(threadId, text)
+      .then((result) => {
+        setSync((current) =>
+          confirmPendingSend(current, clientMutationId, result)
+        )
+        void refresh()
+      })
+      .catch((error) => {
+        setSync((current) => failPendingSend(current, clientMutationId))
+        setSendError(describeError(error, "Failed to send reply"))
+      })
   }
 
   function toggleReactionHandler(itemId: string, emoji: string) {
-    setWorkspace((current) =>
-      toggleReaction(current, activeChannel.id, itemId, emoji)
+    if (!activeChannel) return
+    setSync((current) =>
+      toggleReactionWithOverlay(current, activeChannel.id, itemId, emoji)
     )
   }
 
@@ -162,6 +248,7 @@ export function App() {
     itemId: string,
     resolution: Exclude<ApprovalStatus, "pending">
   ) {
+    if (!activeChannel) return
     const thread = activeThreads.find(
       (candidate) =>
         candidate.root.id === itemId ||
@@ -169,18 +256,56 @@ export function App() {
     )
     if (!thread) return
 
-    const replyId = nextLocalId("out")
-    const createdAtLabel = formatTime(new Date())
-    setWorkspace((current) =>
-      resolveApproval(current, {
+    setSync((current) =>
+      resolveApprovalWithOverlay(current, {
         channelId: activeChannel.id,
         threadId: thread.id,
         itemId,
         resolution,
         actorName: actors.you.name,
-        replyId,
-        createdAtLabel
+        replyId: nextLocalId("out"),
+        createdAtLabel: formatTime(new Date())
       })
+    )
+  }
+
+  if (!hasLoaded && fatalError) {
+    return (
+      <main className="flex h-screen flex-col items-center justify-center gap-3 bg-background text-foreground">
+        <AlertTriangle className="size-6 text-destructive" />
+        <p className="font-semibold">Could not load the workspace</p>
+        <p className="max-w-md text-center text-sm text-muted-foreground">
+          {fatalError}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void refresh()}
+        >
+          Retry
+        </Button>
+      </main>
+    )
+  }
+
+  if (!hasLoaded || !activeChannel) {
+    return (
+      <main className="flex h-screen flex-col items-center justify-center gap-3 bg-background text-foreground">
+        {hasLoaded ? (
+          <>
+            <p className="font-semibold">No channels configured</p>
+            <p className="text-sm text-muted-foreground">
+              Connect a source to start receiving triggers.
+            </p>
+          </>
+        ) : (
+          <>
+            <LoaderCircle className="size-6 animate-spin text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Loading workspace…</p>
+          </>
+        )}
+      </main>
     )
   }
 
@@ -207,6 +332,19 @@ export function App() {
             waitingCount={waitingCount}
             onOpenAssignment={openAssignment}
           />
+          {sendError ? (
+            <div className="flex shrink-0 items-center gap-2 border-b bg-red-50 px-4 py-1.5 text-xs text-red-800">
+              <AlertTriangle className="size-3.5" />
+              <span className="min-w-0 flex-1 truncate">{sendError}</span>
+              <button
+                type="button"
+                onClick={() => setSendError(null)}
+                className="font-semibold hover:underline"
+              >
+                Dismiss
+              </button>
+            </div>
+          ) : null}
           <MessageList
             channel={activeChannel}
             threads={visibleThreads}

@@ -11,7 +11,7 @@ import {
   filterThreads,
   markChannelRead,
   resolveApproval,
-  shouldAcknowledgeWithRouter,
+  shouldHandoffToAgent,
   toggleReaction
 } from "./workspace-state.js"
 
@@ -113,11 +113,19 @@ describe("workspace state helpers", () => {
     expect(filterThreads(generalThreads, "")).toBe(generalThreads)
   })
 
-  it("detects explicit agent addressing in composer text", () => {
-    expect(shouldAcknowledgeWithRouter("@router investigate this")).toBe(true)
-    expect(shouldAcknowledgeWithRouter("please ask @devin")).toBe(true)
-    expect(shouldAcknowledgeWithRouter("/assign follow up")).toBe(true)
-    expect(shouldAcknowledgeWithRouter("ordinary channel update")).toBe(false)
+  it("detects explicit agent handoff in composer text", () => {
+    expect(shouldHandoffToAgent("@ds investigate this")).toBe(true)
+    expect(shouldHandoffToAgent("please ask @ds to check")).toBe(true)
+    expect(shouldHandoffToAgent("@DS, take a look")).toBe(true)
+    expect(shouldHandoffToAgent("/assign follow up")).toBe(true)
+    expect(shouldHandoffToAgent("/agent replay the batch")).toBe(true)
+    expect(shouldHandoffToAgent("ordinary channel update")).toBe(false)
+    expect(shouldHandoffToAgent("email me at ziheng@ds-tag.dev")).toBe(false)
+  })
+
+  it("still recognizes legacy agent handles as input", () => {
+    expect(shouldHandoffToAgent("@router investigate this")).toBe(true)
+    expect(shouldHandoffToAgent("please ask @devin")).toBe(true)
   })
 
   it("projects agent sessions and active assignments into status rows", () => {

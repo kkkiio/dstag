@@ -32,6 +32,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu"
+import { resolveActor } from "@/data/chat"
 import { cn } from "@/lib/utils"
 
 interface MessageItemProps {
@@ -338,7 +339,7 @@ export function MessageItem({
             >
               <span className="flex -space-x-1.5">
                 {replyAuthors.map((authorId) => {
-                  const replyAuthor = actorsById[authorId]
+                  const replyAuthor = resolveActor(authorId, actorsById)
                   return (
                     <Avatar
                       key={authorId}
@@ -347,11 +348,11 @@ export function MessageItem({
                     >
                       <AvatarFallback
                         className={cn(
-                          replyAuthor?.color ?? "bg-zinc-500",
+                          replyAuthor.color,
                           "text-[9px] font-semibold text-white"
                         )}
                       >
-                        {replyAuthor?.initials ?? "?"}
+                        {replyAuthor.initials}
                       </AvatarFallback>
                     </Avatar>
                   )

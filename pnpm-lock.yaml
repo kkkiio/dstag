@@ -50,21 +50,40 @@ importers:
 
   apps/server:
     dependencies:
+      '@ds-tag/agents-devin':
+        specifier: workspace:*
+        version: link:../../packages/agents-devin
+      '@ds-tag/agents-router':
+        specifier: workspace:*
+        version: link:../../packages/agents-router
       '@ds-tag/agents-scheduler':
         specifier: workspace:*
         version: link:../../packages/agents-scheduler
       '@ds-tag/control-plane':
         specifier: workspace:*
         version: link:../../packages/control-plane
+      '@ds-tag/source-web':
+        specifier: workspace:*
+        version: link:../../packages/source-web
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.9.1))
       '@effect/sql-pg':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.0)
+      '@electric-sql/pglite':
+        specifier: 0.6.1
+        version: 0.6.1
+      '@electric-sql/pglite-socket':
+        specifier: 0.3.1
+        version: 0.3.1(@electric-sql/pglite-age@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_hashids@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_ivm@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_textsearch@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_uuidv7@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pgtap@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pgvector@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite@0.6.1)
       effect:
         specifier: 4.2.0
         version: 4.2.0
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
 
   apps/web:
     dependencies:
@@ -120,6 +139,9 @@ importers:
       '@ds-tag/agents-scheduler':
         specifier: workspace:*
         version: link:../agents-scheduler
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.9.1))
       effect:
         specifier: 4.2.0
         version: 4.2.0
@@ -154,6 +176,9 @@ importers:
       '@effect/sql-pg':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.0)
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
 
   packages/messaging:
     dependencies:
@@ -161,7 +186,21 @@ importers:
         specifier: 4.2.0
         version: 4.2.0
 
-  packages/source-web: {}
+  packages/source-web:
+    dependencies:
+      '@ds-tag/control-plane':
+        specifier: workspace:*
+        version: link:../control-plane
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+    devDependencies:
+      '@effect/sql-pg':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
 
 packages:
 

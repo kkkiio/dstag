@@ -10,10 +10,18 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@ds-tag/agents-devin": "workspace:*",
+    "@ds-tag/agents-router": "workspace:*",
     "@ds-tag/agents-scheduler": "workspace:*",
     "@ds-tag/control-plane": "workspace:*",
+    "@ds-tag/source-web": "workspace:*",
     "@effect/platform-node": "4.2.0",
     "@effect/sql-pg": "4.2.0",
+    "@electric-sql/pglite": "0.6.1",
+    "@electric-sql/pglite-socket": "0.3.1",
     "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11"
   }
 }
