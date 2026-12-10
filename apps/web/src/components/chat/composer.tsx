@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef } from "react"
 import type { FormEvent, KeyboardEvent } from "react"
 import { AtSign, Paperclip, SendHorizontal, Smile, Zap } from "lucide-react"
 
@@ -12,15 +12,21 @@ import {
 
 interface ComposerProps {
   channelName: string
+  value: string
+  onChange: (value: string) => void
   onSend: (text: string) => void
 }
 
 function ComposerIconButton({
   label,
-  children
+  children,
+  onClick,
+  disabled = false
 }: {
   label: string
   children: React.ReactNode
+  onClick?: () => void
+  disabled?: boolean
 }) {
   return (
     <Tooltip>
@@ -30,6 +36,8 @@ function ComposerIconButton({
           variant="ghost"
           size="icon-sm"
           aria-label={label}
+          onClick={onClick}
+          disabled={disabled}
           className="text-muted-foreground"
         >
           {children}
@@ -40,14 +48,33 @@ function ComposerIconButton({
   )
 }
 
-export function Composer({ channelName, onSend }: ComposerProps) {
-  const [value, setValue] = useState("")
+export function Composer({
+  channelName,
+  value,
+  onChange,
+  onSend
+}: ComposerProps) {
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  function insertSnippet(snippet: string) {
+    const textarea = textareaRef.current
+    const start = textarea?.selectionStart ?? value.length
+    const end = textarea?.selectionEnd ?? value.length
+    const nextValue = `${value.slice(0, start)}${snippet}${value.slice(end)}`
+    onChange(nextValue)
+
+    window.setTimeout(() => {
+      const cursor = start + snippet.length
+      textareaRef.current?.focus()
+      textareaRef.current?.setSelectionRange(cursor, cursor)
+    }, 0)
+  }
 
   function submit() {
     const text = value.trim()
     if (!text) return
     onSend(text)
-    setValue("")
+    textareaRef.current?.focus()
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -69,24 +96,34 @@ export function Composer({ channelName, onSend }: ComposerProps) {
     >
       <div className="rounded-xl border bg-background shadow-sm focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
         <Textarea
+          ref={textareaRef}
           value={value}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => onChange(event.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={`Message #${channelName}`}
           className="max-h-44 min-h-20 resize-none border-0 px-3 py-2.5 shadow-none focus-visible:ring-0"
         />
         <div className="flex items-center justify-between border-t px-2 py-1.5">
           <div className="flex items-center gap-0.5">
-            <ComposerIconButton label="Add attachment">
+            <ComposerIconButton label="Add attachment" disabled>
               <Paperclip className="size-4" />
             </ComposerIconButton>
-            <ComposerIconButton label="Mention someone">
+            <ComposerIconButton
+              label="Mention someone"
+              onClick={() => insertSnippet("@")}
+            >
               <AtSign className="size-4" />
             </ComposerIconButton>
-            <ComposerIconButton label="Add emoji">
+            <ComposerIconButton
+              label="Add emoji"
+              onClick={() => insertSnippet("✅")}
+            >
               <Smile className="size-4" />
             </ComposerIconButton>
-            <ComposerIconButton label="Run agent command">
+            <ComposerIconButton
+              label="Hand off to an agent"
+              onClick={() => insertSnippet("@router ")}
+            >
               <Zap className="size-4" />
             </ComposerIconButton>
           </div>
@@ -102,8 +139,7 @@ export function Composer({ channelName, onSend }: ComposerProps) {
         </div>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">
-        Enter to send, Shift+Enter for a new line. @router or @devin will
-        eventually route work.
+        Mention @router or @devin to hand work to an agent.
       </p>
     </form>
   )
