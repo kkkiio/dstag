@@ -17,6 +17,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@ds-tag/agents-scheduler": "workspace:*",
     "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@effect/sql-pg": "4.2.0"
   }
 }
