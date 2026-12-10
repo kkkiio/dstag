@@ -1,4 +1,5 @@
 import type { AgentMessage, ThinkingLevel } from "@earendil-works/pi-agent-core"
+import type { ImageContent, TextContent, Usage } from "@earendil-works/pi-ai"
 import { Context, Effect, Layer, Schema } from "effect"
 import { randomUUID } from "node:crypto"
 import {
@@ -58,11 +59,40 @@ export interface RuntimeJournalThinkingEntry extends RuntimeJournalEntryBase {
   readonly thinkingLevel: ThinkingLevel
 }
 
+/** Pi-aligned extension state that does not participate in model context. */
+export interface RuntimeJournalCustomEntry extends RuntimeJournalEntryBase {
+  readonly type: "custom"
+  readonly customType: string
+  readonly data?: unknown
+}
+
+/** Pi-aligned extension-authored message that contributes user-role model context. */
+export interface RuntimeJournalCustomMessageEntry extends RuntimeJournalEntryBase {
+  readonly type: "custom_message"
+  readonly customType: string
+  readonly content: string | ReadonlyArray<TextContent | ImageContent>
+  readonly details?: unknown
+  readonly display: boolean
+}
+
+/** Pi-aligned usage accounting entry. */
+export interface RuntimeJournalUsageEntry extends RuntimeJournalEntryBase {
+  readonly type: "usage"
+  readonly kind: string
+  readonly provider: string
+  readonly model: string
+  readonly usage: Usage
+  readonly note?: string
+}
+
 /** A versioned runtime journal entry. */
 export type RuntimeJournalEntry =
   | RuntimeJournalMessageEntry
   | RuntimeJournalModelEntry
   | RuntimeJournalThinkingEntry
+  | RuntimeJournalCustomEntry
+  | RuntimeJournalCustomMessageEntry
+  | RuntimeJournalUsageEntry
 
 /** Payload accepted before the journal assigns chain metadata. */
 export type RuntimeJournalEntryPayload =
@@ -78,6 +108,26 @@ export type RuntimeJournalEntryPayload =
   | {
       readonly thinkingLevel: ThinkingLevel
       readonly type: "thinking_level_change"
+    }
+  | {
+      readonly type: "custom"
+      readonly customType: string
+      readonly data?: unknown
+    }
+  | {
+      readonly type: "custom_message"
+      readonly customType: string
+      readonly content: string | ReadonlyArray<TextContent | ImageContent>
+      readonly details?: unknown
+      readonly display: boolean
+    }
+  | {
+      readonly type: "usage"
+      readonly kind: string
+      readonly provider: string
+      readonly model: string
+      readonly usage: Usage
+      readonly note?: string
     }
 
 /** Exact runtime state reconstructed from journal entries. */
@@ -195,10 +245,47 @@ const thinkingEntrySchema = Schema.StructWithRest(
   [unknownProperties]
 )
 
+const customEntrySchema = Schema.StructWithRest(
+  Schema.Struct({
+    ...entryBaseFields,
+    type: Schema.Literal("custom"),
+    customType: Schema.String
+  }),
+  [unknownProperties]
+)
+
+const customMessageEntrySchema = Schema.StructWithRest(
+  Schema.Struct({
+    ...entryBaseFields,
+    type: Schema.Literal("custom_message"),
+    customType: Schema.String,
+    content: Schema.Unknown,
+    display: Schema.Boolean
+  }),
+  [unknownProperties]
+)
+
+const usageEntrySchema = Schema.StructWithRest(
+  Schema.Struct({
+    ...entryBaseFields,
+    type: Schema.Literal("usage"),
+    kind: Schema.String,
+    provider: Schema.String,
+    model: Schema.String,
+    usage: unknownProperties
+  }),
+  [unknownProperties]
+)
+
 const decodeHeader = Schema.decodeUnknownSync(headerSchema)
 const decodeMessageEntry = Schema.decodeUnknownSync(messageEntrySchema)
 const decodeModelEntry = Schema.decodeUnknownSync(modelEntrySchema)
 const decodeThinkingEntry = Schema.decodeUnknownSync(thinkingEntrySchema)
+const decodeCustomEntry = Schema.decodeUnknownSync(customEntrySchema)
+const decodeCustomMessageEntry = Schema.decodeUnknownSync(
+  customMessageEntrySchema
+)
+const decodeUsageEntry = Schema.decodeUnknownSync(usageEntrySchema)
 
 /** Validates a RuntimeSession id for use as a journal file name. */
 export const assertValidRuntimeSessionId = (id: string): void => {
@@ -228,31 +315,29 @@ const decodeEntry = (
   lineNumber: number
 ): RuntimeJournalEntry => {
   try {
-    if (
-      typeof value === "object" &&
-      value !== null &&
-      "type" in value &&
-      value.type === "message"
-    ) {
-      return decodeMessageEntry(value) as unknown as RuntimeJournalMessageEntry
-    }
-    if (
-      typeof value === "object" &&
-      value !== null &&
-      "type" in value &&
-      value.type === "model_change"
-    ) {
-      return decodeModelEntry(value) as unknown as RuntimeJournalModelEntry
-    }
-    if (
-      typeof value === "object" &&
-      value !== null &&
-      "type" in value &&
-      value.type === "thinking_level_change"
-    ) {
-      return decodeThinkingEntry(
-        value
-      ) as unknown as RuntimeJournalThinkingEntry
+    if (typeof value === "object" && value !== null && "type" in value) {
+      switch (value.type) {
+        case "message":
+          return decodeMessageEntry(
+            value
+          ) as unknown as RuntimeJournalMessageEntry
+        case "model_change":
+          return decodeModelEntry(value) as unknown as RuntimeJournalModelEntry
+        case "thinking_level_change":
+          return decodeThinkingEntry(
+            value
+          ) as unknown as RuntimeJournalThinkingEntry
+        case "custom":
+          return decodeCustomEntry(
+            value
+          ) as unknown as RuntimeJournalCustomEntry
+        case "custom_message":
+          return decodeCustomMessageEntry(
+            value
+          ) as unknown as RuntimeJournalCustomMessageEntry
+        case "usage":
+          return decodeUsageEntry(value) as unknown as RuntimeJournalUsageEntry
+      }
     }
   } catch (error) {
     throw invalidJournal(
@@ -358,6 +443,21 @@ export const projectRuntimeJournalEntries = (
       case "thinking_level_change":
         thinkingLevel = entry.thinkingLevel
         break
+      case "custom_message": {
+        const timestamp = Date.parse(entry.timestamp)
+        messages.push({
+          role: "user",
+          content:
+            typeof entry.content === "string"
+              ? entry.content
+              : [...entry.content],
+          timestamp: Number.isNaN(timestamp) ? 0 : timestamp
+        })
+        break
+      }
+      case "custom":
+      case "usage":
+        break
     }
   }
   return { messages, model, thinkingLevel }
@@ -458,6 +558,41 @@ class FileRuntimeJournal implements RuntimeJournal {
           ...base,
           type: "thinking_level_change",
           thinkingLevel: canonicalPayload.thinkingLevel
+        }
+        break
+      case "custom":
+        entry = {
+          ...base,
+          type: "custom",
+          customType: canonicalPayload.customType,
+          ...(canonicalPayload.data === undefined
+            ? {}
+            : { data: canonicalPayload.data })
+        }
+        break
+      case "custom_message":
+        entry = {
+          ...base,
+          type: "custom_message",
+          customType: canonicalPayload.customType,
+          content: canonicalPayload.content,
+          ...(canonicalPayload.details === undefined
+            ? {}
+            : { details: canonicalPayload.details }),
+          display: canonicalPayload.display
+        }
+        break
+      case "usage":
+        entry = {
+          ...base,
+          type: "usage",
+          kind: canonicalPayload.kind,
+          provider: canonicalPayload.provider,
+          model: canonicalPayload.model,
+          usage: canonicalPayload.usage,
+          ...(canonicalPayload.note === undefined
+            ? {}
+            : { note: canonicalPayload.note })
         }
         break
     }

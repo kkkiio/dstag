@@ -16,6 +16,11 @@ describe("control-plane schema", () => {
         INSERT INTO channels (alias, name)
         VALUES ('general', 'General');
 
+        INSERT INTO agents (channel_id, alias, role)
+        VALUES
+          (1, 'router-main', 'router'),
+          (1, 'worker-main', 'worker');
+
         INSERT INTO sources (channel_id, alias, type, name, is_default)
         VALUES (1, 'slack-main', 'slack', 'Main Slack', TRUE);
 
@@ -31,8 +36,8 @@ describe("control-plane schema", () => {
         INSERT INTO trigger_threads (trigger_id, thread_id, is_primary)
         VALUES (1, 1, TRUE);
 
-        INSERT INTO agent_sessions (channel_id, alias, role)
-        VALUES (1, 'router-1', 'router');
+        INSERT INTO agent_sessions (agent_id, channel_id, alias)
+        VALUES (1, 1, 'router-1');
 
         INSERT INTO evals (
           thread_id, router_session_id, primary_trigger_id, strength, actor, policy_version
@@ -58,8 +63,8 @@ describe("control-plane schema", () => {
         INSERT INTO thread_subscriptions (thread_id, ticket_id)
         VALUES (1, 1);
 
-        INSERT INTO agent_sessions (channel_id, parent_session_id, alias, role)
-        VALUES (1, 1, 'worker-1', 'worker');
+        INSERT INTO agent_sessions (agent_id, channel_id, parent_session_id, alias)
+        VALUES (2, 1, 1, 'worker-1');
 
         INSERT INTO assignments (ticket_id, agent_session_id, alias)
         VALUES (1, 2, 'assignment-1');
@@ -67,8 +72,12 @@ describe("control-plane schema", () => {
         INSERT INTO inputs (ticket_id, kind, trigger_id, is_human)
         VALUES (1, 'trigger', 1, TRUE);
 
-        INSERT INTO session_logs (session_id, sequence, kind, content)
-        VALUES (2, 1, 'note', 'Worker session created');
+        INSERT INTO session_logs (
+          session_id, sequence, entry_id, entry_type, custom_type, content, raw_data
+        ) VALUES (
+          2, 1, 'entry-1', 'custom', 'ds-tag.test.note', 'Worker session created',
+          '{"type":"custom","id":"entry-1","parentId":null,"customType":"ds-tag.test.note"}'::jsonb
+        );
 
         INSERT INTO outbox_messages (
           thread_id, ticket_id, agent_session_id, in_reply_to_trigger_id,

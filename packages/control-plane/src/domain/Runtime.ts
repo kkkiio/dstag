@@ -24,14 +24,19 @@ export const TriggerAddressed = Schema.Literals(["mention", "direct"])
 export type TriggerAddressed = typeof TriggerAddressed.Type
 
 /**
- * Validates the operational role of an agent session.
+ * Validates the durable role of a logical agent identity.
  */
-export const AgentSessionRole = Schema.Literals([
-  "router",
-  "worker",
-  "watchdog"
-])
-export type AgentSessionRole = typeof AgentSessionRole.Type
+export const AgentRole = Schema.Literals(["router", "worker", "watchdog"])
+export type AgentRole = typeof AgentRole.Type
+
+/**
+ * Validates the role values formerly stored directly on agent sessions.
+ *
+ * This alias is retained for compatibility. New code should use `AgentRole`;
+ * the session row reads its role through the referenced logical agent.
+ */
+export const AgentSessionRole = AgentRole
+export type AgentSessionRole = AgentRole
 
 /**
  * Validates the operational status of an agent session.
@@ -131,6 +136,24 @@ export const InputKind = Schema.Literals([
 export type InputKind = typeof InputKind.Type
 
 /**
+ * Validates the Pi session entry types represented in the SessionLogs projection.
+ */
+export const SessionLogEntryType = Schema.Literals([
+  "message",
+  "thinking_level_change",
+  "model_change",
+  "usage",
+  "compaction",
+  "branch_summary",
+  "custom",
+  "custom_message",
+  "context_edit",
+  "label",
+  "session_info"
+])
+export type SessionLogEntryType = typeof SessionLogEntryType.Type
+
+/**
  * Validates the opaque worker binding persisted in a worker session snapshot.
  *
  * `type` identifies the worker adapter and `id` identifies the worker within
@@ -213,14 +236,35 @@ export const Trigger = Schema.Struct({
 export type Trigger = typeof Trigger.Type
 
 /**
+ * Validates the control-plane representation of a long-lived logical agent.
+ *
+ * The agent owns durable identity, role, and configuration. AgentSessions are
+ * rotatable operational episodes for one agent rather than independent logical
+ * identities.
+ */
+export const Agent = Schema.Struct({
+  id: DatabaseId,
+  channelId: DatabaseId,
+  alias: Schema.String,
+  role: AgentRole,
+  config: Schema.JsonObject,
+  createdAt: Schema.DateTimeUtc,
+  updatedAt: Schema.DateTimeUtc
+})
+export type Agent = typeof Agent.Type
+
+/**
  * Validates the control-plane representation of an agent session state machine.
+ *
+ * The session retains its channel as an operational routing denormalization;
+ * the database enforces that it matches the referenced agent's channel.
  */
 export const AgentSession = Schema.Struct({
   id: DatabaseId,
+  agentId: DatabaseId,
   channelId: DatabaseId,
   parentSessionId: Schema.NullOr(DatabaseId),
   alias: Schema.String,
-  role: AgentSessionRole,
   status: AgentSessionStatus,
   summary: Schema.NullOr(Schema.String),
   stateSnapshot: Schema.JsonObject,
@@ -349,15 +393,27 @@ export const Input = Schema.Struct({
 export type Input = typeof Input.Type
 
 /**
- * Validates one append-only execution or memory record for an agent session.
+ * Validates one append-only Pi-aligned execution or memory record for an agent session.
+ *
+ * `content` is the searchable projection and may be truncated. `rawData` is the
+ * persisted projected entry, while the exact untrimmed runtime record remains
+ * in the runtime journal. `truncation` describes the projection policy and
+ * byte or character counts when `truncated` is true.
  */
 export const SessionLog = Schema.Struct({
   id: DatabaseId,
   sessionId: DatabaseId,
   sequence: Schema.Int,
-  kind: Schema.String,
+  entryId: Schema.String,
+  parentEntryId: Schema.NullOr(Schema.String),
+  entryType: SessionLogEntryType,
+  customType: Schema.NullOr(Schema.String),
+  role: Schema.NullOr(Schema.String),
   content: Schema.NullOr(Schema.String),
   rawData: Schema.JsonObject,
+  truncated: Schema.Boolean,
+  truncation: Schema.NullOr(Schema.JsonObject),
+  entryAt: Schema.DateTimeUtc,
   createdAt: Schema.DateTimeUtc
 })
 export type SessionLog = typeof SessionLog.Type
