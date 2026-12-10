@@ -180,26 +180,7 @@ describe("server end-to-end loop", () => {
             thread?.root.kind,
             ...(thread?.replies.map((item) => item.kind) ?? [])
           ]
-          assert.includeMembers(itemKinds, [
-            "trigger",
-            "eval",
-            "decision",
-            "mandate",
-            "assignment"
-          ])
-          const bodies = (thread?.replies ?? []).map((item) => item.body)
-          assert.isTrue(
-            bodies.some(
-              (body) => body.includes("ticket #") && body.includes("accept")
-            ),
-            "expected a decision item mentioning the created ticket"
-          )
-          assert.isFalse(
-            bodies.some((body) =>
-              body.includes('Finished "Investigate the failed deploy"')
-            ),
-            "worker execution details should stay out of the conversation timeline"
-          )
+          assert.deepStrictEqual(itemKinds, ["trigger"])
 
           const roles = workspace.agentSessions.map((session) => session.role)
           assert.includeMembers(roles, ["router", "worker"])

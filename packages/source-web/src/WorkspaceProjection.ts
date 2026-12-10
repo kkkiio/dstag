@@ -1,6 +1,5 @@
 import type {
   AgentSessionDto,
-  ApprovalDto,
   AssignmentDto,
   ChannelDto,
   ConversationItemDto,
@@ -11,7 +10,6 @@ import { Context, Effect, Layer } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
 
 const routerAuthor = "router"
-const workerAuthor = "devin"
 
 interface ChannelRow {
   readonly id: string
@@ -43,31 +41,10 @@ interface TriggerRow {
   readonly content_snapshot: string
 }
 
-interface EvalRow {
-  readonly id: string
-  readonly thread_id: string
-  readonly status: string
-  readonly policy_version: string
-  readonly started_at: Date
-  readonly completed_at: Date | null
-  readonly trigger_count: number
-}
-
-interface DecisionRow {
-  readonly id: string
-  readonly eval_id: string
-  readonly thread_id: string
-  readonly kind: string
-  readonly strength: string
-  readonly reason: ReadonlyArray<string>
-  readonly decided_at: Date
-}
-
 interface MandateRow {
   readonly id: string
   readonly decision_id: string
   readonly scope: string
-  readonly created_at: Date
 }
 
 interface TicketRow {
@@ -85,7 +62,6 @@ interface AssignmentRow {
   readonly state: string
   readonly report_state: string | null
   readonly report_summary: string | null
-  readonly created_at: Date
 }
 
 interface SubscriptionRow {
@@ -121,11 +97,6 @@ const toIso = (value: Date | string | null | undefined): string =>
       ? value.toISOString()
       : new Date(value).toISOString()
 
-const reasonText = (
-  reason: ReadonlyArray<string> | null | undefined
-): string =>
-  Array.isArray(reason) && reason.length > 0 ? ` — ${reason.join("; ")}` : ""
-
 const kindOrder: Record<ConversationItemDto["kind"], number> = {
   trigger: 0,
   eval: 1,
@@ -146,11 +117,10 @@ const sortItems = (items: Array<ConversationItemDto>) =>
 /**
  * Read-only workspace projection for `GET /api/workspace`.
  *
- * Assembles channels, threads (root trigger plus replies mixing triggers,
- * outbox replies, and synthesized eval/decision/mandate/assignment items),
- * agent sessions, and assignments directly from control-plane tables. Worker
- * execution details remain in `session_logs` for memory/search rather than
- * being projected into the conversation timeline.
+ * Assembles channels, threads, agent sessions, and assignments directly from
+ * control-plane tables. Conversation timelines contain user/source triggers
+ * and user-facing outbox replies; internal eval, mandate, ticket, assignment,
+ * and worker execution details are not projected as conversation messages.
  */
 export class WorkspaceProjection extends Context.Service<
   WorkspaceProjection,
@@ -175,8 +145,6 @@ export class WorkspaceProjection extends Context.Service<
             sourceRows,
             threadRows,
             triggerRows,
-            evalRows,
-            decisionRows,
             mandateRows,
             ticketRows,
             assignmentRows,
@@ -220,36 +188,11 @@ export class WorkspaceProjection extends Context.Service<
             JOIN triggers tr ON tr.id = tt.trigger_id
             ORDER BY tr.occurred_at, tr.id
           `,
-            sql<EvalRow>`
-            SELECT
-              e.id::text AS id,
-              e.thread_id::text AS thread_id,
-              e.status,
-              e.policy_version,
-              e.started_at,
-              e.completed_at,
-              (SELECT COUNT(*)::int FROM eval_triggers et WHERE et.eval_id = e.id) AS trigger_count
-            FROM evals e
-            ORDER BY e.id
-          `,
-            sql<DecisionRow>`
-            SELECT
-              d.id::text AS id,
-              d.eval_id::text AS eval_id,
-              d.thread_id::text AS thread_id,
-              d.kind,
-              d.strength,
-              d.reason,
-              d.decided_at
-            FROM decisions d
-            ORDER BY d.id
-          `,
             sql<MandateRow>`
             SELECT
               m.id::text AS id,
               m.decision_id::text AS decision_id,
-              m.scope,
-              m.created_at
+              m.scope
             FROM mandates m
             ORDER BY m.id
           `,
@@ -270,8 +213,7 @@ export class WorkspaceProjection extends Context.Service<
               a.agent_session_id::text AS agent_session_id,
               a.state,
               a.report_state,
-              a.report_summary,
-              a.created_at
+              a.report_summary
             FROM assignments a
             ORDER BY a.id
           `,
@@ -325,12 +267,8 @@ export class WorkspaceProjection extends Context.Service<
             sourcesByChannel.set(source.channel_id, labels)
           }
 
-          const ticketByDecision = new Map(
-            ticketRows.map((ticket) => [ticket.decision_id, ticket])
-          )
-          const ticketById = new Map(ticketRows.map((t) => [t.id, t]))
-          const assignmentByTicket = new Map(
-            assignmentRows.map((a) => [a.ticket_id, a])
+          const ticketById = new Map(
+            ticketRows.map((ticket) => [ticket.id, ticket])
           )
 
           const itemsByThread = new Map<string, Array<ConversationItemDto>>()
@@ -353,103 +291,6 @@ export class WorkspaceProjection extends Context.Service<
               kind: "trigger",
               sourceLabel: sourceLabel(trigger.source_id),
               domainRefs: { sourceId: trigger.source_id }
-            })
-          }
-
-          for (const evalRow of evalRows) {
-            const thread = threadRows.find((t) => t.id === evalRow.thread_id)
-            if (thread === undefined) continue
-            pushItem({
-              id: `eval-${evalRow.id}`,
-              channelId: thread.channel_id,
-              threadId: evalRow.thread_id,
-              authorId: routerAuthor,
-              createdAt: toIso(evalRow.completed_at ?? evalRow.started_at),
-              body: `Evaluated ${evalRow.trigger_count} trigger${evalRow.trigger_count === 1 ? "" : "s"} (${evalRow.status}, ${evalRow.policy_version})`,
-              kind: "eval",
-              domainRefs: { evalId: evalRow.id }
-            })
-          }
-
-          for (const decision of decisionRows) {
-            const thread = threadRows.find((t) => t.id === decision.thread_id)
-            if (thread === undefined) continue
-            const ticket = ticketByDecision.get(decision.id)
-            pushItem({
-              id: `decision-${decision.id}`,
-              channelId: thread.channel_id,
-              threadId: decision.thread_id,
-              authorId: routerAuthor,
-              createdAt: toIso(decision.decided_at),
-              body:
-                ticket === undefined
-                  ? `Decision: ${decision.kind} (${decision.strength})${reasonText(decision.reason)}`
-                  : `Decision: ${decision.kind} (${decision.strength})${reasonText(decision.reason)} → ticket #${ticket.id} "${ticket.title}"`,
-              kind: "decision",
-              domainRefs: {
-                evalId: decision.eval_id,
-                decisionId: decision.id,
-                ...(ticket === undefined ? {} : { ticketId: ticket.id })
-              }
-            })
-          }
-
-          for (const mandate of mandateRows) {
-            const ticket = ticketByDecision.get(mandate.decision_id)
-            if (ticket === undefined) continue
-            const assignment = assignmentByTicket.get(ticket.id)
-            const approval = {
-              id: mandate.id,
-              title: ticket.title,
-              summary: `Mandate ${mandate.id} authorizes ticket #${ticket.id}`,
-              risk: "low",
-              actions: [mandate.scope],
-              expiresIn: "n/a",
-              mandateScope: mandate.scope,
-              ticketId: ticket.id,
-              assignmentId: assignment?.id ?? "",
-              status: "approved",
-              resolutionLabel: "Accepted by router decision"
-            } satisfies ApprovalDto
-            pushItem({
-              id: `mandate-${mandate.id}`,
-              channelId: ticket.channel_id,
-              threadId: ticket.origin_thread_id,
-              authorId: routerAuthor,
-              createdAt: toIso(mandate.created_at),
-              body: `Mandate granted for ticket #${ticket.id}: ${mandate.scope}`,
-              kind: "mandate",
-              domainRefs: {
-                decisionId: mandate.decision_id,
-                mandateId: mandate.id,
-                ticketId: ticket.id,
-                ...(assignment === undefined
-                  ? {}
-                  : { assignmentId: assignment.id })
-              },
-              approval
-            })
-          }
-
-          for (const assignment of assignmentRows) {
-            const ticket = ticketById.get(assignment.ticket_id)
-            if (ticket === undefined) continue
-            const reportSuffix =
-              assignment.report_summary === null
-                ? ""
-                : ` — ${assignment.report_summary}`
-            pushItem({
-              id: `assignment-${assignment.id}`,
-              channelId: ticket.channel_id,
-              threadId: ticket.origin_thread_id,
-              authorId: workerAuthor,
-              createdAt: toIso(assignment.created_at),
-              body: `Assignment ${assignment.state} for ticket #${ticket.id} "${ticket.title}"${reportSuffix}`,
-              kind: "assignment",
-              domainRefs: {
-                ticketId: ticket.id,
-                assignmentId: assignment.id
-              }
             })
           }
 
