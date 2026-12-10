@@ -7,21 +7,6 @@ CREATE TABLE IF NOT EXISTS channels (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS agents (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    channel_id BIGINT NOT NULL REFERENCES channels(id),
-    alias VARCHAR(255) NOT NULL UNIQUE,
-    role VARCHAR(32) NOT NULL
-        CHECK (role IN ('router', 'worker', 'watchdog')),
-    config JSONB NOT NULL DEFAULT '{}'::jsonb,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT agents_id_channel_unique UNIQUE (id, channel_id)
-);
-
-CREATE INDEX IF NOT EXISTS agents_channel_role_idx
-    ON agents(channel_id, role);
-
 CREATE TABLE IF NOT EXISTS sources (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     channel_id BIGINT NOT NULL REFERENCES channels(id),
@@ -106,24 +91,26 @@ CREATE INDEX IF NOT EXISTS trigger_threads_thread_idx
 
 CREATE TABLE IF NOT EXISTS agent_sessions (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    agent_id BIGINT NOT NULL,
-    channel_id BIGINT NOT NULL,
+    channel_id BIGINT NOT NULL REFERENCES channels(id),
     parent_session_id BIGINT REFERENCES agent_sessions(id),
     alias VARCHAR(255) NOT NULL UNIQUE,
+    role VARCHAR(32) NOT NULL
+        CHECK (role IN ('router', 'worker', 'watchdog')),
     status VARCHAR(32) NOT NULL DEFAULT 'idle'
         CHECK (status IN ('idle', 'running', 'waiting', 'ended', 'failed')),
     summary TEXT,
     state_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    ended_at TIMESTAMPTZ,
-    CONSTRAINT agent_sessions_agent_fk
-        FOREIGN KEY (agent_id, channel_id)
-        REFERENCES agents(id, channel_id)
+    ended_at TIMESTAMPTZ
 );
 
-CREATE INDEX IF NOT EXISTS agent_sessions_agent_status_idx
-    ON agent_sessions(agent_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS agent_sessions_one_active_router_per_channel
+    ON agent_sessions(channel_id)
+    WHERE role = 'router' AND status IN ('idle', 'running', 'waiting');
+
+CREATE INDEX IF NOT EXISTS agent_sessions_channel_role_status_idx
+    ON agent_sessions(channel_id, role, status);
 
 CREATE INDEX IF NOT EXISTS agent_sessions_channel_status_idx
     ON agent_sessions(channel_id, status);
@@ -330,11 +317,9 @@ CREATE INDEX IF NOT EXISTS session_logs_content_fts_idx
 CREATE OR REPLACE VIEW session_log_session_summaries AS
 SELECT
     s.id AS session_id,
-    s.agent_id,
     s.channel_id,
-    a.alias AS agent_alias,
     s.alias AS session_alias,
-    a.role,
+    s.role,
     s.status,
     s.summary,
     s.created_at,
@@ -347,7 +332,6 @@ SELECT
     latest.content AS latest_content,
     latest.truncated AS latest_truncated
 FROM agent_sessions s
-JOIN agents a ON a.id = s.agent_id
 LEFT JOIN session_logs l ON l.session_id = s.id
 LEFT JOIN LATERAL (
     SELECT sl.content, sl.truncated
@@ -359,11 +343,9 @@ LEFT JOIN LATERAL (
 ) latest ON TRUE
 GROUP BY
     s.id,
-    s.agent_id,
     s.channel_id,
-    a.alias,
     s.alias,
-    a.role,
+    s.role,
     s.status,
     s.summary,
     s.created_at,

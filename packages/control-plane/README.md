@@ -6,7 +6,7 @@ The backend server for the Ds Tag system.
 
 Isolate different channels for different purposes.
 
-Each channel can have its own agents and configurations (e.g. model, system prompt, tools, etc.).
+Each channel can have its own agent behavior configurations (e.g. model, system prompt, tools, etc.). The current Router of a channel is the active `agent_sessions` row with `role='router'` for that channel; there is no separate long-lived router or worker identity.
 
 ## Main Agent
 

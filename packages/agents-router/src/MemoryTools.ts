@@ -5,7 +5,6 @@ import type { JsonValue } from "@earendil-works/pi-ai"
 export interface RouterMemoryClient {
   listSessions(input: {
     readonly channelId?: string
-    readonly agentId?: string
     readonly role?: "router" | "worker" | "watchdog"
     readonly cursor?: string
     readonly limit?: number
@@ -64,7 +63,6 @@ export const createRouterMemoryTools = (
       type: "object",
       properties: {
         channelId: idString,
-        agentId: idString,
         role: { type: "string", enum: ["router", "worker", "watchdog"] },
         cursor: { type: "string" },
         limit: integer

@@ -56,12 +56,8 @@ const seedSessions = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   yield* sql`INSERT INTO channels (alias, name) VALUES ('general', 'General')`
   yield* sql`
-    INSERT INTO agents (channel_id, alias, role)
-    VALUES (1, 'router-main', 'router'), (1, 'worker-main', 'worker')
-  `
-  yield* sql`
-    INSERT INTO agent_sessions (agent_id, channel_id, alias)
-    VALUES (1, 1, 'router-session'), (2, 1, 'worker-session')
+    INSERT INTO agent_sessions (channel_id, alias, role)
+    VALUES (1, 'router-session', 'router'), (1, 'worker-session', 'worker')
   `
 })
 

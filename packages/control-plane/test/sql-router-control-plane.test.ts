@@ -133,12 +133,8 @@ const seedRouterChain = Effect.gen(function* () {
     VALUES (1, 'thread-1', 'C123:1700000000.000001')
   `
   yield* sql`
-    INSERT INTO agents (channel_id, alias, role)
-    VALUES (1, 'router-main', 'router')
-  `
-  yield* sql`
-    INSERT INTO agent_sessions (agent_id, channel_id, alias)
-    VALUES (1, 1, 'router-1')
+    INSERT INTO agent_sessions (channel_id, alias, role)
+    VALUES (1, 'router-1', 'router')
   `
 })
 
@@ -641,7 +637,7 @@ describe("SqlRouterControlPlane", () => {
     )
   })
 
-  it.live("rejects a session whose agent is not a router", () => {
+  it.live("rejects a session whose role is not router", () => {
     const evaluator = makeEvaluator([])
 
     return runWithTestDatabase(
@@ -655,7 +651,7 @@ describe("SqlRouterControlPlane", () => {
           addressed: "mention"
         })
         const sql = yield* SqlClient.SqlClient
-        yield* sql`UPDATE agents SET role = 'worker' WHERE id = 1`
+        yield* sql`UPDATE agent_sessions SET role = 'worker' WHERE id = 1`
 
         const controlPlane = yield* RouterControlPlane
         const error = yield* controlPlane

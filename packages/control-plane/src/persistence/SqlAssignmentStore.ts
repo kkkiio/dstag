@@ -205,55 +205,30 @@ export const SqlAssignmentStore: Layer.Layer<
 
     const insertWorkerSession = SqlSchema.findOne({
       Request: Schema.Struct({
-        agentId: DatabaseId,
         channelId: DatabaseId,
         parentSessionId: Schema.NullOr(DatabaseId),
         alias: Schema.String,
         worker: WorkerBindingSnapshot
       }),
       Result: InsertedSessionRow,
-      execute: ({ agentId, channelId, parentSessionId, alias, worker }) => sql`
+      execute: ({ channelId, parentSessionId, alias, worker }) => sql`
         INSERT INTO agent_sessions (
-          agent_id,
           channel_id,
           parent_session_id,
           alias,
+          role,
           status,
           state_snapshot
         ) VALUES (
-          ${agentId}::bigint,
           ${channelId}::bigint,
           ${parentSessionId}::bigint,
           ${alias},
+          'worker',
           'running',
           ${jsonText({ worker })}::jsonb
         )
         RETURNING id::text AS id
       `
-    })
-
-    const ensureWorkerAgent = Effect.fnUntraced(function* (
-      channelId: string,
-      alias: string
-    ) {
-      yield* sql`
-        INSERT INTO agents (channel_id, alias, role)
-        VALUES (${channelId}::bigint, ${alias}, 'worker')
-        ON CONFLICT (alias) DO NOTHING
-      `
-      const rows = yield* sql<{ readonly id: string }>`
-        SELECT id::text AS id
-        FROM agents
-        WHERE alias = ${alias}
-      `
-      const id = rows[0]?.id
-      if (id === undefined) {
-        return yield* new SchedulerStoreError({
-          operation: "ensureWorkerAgent",
-          message: `Worker agent ${alias} could not be loaded`
-        })
-      }
-      return id
     })
 
     const requireAssignmentContext = (
@@ -396,12 +371,7 @@ export const SqlAssignmentStore: Layer.Layer<
 
             if (sessionId === null) {
               const workerAlias = `assignment-${assignmentId}-worker`
-              const agentId = yield* ensureWorkerAgent(
-                context.channel_id,
-                workerAlias
-              )
               const inserted = yield* insertWorkerSession({
-                agentId,
                 channelId: context.channel_id,
                 parentSessionId: context.parent_session_id,
                 alias: workerAlias,

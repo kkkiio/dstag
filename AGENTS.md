@@ -33,7 +33,7 @@ Use `apps/` for deployable processes and `packages/` for libraries imported by t
 
 ## Domain Language
 
-- **Channel** — An isolated configuration boundary with its own agents, model settings, prompts, tools, and source configurations.
+- **Channel** — An isolated configuration boundary with its own model settings, prompts, tools, and source configurations.
 - **Source** — A configured external event-stream instance that can translate platform events into Triggers.
 - **Thread** — A source-native, time-ordered consistency boundary grouping related Triggers.
 - **Trigger** — An immutable raw event produced by a Source; _Avoid_: message, delivery.
@@ -44,7 +44,7 @@ Use `apps/` for deployable processes and `packages/` for libraries imported by t
 - **Ticket** — A unit of authorized work whose state is independent of any particular agent session.
 - **Assignment** — One binding of a Ticket to a worker AgentSession or execution attempt.
 - **Subscription** — A many-to-many routing relation between Tickets and Threads.
-- **AgentSession** — The operational state machine of a router, worker, or watchdog agent.
+- **AgentSession** — A concrete agent run session binding one continuous context/journal, with a lifecycle that can start, resume, and end. Crash recovery resumes the same AgentSession; a deliberate ContextReset creates a new one.
 - **SessionLogs** — The append-only sequence of memory, summaries, and raw execution records for an AgentSession.
 - **FilterPolicy** — A source-scoped deterministic rule that filters or admits incoming Triggers before semantic evaluation.
 - **Outbox** — The durable queue for Router-generated replies to external Sources.

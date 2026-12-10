@@ -74,10 +74,6 @@ const seedAssignmentChain = Effect.gen(function* () {
     VALUES ('general', 'General')
   `
   yield* sql`
-    INSERT INTO agents (channel_id, alias, role)
-    VALUES (1, 'router-main', 'router')
-  `
-  yield* sql`
     INSERT INTO sources (channel_id, alias, type, name, is_default)
     VALUES (1, 'slack-main', 'slack', 'Main Slack', TRUE)
   `
@@ -97,8 +93,8 @@ const seedAssignmentChain = Effect.gen(function* () {
     VALUES (1, 1, TRUE)
   `
   yield* sql`
-    INSERT INTO agent_sessions (agent_id, channel_id, alias)
-    VALUES (1, 1, 'router-1')
+    INSERT INTO agent_sessions (channel_id, alias, role)
+    VALUES (1, 'router-1', 'router')
   `
   yield* sql`
     INSERT INTO evals (

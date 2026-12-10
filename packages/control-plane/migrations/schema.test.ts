@@ -16,11 +16,6 @@ describe("control-plane schema", () => {
         INSERT INTO channels (alias, name)
         VALUES ('general', 'General');
 
-        INSERT INTO agents (channel_id, alias, role)
-        VALUES
-          (1, 'router-main', 'router'),
-          (1, 'worker-main', 'worker');
-
         INSERT INTO sources (channel_id, alias, type, name, is_default)
         VALUES (1, 'slack-main', 'slack', 'Main Slack', TRUE);
 
@@ -36,8 +31,8 @@ describe("control-plane schema", () => {
         INSERT INTO trigger_threads (trigger_id, thread_id, is_primary)
         VALUES (1, 1, TRUE);
 
-        INSERT INTO agent_sessions (agent_id, channel_id, alias)
-        VALUES (1, 1, 'router-1');
+        INSERT INTO agent_sessions (channel_id, alias, role)
+        VALUES (1, 'router-1', 'router');
 
         INSERT INTO evals (
           thread_id, router_session_id, primary_trigger_id, strength, actor, policy_version
@@ -63,8 +58,8 @@ describe("control-plane schema", () => {
         INSERT INTO thread_subscriptions (thread_id, ticket_id)
         VALUES (1, 1);
 
-        INSERT INTO agent_sessions (agent_id, channel_id, parent_session_id, alias)
-        VALUES (2, 1, 1, 'worker-1');
+        INSERT INTO agent_sessions (channel_id, parent_session_id, alias, role)
+        VALUES (1, 1, 'worker-1', 'worker');
 
         INSERT INTO assignments (ticket_id, agent_session_id, alias)
         VALUES (1, 2, 'assignment-1');
@@ -109,6 +104,52 @@ describe("control-plane schema", () => {
           outbox_messages: 1
         }
       ])
+    } finally {
+      await db.close()
+    }
+  })
+
+  it("allows at most one active router session per channel", async () => {
+    const db = await PGlite.create()
+
+    try {
+      await db.exec(await readFile(schemaPath, "utf8"))
+
+      await db.exec(`
+        INSERT INTO channels (alias, name)
+        VALUES ('general', 'General');
+
+        INSERT INTO agent_sessions (channel_id, alias, role)
+        VALUES (1, 'router-1', 'router');
+      `)
+
+      await expect(
+        db.exec(`
+          INSERT INTO agent_sessions (channel_id, alias, role)
+          VALUES (1, 'router-2', 'router');
+        `)
+      ).rejects.toThrow()
+
+      await db.exec(`
+        INSERT INTO agent_sessions (channel_id, alias, role, status)
+        VALUES (1, 'worker-1', 'worker', 'running');
+      `)
+
+      await db.exec(`
+        UPDATE agent_sessions SET status = 'ended', ended_at = NOW()
+        WHERE alias = 'router-1';
+
+        INSERT INTO agent_sessions (channel_id, alias, role)
+        VALUES (1, 'router-2', 'router');
+      `)
+
+      const result = await db.query<{ count: number }>(`
+        SELECT COUNT(*)::int AS count
+        FROM agent_sessions
+        WHERE role = 'router'
+      `)
+
+      expect(result.rows).toEqual([{ count: 2 }])
     } finally {
       await db.close()
     }
