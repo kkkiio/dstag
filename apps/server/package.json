@@ -1,0 +1,19 @@
+{
+  "name": "@ds-tag/server",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b tsconfig.json",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@ds-tag/agents-scheduler": "workspace:*",
+    "@ds-tag/control-plane": "workspace:*",
+    "@effect/platform-node": "4.2.0",
+    "@effect/sql-pg": "4.2.0",
+    "effect": "4.2.0"
+  }
+}

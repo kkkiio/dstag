@@ -1,0 +1,54 @@
+global:
+  imageRegistry: ""
+  imagePullSecrets: []
+
+web:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: ds-tag/web
+    tag: ""
+
+server:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: ds-tag/server
+    tag: ""
+
+gateway:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: ds-tag/gateway
+    tag: ""
+
+scheduler:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: ds-tag/agents-scheduler
+    tag: ""
+
+ingress:
+  enabled: true
+  className: ""
+  host: ""
+  tls:
+    enabled: false
+    secretName: ""
+
+postgresql:
+  enabled: false
+  external:
+    host: ""
+    port: 5432
+    database: ds_tag
+    username: ds_tag
+    existingSecret: ""
+
+migrations:
+  enabled: true
+
+schedulerRbac:
+  enabled: false

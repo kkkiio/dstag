@@ -1,0 +1,34 @@
+{
+  "name": "ds-tag",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.4",
+  "scripts": {
+    "check": "pnpm typecheck && pnpm build",
+    "fmt": "prettier --write \"**/*.{ts,tsx,json,jsonc,css,html,md,yaml,yml}\"",
+    "build": "pnpm -r --if-present build",
+    "dev": "pnpm -r --parallel --if-present dev",
+    "dev:server": "pnpm --filter @ds-tag/server dev",
+    "dev:web": "pnpm --filter @ds-tag/web dev",
+    "test": "vitest run",
+    "typecheck": "pnpm typecheck:workspaces && pnpm typecheck:tests",
+    "typecheck:tests": "tsc -p tsconfig.test.json --noEmit",
+    "typecheck:workspaces": "pnpm -r --if-present typecheck"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@electric-sql/pglite": "0.6.1",
+    "@electric-sql/pglite-socket": "0.3.1",
+    "@types/node": "26.6.11",
+    "effect": "4.2.0",
+    "prettier": "3.10.1",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "prettier": {
+    "semi": false,
+    "singleQuote": false,
+    "trailingComma": "none"
+  }
+}

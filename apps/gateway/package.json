@@ -1,0 +1,11 @@
+{
+  "name": "@ds-tag/gateway",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "dependencies": {
+    "@ds-tag/messaging": "workspace:*",
+    "@effect/platform-node": "4.2.0",
+    "effect": "4.2.0"
+  }
+}

@@ -57,6 +57,16 @@ When implementing backend domain behavior, use Effect services and layers. When 
 
 When writing or changing database tests, use PGlite for fast tests and keep PostgreSQL as the production database contract; do not treat PGlite as the production database.
 
+### No Comments
+
+No implementation comments in the code, write API docs comments only.
+
+Write docs comments with:
+- One sentence describing the purpose
+- Examples if applicable
+- Explanation of parameters and return values
+- Edge cases and error conditions
+
 ## Operation Guide
 
 ```bash
