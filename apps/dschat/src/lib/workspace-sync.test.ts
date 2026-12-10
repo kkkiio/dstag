@@ -68,7 +68,7 @@ function serverWorkspaceWithThread(
   const thread: ThreadView = {
     id: threadId,
     channelId: "general",
-    sourceLabel: "web-chat",
+    sourceLabel: "dschat",
     status: "active",
     root: {
       id: triggerId,
@@ -78,7 +78,7 @@ function serverWorkspaceWithThread(
       createdAtLabel: "10:00 AM",
       body: "hello",
       kind: "trigger",
-      sourceLabel: "web-chat"
+      sourceLabel: "dschat"
     },
     replies: replyId
       ? [
@@ -90,7 +90,7 @@ function serverWorkspaceWithThread(
             createdAtLabel: "10:01 AM",
             body: "a reply",
             kind: "trigger",
-            sourceLabel: "web-chat"
+            sourceLabel: "dschat"
           }
         ]
       : [],
@@ -177,7 +177,7 @@ describe("workspace sync", () => {
                       createdAtLabel: "10:01 AM",
                       body: "a reply",
                       kind: "trigger" as const,
-                      sourceLabel: "web-chat"
+                      sourceLabel: "dschat"
                     }
                   ]
                 }

@@ -143,7 +143,7 @@ export const channels: ChannelView[] = [
     memberCount: 12,
     unreadCount: 0,
     mentionCount: 0,
-    sourceLabels: ["web-chat", "deploy-webhook"]
+    sourceLabels: ["dschat", "deploy-webhook"]
   },
   {
     id: "agents",
@@ -173,7 +173,7 @@ export const channels: ChannelView[] = [
     memberCount: 5,
     unreadCount: 0,
     mentionCount: 0,
-    sourceLabels: ["web-chat"]
+    sourceLabels: ["dschat"]
   },
   {
     id: "deployments",
@@ -307,7 +307,7 @@ export const threadsByChannel: Record<string, ThreadView[]> = {
           createdAtLabel: "9:18 AM",
           body: "Please include the webhook delivery ids in the review.",
           kind: "trigger",
-          sourceLabel: "web-chat"
+          sourceLabel: "dschat"
         },
         {
           id: "out-eval-92-context",
@@ -317,7 +317,7 @@ export const threadsByChannel: Record<string, ThreadView[]> = {
           createdAtLabel: "9:19 AM",
           body: "Added — the review now includes delivery ids, checksums, and the previous deployment outcome.",
           kind: "outbox",
-          sourceLabel: "web-chat",
+          sourceLabel: "dschat",
           domainRefs: {
             evalId: "EV-92",
             outboxId: "OB-311"
@@ -395,7 +395,7 @@ export const threadsByChannel: Record<string, ThreadView[]> = {
           createdAtLabel: "9:26 AM",
           body: "Can we scope it to only the deploy source first?",
           kind: "trigger",
-          sourceLabel: "web-chat"
+          sourceLabel: "dschat"
         },
         {
           id: "out-scope-narrowed",
@@ -405,7 +405,7 @@ export const threadsByChannel: Record<string, ThreadView[]> = {
           createdAtLabel: "9:27 AM",
           body: "Yes — I narrowed the request to the deployment source and excluded all product webhook sources.",
           kind: "outbox",
-          sourceLabel: "web-chat",
+          sourceLabel: "dschat",
           domainRefs: {
             mandateId: "M-19",
             ticketId: "T-184"
@@ -417,7 +417,7 @@ export const threadsByChannel: Record<string, ThreadView[]> = {
     {
       id: "thread-deploy-watch",
       channelId: "general",
-      sourceLabel: "web-chat",
+      sourceLabel: "dschat",
       status: "active",
       root: {
         id: "trg-deploy-watch",
@@ -427,7 +427,7 @@ export const threadsByChannel: Record<string, ThreadView[]> = {
         createdAtLabel: "9:31 AM",
         body: "Narrow scope sounds right. I’ll watch the deploy stream while replay verification runs.",
         kind: "trigger",
-        sourceLabel: "web-chat"
+        sourceLabel: "dschat"
       },
       replies: [],
       subscriberTicketIds: []
@@ -512,7 +512,7 @@ export const threadsByChannel: Record<string, ThreadView[]> = {
     {
       id: "thread-approval-visibility",
       channelId: "agents",
-      sourceLabel: "web-chat",
+      sourceLabel: "dschat",
       status: "active",
       root: {
         id: "trg-approval-visibility",
@@ -522,7 +522,7 @@ export const threadsByChannel: Record<string, ThreadView[]> = {
         createdAtLabel: "8:51 AM",
         body: "Can we surface approval requests in #general too? I don't want to watch this channel all day.",
         kind: "trigger",
-        sourceLabel: "web-chat"
+        sourceLabel: "dschat"
       },
       replies: [],
       subscriberTicketIds: []
@@ -542,7 +542,7 @@ export const threadsByChannel: Record<string, ThreadView[]> = {
         createdAtLabel: "7:58 AM",
         body: "No active incident. The overnight webhook retry burst is being tracked in #general.",
         kind: "trigger",
-        sourceLabel: "web-chat"
+        sourceLabel: "dschat"
       },
       replies: [],
       subscriberTicketIds: []
@@ -552,7 +552,7 @@ export const threadsByChannel: Record<string, ThreadView[]> = {
     {
       id: "thread-mvp-shape",
       channelId: "design",
-      sourceLabel: "web-chat",
+      sourceLabel: "dschat",
       status: "active",
       root: {
         id: "trg-mvp-shape",
@@ -562,7 +562,7 @@ export const threadsByChannel: Record<string, ThreadView[]> = {
         createdAtLabel: "Yesterday",
         body: "Keep the chat shell familiar — agent state should show up as small metadata, not a redesign of the whole interaction model.",
         kind: "trigger",
-        sourceLabel: "web-chat",
+        sourceLabel: "dschat",
         reactions: [
           { emoji: "💯", count: 4 },
           { emoji: "🎨", count: 1 }

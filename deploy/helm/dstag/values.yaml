@@ -4,7 +4,7 @@ global:
   # Names of existing Secrets containing registry credentials
   imagePullSecrets: []
 
-# Default tag for server/web images when their own image.tag is empty.
+# Default tag for server/dschat images when their own image.tag is empty.
 # Empty falls back to the chart appVersion.
 imageTag: ""
 imagePullPolicy: IfNotPresent
@@ -71,12 +71,12 @@ server:
     type: ClusterIP
     port: 80
 
-web:
+dschat:
   enabled: true
   replicaCount: 1
   image:
     registry: ""
-    repository: dstag/web
+    repository: dstag/dschat
     tag: ""
     digest: ""
     pullPolicy: ""

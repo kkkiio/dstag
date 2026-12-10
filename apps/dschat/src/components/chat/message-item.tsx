@@ -97,7 +97,7 @@ function ReactionPill({
 function MessageContext({ message }: { message: ConversationItem }) {
   const source =
     message.sourceLabel &&
-    message.sourceLabel !== "web-chat" &&
+    message.sourceLabel !== "dschat" &&
     message.sourceLabel !== "control-plane"
       ? message.sourceLabel
       : null

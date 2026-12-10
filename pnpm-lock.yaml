@@ -36,56 +36,7 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
 
-  apps/gateway:
-    dependencies:
-      '@dstag/messaging':
-        specifier: workspace:*
-        version: link:../../packages/messaging
-      '@effect/platform-node':
-        specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.9.1))
-      effect:
-        specifier: 4.2.0
-        version: 4.2.0
-
-  apps/server:
-    dependencies:
-      '@dstag/agents-devin-acp':
-        specifier: workspace:*
-        version: link:../../packages/agents-devin-acp
-      '@dstag/agents-router':
-        specifier: workspace:*
-        version: link:../../packages/agents-router
-      '@dstag/agents-scheduler':
-        specifier: workspace:*
-        version: link:../../packages/agents-scheduler
-      '@dstag/control-plane':
-        specifier: workspace:*
-        version: link:../../packages/control-plane
-      '@dstag/source-web':
-        specifier: workspace:*
-        version: link:../../packages/source-web
-      '@effect/platform-node':
-        specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.9.1))
-      '@effect/sql-pg':
-        specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)
-      '@electric-sql/pglite':
-        specifier: 0.6.1
-        version: 0.6.1
-      '@electric-sql/pglite-socket':
-        specifier: 0.3.1
-        version: 0.3.1(@electric-sql/pglite-age@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_hashids@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_ivm@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_textsearch@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_uuidv7@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pgtap@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pgvector@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite@0.6.1)
-      effect:
-        specifier: 4.2.0
-        version: 4.2.0
-    devDependencies:
-      '@types/node':
-        specifier: 26.6.11
-        version: 26.6.11
-
-  apps/web:
+  apps/dschat:
     dependencies:
       '@fontsource-variable/geist':
         specifier: 5.3.0
@@ -133,6 +84,55 @@ importers:
       vite:
         specifier: 8.4.1
         version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0)
+
+  apps/gateway:
+    dependencies:
+      '@dstag/messaging':
+        specifier: workspace:*
+        version: link:../../packages/messaging
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.9.1))
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+
+  apps/server:
+    dependencies:
+      '@dstag/agents-devin-acp':
+        specifier: workspace:*
+        version: link:../../packages/agents-devin-acp
+      '@dstag/agents-router':
+        specifier: workspace:*
+        version: link:../../packages/agents-router
+      '@dstag/agents-scheduler':
+        specifier: workspace:*
+        version: link:../../packages/agents-scheduler
+      '@dstag/control-plane':
+        specifier: workspace:*
+        version: link:../../packages/control-plane
+      '@dstag/source-dschat':
+        specifier: workspace:*
+        version: link:../../packages/source-dschat
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.4.0(@opentelemetry/api@1.9.1))
+      '@effect/sql-pg':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)
+      '@electric-sql/pglite':
+        specifier: 0.6.1
+        version: 0.6.1
+      '@electric-sql/pglite-socket':
+        specifier: 0.3.1
+        version: 0.3.1(@electric-sql/pglite-age@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_hashids@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_ivm@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_textsearch@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_uuidv7@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pgtap@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pgvector@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite@0.6.1)
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
 
   packages/agents-devin-acp:
     dependencies:
@@ -186,7 +186,7 @@ importers:
         specifier: 4.2.0
         version: 4.2.0
 
-  packages/source-web:
+  packages/source-dschat:
     dependencies:
       '@dstag/control-plane':
         specifier: workspace:*

@@ -1,4 +1,4 @@
-{{- if and .Values.ingress.enabled .Values.web.enabled }}
+{{- if and .Values.ingress.enabled .Values.dschat.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -29,7 +29,7 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: {{ include "dstag.webName" . }}
+                name: {{ include "dstag.dschatName" . }}
                 port:
                   name: http
 {{- end }}

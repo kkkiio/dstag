@@ -127,7 +127,7 @@ export class WorkspaceProjection extends Context.Service<
   {
     workspace(): Effect.Effect<WorkspaceDto, SqlError.SqlError>
   }
->()("dstag/source-web/WorkspaceProjection") {
+>()("dstag/source-dschat/WorkspaceProjection") {
   /** WorkspaceProjection layer requiring `SqlClient.SqlClient`. */
   static readonly layer: Layer.Layer<
     WorkspaceProjection,
@@ -258,7 +258,7 @@ export class WorkspaceProjection extends Context.Service<
 
           const sourceById = new Map(sourceRows.map((row) => [row.id, row]))
           const sourceLabel = (sourceId: string): string =>
-            sourceById.get(sourceId)?.type ?? "web"
+            sourceById.get(sourceId)?.type ?? "dschat"
 
           const sourcesByChannel = new Map<string, Array<string>>()
           for (const source of sourceRows) {

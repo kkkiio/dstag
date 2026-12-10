@@ -3,16 +3,16 @@ import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
 
-/** Web channel seed used by `ensureDefaults`. */
-export interface WebChannelSeed {
+/** dschat channel seed used by `ensureDefaults`. */
+export interface DschatChannelSeed {
   readonly alias: string
   readonly name: string
   readonly topic: string
   readonly privacy: "public" | "private"
 }
 
-/** Default channel set provisioned for the web workspace. */
-export const defaultWebChannelSeeds: ReadonlyArray<WebChannelSeed> = [
+/** Default channel set provisioned for dschat. */
+export const defaultDschatChannelSeeds: ReadonlyArray<DschatChannelSeed> = [
   {
     alias: "general",
     name: "general",
@@ -45,11 +45,11 @@ export const defaultWebChannelSeeds: ReadonlyArray<WebChannelSeed> = [
   }
 ]
 
-/** Source type and label used by the web ingestion source. */
-export const webSourceType = "web"
+/** Source type and label used by the dschat ingestion source. */
+export const dschatSourceType = "dschat"
 
-/** Actor recorded on web-posted triggers. */
-export const webActor = "you"
+/** Actor recorded on dschat-posted triggers. */
+export const dschatActor = "you"
 
 const addressedPattern = /@(ds|router|devin)\b/i
 
@@ -62,15 +62,15 @@ const addressedPattern = /@(ds|router|devin)\b/i
 export const detectAddressed = (text: string): "mention" | null =>
   addressedPattern.test(text) ? "mention" : null
 
-/** Identity pair returned after one web ingestion write. */
-export interface WebIngestResult {
+/** Identity pair returned after one dschat ingestion write. */
+export interface DschatIngestResult {
   readonly threadId: string
   readonly triggerId: string
 }
 
-/** A web ingestion validation, lookup, or persistence failure. */
-export class WebSourceError extends Schema.TaggedError<WebSourceError>()(
-  "WebSourceError",
+/** A dschat ingestion validation, lookup, or persistence failure. */
+export class DschatSourceError extends Schema.TaggedError<DschatSourceError>()(
+  "DschatSourceError",
   {
     operation: Schema.String,
     message: Schema.String,
@@ -79,8 +79,8 @@ export class WebSourceError extends Schema.TaggedError<WebSourceError>()(
 ) {}
 
 /** Raised when the addressed channel or thread does not exist. */
-export class WebNotFoundError extends Schema.TaggedError<WebNotFoundError>()(
-  "WebNotFoundError",
+export class DschatNotFoundError extends Schema.TaggedError<DschatNotFoundError>()(
+  "DschatNotFoundError",
   {
     resource: Schema.Literals(["channel", "thread"]),
     resourceId: Schema.String,
@@ -91,10 +91,10 @@ export class WebNotFoundError extends Schema.TaggedError<WebNotFoundError>()(
 const errorMessage = (cause: unknown): string =>
   cause instanceof Error ? cause.message : String(cause)
 
-const toWebSourceError = (operation: string) => (cause: unknown) =>
-  cause instanceof WebSourceError || cause instanceof WebNotFoundError
+const toDschatSourceError = (operation: string) => (cause: unknown) =>
+  cause instanceof DschatSourceError || cause instanceof DschatNotFoundError
     ? cause
-    : new WebSourceError({
+    : new DschatSourceError({
         operation,
         message: errorMessage(cause),
         cause
@@ -103,38 +103,44 @@ const toWebSourceError = (operation: string) => (cause: unknown) =>
 const jsonText = (value: unknown) => JSON.stringify(value ?? null)
 
 /**
- * Web ingestion and provisioning service backed by the control-plane schema.
+ * dschat ingestion and provisioning service backed by the control-plane schema.
  *
  * `ensureDefaults` idempotently seeds the default channels and one default
- * web source per channel. `postChannelMessage` creates a new thread plus its
+ * dschat source per channel. `postChannelMessage` creates a new thread plus its
  * root trigger in one transaction; `postThreadReply` appends a trigger to an
  * existing thread and fans the reply out as undelivered trigger Inputs to
  * every open Ticket subscribed to that thread.
  */
-export class WebSource extends Context.Service<
-  WebSource,
+export class DschatSource extends Context.Service<
+  DschatSource,
   {
-    ensureDefaults(): Effect.Effect<void, WebSourceError>
+    ensureDefaults(): Effect.Effect<void, DschatSourceError>
     postChannelMessage(input: {
       readonly channelId: string
       readonly text: string
-    }): Effect.Effect<WebIngestResult, WebSourceError | WebNotFoundError>
+    }): Effect.Effect<
+      DschatIngestResult,
+      DschatSourceError | DschatNotFoundError
+    >
     postThreadReply(input: {
       readonly threadId: string
       readonly text: string
-    }): Effect.Effect<WebIngestResult, WebSourceError | WebNotFoundError>
+    }): Effect.Effect<
+      DschatIngestResult,
+      DschatSourceError | DschatNotFoundError
+    >
   }
->()("dstag/source-web/WebSource") {
-  /** WebSource layer requiring `SqlClient.SqlClient`. */
-  static readonly layer: Layer.Layer<WebSource, never, SqlClient.SqlClient> =
+>()("dstag/source-dschat/DschatSource") {
+  /** DschatSource layer requiring `SqlClient.SqlClient`. */
+  static readonly layer: Layer.Layer<DschatSource, never, SqlClient.SqlClient> =
     Layer.effect(
-      WebSource,
+      DschatSource,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
 
         const seedDefaults = (
-          seeds: ReadonlyArray<WebChannelSeed>
-        ): Effect.Effect<void, WebSourceError> =>
+          seeds: ReadonlyArray<DschatChannelSeed>
+        ): Effect.Effect<void, DschatSourceError> =>
           sql
             .withTransaction(
               Effect.gen(function* () {
@@ -153,7 +159,7 @@ export class WebSource extends Context.Service<
                 `
                   const channel = channels[0]
                   if (channel === undefined) {
-                    return yield* new WebSourceError({
+                    return yield* new DschatSourceError({
                       operation: "ensureDefaults",
                       message: `Channel ${seed.alias} could not be provisioned`
                     })
@@ -162,9 +168,9 @@ export class WebSource extends Context.Service<
                   INSERT INTO sources (channel_id, alias, type, name, is_default)
                   VALUES (
                     ${channel.id}::bigint,
-                    ${`web-${seed.alias}`},
-                    ${webSourceType},
-                    ${"Web"},
+                    ${`dschat-${seed.alias}`},
+                    ${dschatSourceType},
+                    ${"dschat"},
                     TRUE
                   )
                   ON CONFLICT (alias) DO NOTHING
@@ -175,7 +181,7 @@ export class WebSource extends Context.Service<
             .pipe(
               Effect.mapError(
                 (cause) =>
-                  new WebSourceError({
+                  new DschatSourceError({
                     operation: "ensureDefaults",
                     message: errorMessage(cause),
                     cause
@@ -193,7 +199,7 @@ export class WebSource extends Context.Service<
             `
             const channel = rows[0]
             if (channel === undefined) {
-              return yield* new WebNotFoundError({
+              return yield* new DschatNotFoundError({
                 resource: "channel",
                 resourceId: channelId,
                 message: `Channel ${channelId} does not exist`
@@ -208,15 +214,15 @@ export class WebSource extends Context.Service<
               SELECT id::text AS id
               FROM sources
               WHERE channel_id = ${channelId}::bigint
-                AND type = ${webSourceType}
+                AND type = ${dschatSourceType}
                 AND is_default
               LIMIT 1
             `
             const source = rows[0]
             if (source === undefined) {
-              return yield* new WebSourceError({
+              return yield* new DschatSourceError({
                 operation,
-                message: `Channel ${channelId} has no default web source`
+                message: `Channel ${channelId} has no default dschat source`
               })
             }
             return source
@@ -227,7 +233,7 @@ export class WebSource extends Context.Service<
           readonly threadId: string
           readonly text: string
         }) {
-          const triggerAlias = `web-trigger-${randomUUID()}`
+          const triggerAlias = `dschat-trigger-${randomUUID()}`
           const occurredAt = new Date().toISOString()
           const rows = yield* sql<{ readonly id: string }>`
             INSERT INTO triggers (
@@ -243,19 +249,19 @@ export class WebSource extends Context.Service<
             ) VALUES (
               ${input.sourceId}::bigint,
               ${triggerAlias},
-              ${webActor},
+              ${dschatActor},
               TRUE,
               ${detectAddressed(input.text)},
               ${occurredAt}::timestamptz,
               ${input.text},
               ${input.text.slice(0, 140)},
-              ${jsonText({ transport: "web" })}::jsonb
+              ${jsonText({ transport: "dschat" })}::jsonb
             )
             RETURNING id::text AS id
           `
           const trigger = rows[0]
           if (trigger === undefined) {
-            return yield* new WebSourceError({
+            return yield* new DschatSourceError({
               operation: "insertTrigger",
               message: "Trigger insert returned no id"
             })
@@ -272,7 +278,7 @@ export class WebSource extends Context.Service<
           return { triggerId: trigger.id }
         })
 
-        const postChannelMessage = Effect.fn("WebSource.postChannelMessage")(
+        const postChannelMessage = Effect.fn("DschatSource.postChannelMessage")(
           function* (input: {
             readonly channelId: string
             readonly text: string
@@ -284,8 +290,8 @@ export class WebSource extends Context.Service<
                   channel.id,
                   "postChannelMessage"
                 )
-                const threadAlias = `web-thread-${randomUUID()}`
-                const externalKey = `web-${randomUUID()}`
+                const threadAlias = `dschat-thread-${randomUUID()}`
+                const externalKey = `dschat-${randomUUID()}`
                 const summary =
                   input.text.length > 140
                     ? `${input.text.slice(0, 137)}...`
@@ -303,7 +309,7 @@ export class WebSource extends Context.Service<
                 `
                 const thread = threads[0]
                 if (thread === undefined) {
-                  return yield* new WebSourceError({
+                  return yield* new DschatSourceError({
                     operation: "postChannelMessage",
                     message: "Thread insert returned no id"
                   })
@@ -316,14 +322,14 @@ export class WebSource extends Context.Service<
                 return {
                   threadId: thread.id,
                   triggerId
-                } satisfies WebIngestResult
+                } satisfies DschatIngestResult
               })
             )
           },
-          Effect.mapError(toWebSourceError("postChannelMessage"))
+          Effect.mapError(toDschatSourceError("postChannelMessage"))
         )
 
-        const postThreadReply = Effect.fn("WebSource.postThreadReply")(
+        const postThreadReply = Effect.fn("DschatSource.postThreadReply")(
           function* (input: {
             readonly threadId: string
             readonly text: string
@@ -337,14 +343,14 @@ export class WebSource extends Context.Service<
                   SELECT th.id::text AS id, th.source_id::text AS source_id
                   FROM threads th
                   JOIN sources s ON s.id = th.source_id
-                  WHERE s.type = ${webSourceType}
+                  WHERE s.type = ${dschatSourceType}
                     AND (th.id::text = ${input.threadId} OR th.alias = ${input.threadId})
                   LIMIT 1
                   FOR UPDATE OF th
                 `
                 const thread = threads[0]
                 if (thread === undefined) {
-                  return yield* new WebNotFoundError({
+                  return yield* new DschatNotFoundError({
                     resource: "thread",
                     resourceId: input.threadId,
                     message: `Thread ${input.threadId} does not exist`
@@ -386,15 +392,15 @@ export class WebSource extends Context.Service<
                 return {
                   threadId: thread.id,
                   triggerId
-                } satisfies WebIngestResult
+                } satisfies DschatIngestResult
               })
             )
           },
-          Effect.mapError(toWebSourceError("postThreadReply"))
+          Effect.mapError(toDschatSourceError("postThreadReply"))
         )
 
-        return WebSource.of({
-          ensureDefaults: () => seedDefaults(defaultWebChannelSeeds),
+        return DschatSource.of({
+          ensureDefaults: () => seedDefaults(defaultDschatChannelSeeds),
           postChannelMessage,
           postThreadReply
         })

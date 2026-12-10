@@ -52,7 +52,7 @@ export interface AgentStatusItem {
  * The input identifiers are supplied by the caller so tests and id allocation remain deterministic.
  */
 export function createUserThread(input: CreateUserThreadInput): ThreadView {
-  const sourceLabel = input.sourceLabel ?? "web-chat"
+  const sourceLabel = input.sourceLabel ?? "dschat"
 
   return {
     id: input.id,
@@ -84,7 +84,7 @@ export function createUserReply(input: CreateUserReplyInput): ConversationItem {
     createdAtLabel: input.createdAtLabel,
     body: input.body,
     kind: "trigger",
-    sourceLabel: "web-chat"
+    sourceLabel: "dschat"
   }
 }
 

@@ -99,7 +99,7 @@ const postJson = Effect.fnUntraced(function* <A>(
 
 describe("server end-to-end loop", () => {
   it.live(
-    "turns a web message into a finished assignment visible in the workspace",
+    "turns a dschat message into a finished assignment visible in the workspace",
     () =>
       Effect.scoped(
         Effect.gen(function* () {

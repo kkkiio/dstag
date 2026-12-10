@@ -77,7 +77,7 @@ export function ChannelSidebar({
           type="button"
           className="flex items-center gap-1 text-[17px] font-bold tracking-tight"
         >
-          Ds Tag
+          DS Chat
           <ChevronDown className="size-4 text-white/70" />
         </button>
       </div>

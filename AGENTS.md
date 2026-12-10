@@ -11,19 +11,19 @@
 │   ├── server/                   # Control-plane API + embedded agents scheduler runtime
 │   │   ├── src/                  # Effect HTTP server entrypoint
 │   │   └── test/                 # Server/backend integration tests
-│   └── web/                      # React + Vite browser app
+│   └── dschat/                   # React + Vite chat app
 ├── packages/
 │   ├── agents-devin-acp/         # Devin ACP worker integration package
 │   ├── agents-scheduler/         # Scheduler domain logic used by apps/server
 │   ├── control-plane/            # API definitions and control-plane domain logic
 │   │   └── migrations/           # PostgreSQL schema migrations
 │   ├── messaging/                # Messaging platform adapter logic
-│   └── source-web/               # Shared web-facing source package
+│   └── source-dschat/            # dschat source and workspace projection package
 ├── deploy/
 │   └── helm/dstag/              # Kubernetes/Helm deployment configuration
 ├── docs/
 │   ├── research/                # Research notes and design exploration
-│   └── featuremap/              # User-facing feature verification map for the web MVP
+│   └── featuremap/              # User-facing feature verification map for the dschat MVP
 ├── package.json                  # Workspace scripts and shared dev dependencies
 ├── pnpm-workspace.yaml           # pnpm workspace definition
 ├── tsconfig.base.json            # Shared TypeScript compiler options

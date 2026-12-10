@@ -10,10 +10,10 @@ import {
 } from "../domain/Runtime.js"
 
 /**
- * Channel summary served to the web workspace view.
+ * Channel summary served to the dschat workspace view.
  *
  * `topic`, `privacy`, `memberCount`, `unreadCount`, and `mentionCount` are
- * web-facing projections; `sourceLabels` lists the labels of the channel's
+ * dschat-facing projections; `sourceLabels` lists the labels of the channel's
  * configured sources.
  */
 export const ChannelDto = Schema.Struct({
@@ -67,8 +67,7 @@ export const ApprovalDto = Schema.Struct({
 export type ApprovalDto = typeof ApprovalDto.Type
 
 /**
- * One conversation item in a thread: a trigger, an outbound reply, or a
- * synthesized projection of an eval, decision, mandate, or assignment event.
+ * One conversation item in a thread: a trigger or an outbound reply.
  */
 export const ConversationItemDto = Schema.Struct({
   id: Schema.String,
@@ -106,7 +105,7 @@ export const ThreadDto = Schema.Struct({
 })
 export type ThreadDto = typeof ThreadDto.Type
 
-/** AgentSession summary served to the web workspace view. */
+/** AgentSession summary served to the dschat workspace view. */
 export const AgentSessionDto = Schema.Struct({
   id: Schema.String,
   channelId: Schema.String,
@@ -184,10 +183,10 @@ export class WorkspaceInternalError extends HttpApiError.Problem<WorkspaceIntern
 ) {}
 
 /**
- * Web workspace endpoints consumed by the browser app.
+ * Workspace endpoints consumed by dschat.
  *
  * `GET /api/workspace` returns the full workspace projection. The two POST
- * endpoints ingest web-source messages: a top-level channel message creates a
+ * endpoints ingest dschat messages: a top-level channel message creates a
  * new thread and trigger, and a thread reply appends a trigger to an existing
  * thread.
  */

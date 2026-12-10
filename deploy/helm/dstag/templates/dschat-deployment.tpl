@@ -1,25 +1,25 @@
-{{- if .Values.web.enabled }}
+{{- if .Values.dschat.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "dstag.webName" . }}
+  name: {{ include "dstag.dschatName" . }}
   labels:
     {{- include "dstag.labels" . | nindent 4 }}
-    app.kubernetes.io/name: {{ include "dstag.name" . }}-web
-    app.kubernetes.io/component: web
+    app.kubernetes.io/name: {{ include "dstag.name" . }}-dschat
+    app.kubernetes.io/component: dschat
 spec:
-  replicas: {{ .Values.web.replicaCount }}
+  replicas: {{ .Values.dschat.replicaCount }}
   selector:
     matchLabels:
       {{- include "dstag.selectorLabels" . | nindent 6 }}
-      app.kubernetes.io/name: {{ include "dstag.name" . }}-web
-      app.kubernetes.io/component: web
+      app.kubernetes.io/name: {{ include "dstag.name" . }}-dschat
+      app.kubernetes.io/component: dschat
   template:
     metadata:
       labels:
         {{- include "dstag.selectorLabels" . | nindent 8 }}
-        app.kubernetes.io/name: {{ include "dstag.name" . }}-web
-        app.kubernetes.io/component: web
+        app.kubernetes.io/name: {{ include "dstag.name" . }}-dschat
+        app.kubernetes.io/component: dschat
     spec:
       {{- include "dstag.imagePullSecrets" . | nindent 6 }}
       securityContext:
@@ -29,16 +29,16 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: web
-          image: {{ include "dstag.webImage" . }}
-          imagePullPolicy: {{ .Values.web.image.pullPolicy | default .Values.imagePullPolicy }}
+        - name: dschat
+          image: {{ include "dstag.dschatImage" . }}
+          imagePullPolicy: {{ .Values.dschat.image.pullPolicy | default .Values.imagePullPolicy }}
           ports:
             - name: http
               containerPort: 8080
           env:
             - name: API_UPSTREAM
               value: {{ include "dstag.apiUpstream" . | quote }}
-            {{- range $k, $v := .Values.web.env }}
+            {{- range $k, $v := .Values.dschat.env }}
             - name: {{ $k }}
               value: {{ $v | quote }}
             {{- end }}
@@ -55,7 +55,7 @@ spec:
             initialDelaySeconds: 3
             periodSeconds: 10
           resources:
-            {{- toYaml .Values.web.resources | nindent 12 }}
+            {{- toYaml .Values.dschat.resources | nindent 12 }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

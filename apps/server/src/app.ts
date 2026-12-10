@@ -14,10 +14,10 @@ import {
   WorkspaceNotFoundError
 } from "@dstag/control-plane"
 import {
-  WebNotFoundError,
-  WebSource,
+  DschatNotFoundError,
+  DschatSource,
   WorkspaceProjection
-} from "@dstag/source-web"
+} from "@dstag/source-dschat"
 import { Effect, Layer, Schedule } from "effect"
 import { HttpRouter } from "effect/http"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
@@ -73,8 +73,8 @@ const provisionRouterSessions = Effect.gen(function* () {
 
 const initialize = Effect.gen(function* () {
   yield* runSchemaMigrations
-  const web = yield* WebSource
-  yield* web.ensureDefaults()
+  const dschat = yield* DschatSource
+  yield* dschat.ensureDefaults()
   yield* provisionRouterSessions
 })
 
@@ -91,7 +91,7 @@ export interface ServerDependencies {
 /**
  * Builds the complete server layer for the supplied configuration.
  *
- * Wiring order: SQL client → web source/projection → router evaluator →
+ * Wiring order: SQL client → dschat source/projection → router evaluator →
  * router control plane → assignment store → scheduler. The schema and seed
  * data initializer runs before the HTTP server and background daemons are
  * built. The default evaluator is the DeepSeek adapter and the default worker
@@ -106,7 +106,7 @@ export const makeServerLayer = (
     pgliteDir: config.pgliteDir
   })
 
-  const WebSourceLive = WebSource.layer.pipe(Layer.provide(SqlLive))
+  const DschatSourceLive = DschatSource.layer.pipe(Layer.provide(SqlLive))
   const ProjectionLive = WorkspaceProjection.layer.pipe(Layer.provide(SqlLive))
   const EvaluatorLive =
     dependencies.evaluatorLayer !== undefined
@@ -135,7 +135,7 @@ export const makeServerLayer = (
   }).pipe(Layer.provide(WorkerLive), Layer.provide(AssignmentStoreLive))
 
   const InitLive = Layer.effectDiscard(initialize).pipe(
-    Layer.provide(WebSourceLive),
+    Layer.provide(DschatSourceLive),
     Layer.provide(SqlLive)
   )
 
@@ -195,7 +195,7 @@ export const makeServerLayer = (
   const toWorkspaceError =
     (operation: string, resource: "channel" | "thread", resourceId: string) =>
     (cause: unknown) =>
-      cause instanceof WebNotFoundError
+      cause instanceof DschatNotFoundError
         ? new WorkspaceNotFoundError({ resource, resourceId })
         : new WorkspaceInternalError({
             operation,
@@ -217,7 +217,7 @@ export const makeServerLayer = (
     "workspace",
     Effect.fn(function* (handlers) {
       const projection = yield* WorkspaceProjection
-      const web = yield* WebSource
+      const dschat = yield* DschatSource
       return handlers
         .handle("workspace", () =>
           projection.workspace().pipe(
@@ -231,7 +231,7 @@ export const makeServerLayer = (
           )
         )
         .handle("postChannelMessage", ({ params, payload }) =>
-          web
+          dschat
             .postChannelMessage({
               channelId: params.channelId,
               text: payload.text
@@ -247,7 +247,7 @@ export const makeServerLayer = (
             )
         )
         .handle("postThreadReply", ({ params, payload }) =>
-          web
+          dschat
             .postThreadReply({ threadId: params.threadId, text: payload.text })
             .pipe(
               Effect.mapError(
@@ -258,7 +258,7 @@ export const makeServerLayer = (
     })
   ).pipe(
     Layer.provide(ProjectionLive),
-    Layer.provide(WebSourceLive),
+    Layer.provide(DschatSourceLive),
     Layer.provide(InitLive)
   )
 

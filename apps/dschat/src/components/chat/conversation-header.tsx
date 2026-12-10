@@ -59,7 +59,7 @@ export function ConversationHeader({
         <div className="hidden items-center gap-1 lg:flex">
           {channel.sourceLabels
             .filter(
-              (source) => source !== "web-chat" && source !== "control-plane"
+              (source) => source !== "dschat" && source !== "control-plane"
             )
             .slice(0, 2)
             .map((source) => (

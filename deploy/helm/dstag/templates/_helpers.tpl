@@ -44,8 +44,8 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{ include "dstag.image" (dict "repository" .Values.server.image.repository "tag" (.Values.server.image.tag | default (include "dstag.defaultTag" .)) "digest" .Values.server.image.digest "registry" .Values.server.image.registry "global" .Values.global) }}
 {{- end }}
 
-{{- define "dstag.webImage" -}}
-{{ include "dstag.image" (dict "repository" .Values.web.image.repository "tag" (.Values.web.image.tag | default (include "dstag.defaultTag" .)) "digest" .Values.web.image.digest "registry" .Values.web.image.registry "global" .Values.global) }}
+{{- define "dstag.dschatImage" -}}
+{{ include "dstag.image" (dict "repository" .Values.dschat.image.repository "tag" (.Values.dschat.image.tag | default (include "dstag.defaultTag" .)) "digest" .Values.dschat.image.digest "registry" .Values.dschat.image.registry "global" .Values.global) }}
 {{- end }}
 
 {{- define "dstag.postgresImage" -}}
@@ -56,8 +56,8 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%s-server" (include "dstag.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
-{{- define "dstag.webName" -}}
-{{- printf "%s-web" (include "dstag.fullname" .) | trunc 63 | trimSuffix "-" }}
+{{- define "dstag.dschatName" -}}
+{{- printf "%s-dschat" (include "dstag.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{- define "dstag.postgresName" -}}
@@ -65,7 +65,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{- define "dstag.apiUpstream" -}}
-{{- .Values.web.apiUpstream | default (printf "http://%s:%v" (include "dstag.serverName" .) .Values.server.service.port) }}
+{{- .Values.dschat.apiUpstream | default (printf "http://%s:%v" (include "dstag.serverName" .) .Values.server.service.port) }}
 {{- end }}
 
 {{- define "dstag.appSecretName" -}}

@@ -79,7 +79,7 @@ function ThreadMessage({
 function ThreadContext({ thread }: { thread: ThreadView }) {
   const tickets = thread.subscriberTicketIds
   const showSource =
-    thread.sourceLabel !== "web-chat" && thread.sourceLabel !== "control-plane"
+    thread.sourceLabel !== "dschat" && thread.sourceLabel !== "control-plane"
   if (!showSource && tickets.length === 0) return null
 
   const detailRefs = Object.entries(thread.root.domainRefs ?? {})

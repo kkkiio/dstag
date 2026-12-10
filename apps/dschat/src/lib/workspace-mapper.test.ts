@@ -17,7 +17,7 @@ function makeDto(): WorkspaceDto {
         memberCount: 12,
         unreadCount: 3,
         mentionCount: 1,
-        sourceLabels: ["web-chat"]
+        sourceLabels: ["dschat"]
       }
     ],
     threadsByChannel: {
@@ -25,7 +25,7 @@ function makeDto(): WorkspaceDto {
         {
           id: "thread-1",
           channelId: "general",
-          sourceLabel: "web-chat",
+          sourceLabel: "dschat",
           status: "active",
           root: {
             id: "trg-1",

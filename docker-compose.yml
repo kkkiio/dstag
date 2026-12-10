@@ -43,17 +43,16 @@ services:
       DATABASE_URL: postgres://dstag:${POSTGRES_PASSWORD:-dstag_local_dev}@postgres:5432/dstag
       ROUTER_JOURNAL_DIR: /var/lib/dstag/journals
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-      DEVIN_SERVICE_TOKEN: ${DEVIN_SERVICE_TOKEN:-}
       DEVIN_ORG_ID: ${DEVIN_ORG_ID:-}
     ports:
       - "3000:3000"
     volumes:
       - journals:/var/lib/dstag/journals
 
-  web:
+  dschat:
     build:
       context: .
-      dockerfile: apps/web/Dockerfile
+      dockerfile: apps/dschat/Dockerfile
     depends_on:
       - server
     environment:

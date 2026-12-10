@@ -7,7 +7,7 @@ PLATFORMS="${PLATFORMS:-linux/arm64}"
 
 cd "$(dirname "$0")/.."
 
-for target in server web; do
+for target in server dschat; do
   echo "==> building $REGISTRY/dstag/$target:$TAG ($PLATFORMS)"
   docker buildx build \
     --platform "$PLATFORMS" \
@@ -18,7 +18,7 @@ for target in server web; do
 done
 
 echo "==> digests"
-for target in server web; do
+for target in server dschat; do
   docker buildx imagetools inspect "$REGISTRY/dstag/$target:$TAG" \
     | grep -E '^(Name|Digest|Platform)' || true
 done

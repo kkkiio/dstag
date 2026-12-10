@@ -7,6 +7,6 @@ export class Api extends HttpApi.make("dstag-api")
   .add(WorkspaceApi)
   .annotateMerge(
     OpenApi.annotations({
-      title: "Ds Tag API"
+      title: "dstag API"
     })
   ) {}

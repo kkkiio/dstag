@@ -6,7 +6,7 @@ import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
 import { Effect, Layer } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
 import { readFileSync } from "node:fs"
-import { detectAddressed, WebSource } from "../src/WebSource.js"
+import { detectAddressed, DschatSource } from "../src/DschatSource.js"
 import { WorkspaceProjection } from "../src/WorkspaceProjection.js"
 
 const schemaSql = readFileSync(schemaSqlPath, "utf8")
@@ -15,7 +15,7 @@ const runWithTestDatabase = <A, E>(
   effect: Effect.Effect<
     A,
     E,
-    WebSource | WorkspaceProjection | SqlClient.SqlClient
+    DschatSource | WorkspaceProjection | SqlClient.SqlClient
   >
 ): Effect.Effect<A, E | SqlError.SqlError> =>
   Effect.scoped(
@@ -49,7 +49,7 @@ const runWithTestDatabase = <A, E>(
         maxConnections: 1
       })
       const TestLive = Layer.mergeAll(
-        WebSource.layer,
+        DschatSource.layer,
         WorkspaceProjection.layer
       ).pipe(Layer.provideMerge(SqlLive))
 
@@ -70,38 +70,38 @@ describe("detectAddressed", () => {
   )
 })
 
-describe("WebSource + WorkspaceProjection", () => {
+describe("DschatSource + WorkspaceProjection", () => {
   it.live(
     "seeds default channels, ingests messages and replies, and projects the workspace",
     () =>
       runWithTestDatabase(
         Effect.gen(function* () {
-          const web = yield* WebSource
+          const dschat = yield* DschatSource
           const projection = yield* WorkspaceProjection
           const sql = yield* SqlClient.SqlClient
 
-          yield* web.ensureDefaults()
-          yield* web.ensureDefaults()
+          yield* dschat.ensureDefaults()
+          yield* dschat.ensureDefaults()
 
           const channelCount = yield* sql<{ readonly count: number }>`
             SELECT COUNT(*)::int AS count FROM channels
           `
           assert.strictEqual(channelCount[0]?.count, 5)
 
-          const first = yield* web.postChannelMessage({
+          const first = yield* dschat.postChannelMessage({
             channelId: "general",
             text: "@ds investigate the failed deploy"
           })
           assert.match(first.threadId, /^[1-9]\d*$/)
           assert.match(first.triggerId, /^[1-9]\d*$/)
 
-          const second = yield* web.postChannelMessage({
+          const second = yield* dschat.postChannelMessage({
             channelId: "1",
             text: "a quieter note without a mention"
           })
           assert.notStrictEqual(second.threadId, first.threadId)
 
-          const reply = yield* web.postThreadReply({
+          const reply = yield* dschat.postThreadReply({
             threadId: first.threadId,
             text: "here is the deploy log excerpt"
           })
@@ -130,7 +130,7 @@ describe("WebSource + WorkspaceProjection", () => {
             "Team-wide coordination and agent supervision"
           )
           assert.strictEqual(general?.privacy, "public")
-          assert.deepStrictEqual(general?.sourceLabels, ["web"])
+          assert.deepStrictEqual(general?.sourceLabels, ["dschat"])
 
           const threads = workspace.threadsByChannel["1"] ?? []
           assert.strictEqual(threads.length, 2)
@@ -169,18 +169,18 @@ describe("WebSource + WorkspaceProjection", () => {
   it.live("returns a not-found error for missing channels and threads", () =>
     runWithTestDatabase(
       Effect.gen(function* () {
-        const web = yield* WebSource
-        yield* web.ensureDefaults()
+        const dschat = yield* DschatSource
+        yield* dschat.ensureDefaults()
 
-        const channelError = yield* web
+        const channelError = yield* dschat
           .postChannelMessage({ channelId: "nope", text: "hi" })
           .pipe(Effect.flip)
-        assert.strictEqual(channelError._tag, "WebNotFoundError")
+        assert.strictEqual(channelError._tag, "DschatNotFoundError")
 
-        const threadError = yield* web
+        const threadError = yield* dschat
           .postThreadReply({ threadId: "999", text: "hi" })
           .pipe(Effect.flip)
-        assert.strictEqual(threadError._tag, "WebNotFoundError")
+        assert.strictEqual(threadError._tag, "DschatNotFoundError")
       })
     )
   )
@@ -188,11 +188,11 @@ describe("WebSource + WorkspaceProjection", () => {
   it.live("fans replies out as inputs to open subscribed tickets", () =>
     runWithTestDatabase(
       Effect.gen(function* () {
-        const web = yield* WebSource
+        const dschat = yield* DschatSource
         const sql = yield* SqlClient.SqlClient
 
-        yield* web.ensureDefaults()
-        const message = yield* web.postChannelMessage({
+        yield* dschat.ensureDefaults()
+        const message = yield* dschat.postChannelMessage({
           channelId: "general",
           text: "@ds triage needed"
         })
@@ -233,7 +233,7 @@ describe("WebSource + WorkspaceProjection", () => {
             VALUES (${message.threadId}::bigint, 1, FALSE)
           `
 
-        yield* web.postThreadReply({
+        yield* dschat.postThreadReply({
           threadId: message.threadId,
           text: "additional context for the worker"
         })

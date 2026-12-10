@@ -1,6 +1,6 @@
-# Ds Tag Server
+# dstag server
 
-The backend server for the Ds Tag system.
+The backend server for dstag.
 
 ## Channels
 
@@ -33,7 +33,7 @@ erDiagram
     Source {
         int id
         int channel_id
-        string type "DsTag | Slack | GitHub | Email"
+        string type "dschat | Slack | GitHub | Email"
         string name
         string external_url
         bool is_default

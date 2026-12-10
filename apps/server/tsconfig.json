@@ -25,7 +25,7 @@
       "path": "../../packages/agents-devin-acp"
     },
     {
-      "path": "../../packages/source-web"
+      "path": "../../packages/source-dschat"
     }
   ]
 }

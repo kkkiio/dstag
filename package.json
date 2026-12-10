@@ -9,7 +9,7 @@
     "build": "pnpm -r --if-present build",
     "dev": "pnpm -r --parallel --if-present dev",
     "dev:server": "pnpm --filter @dstag/server dev",
-    "dev:web": "pnpm --filter @dstag/web dev",
+    "dev:dschat": "pnpm --filter @dstag/dschat dev",
     "test": "vitest run",
     "typecheck": "pnpm typecheck:workspaces && pnpm typecheck:tests",
     "typecheck:tests": "tsc -p tsconfig.test.json --noEmit",

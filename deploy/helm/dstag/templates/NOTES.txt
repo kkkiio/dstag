@@ -4,8 +4,8 @@ Components:
 {{- if .Values.server.enabled }}
   - server (control-plane API + embedded scheduler/router): {{ include "dstag.serverName" . }}
 {{- end }}
-{{- if .Values.web.enabled }}
-  - web UI: {{ include "dstag.webName" . }}
+{{- if .Values.dschat.enabled }}
+  - dschat UI: {{ include "dstag.dschatName" . }}
 {{- end }}
 {{- if .Values.postgresql.enabled }}
   - in-cluster PostgreSQL: {{ include "dstag.postgresName" . }}
@@ -13,11 +13,11 @@ Components:
   - external database via externalDatabase.*
 {{- end }}
 
-Access the web UI:
+Access the dschat UI:
 {{- if .Values.ingress.enabled }}
   https{{ if not .Values.ingress.tls.enabled }}(http){{ end }}://{{ .Values.ingress.host }}
 {{- else }}
-  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "dstag.webName" . }} 8080:{{ .Values.web.service.port }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "dstag.dschatName" . }} 8080:{{ .Values.dschat.service.port }}
   then open http://localhost:8080
 {{- end }}
 
