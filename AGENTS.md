@@ -21,7 +21,9 @@
 │   └── source-web/               # Shared web-facing source package
 ├── deploy/
 │   └── helm/ds-tag/              # Kubernetes/Helm deployment configuration
-├── docs/research/                # Research notes and design exploration
+├── docs/
+│   ├── research/                # Research notes and design exploration
+│   └── featuremap/              # User-facing feature verification map for the web MVP
 ├── package.json                  # Workspace scripts and shared dev dependencies
 ├── pnpm-workspace.yaml           # pnpm workspace definition
 ├── tsconfig.base.json            # Shared TypeScript compiler options
