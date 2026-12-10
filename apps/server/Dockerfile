@@ -33,10 +33,10 @@ RUN apt-get update \
     && if [ "$(dpkg --print-architecture)" = "arm64" ]; then \
       curl -fsSL "https://static.devin.ai/cli/${DEVIN_CLI_VERSION}/devin-${DEVIN_CLI_VERSION}-aarch64-unknown-linux.tar.gz" -o /tmp/devin.tgz \
       && echo "${DEVIN_CLI_SHA256}  /tmp/devin.tgz" | sha256sum -c - \
-      && mkdir -p /tmp/devin-cli && tar -xzf /tmp/devin.tgz -C /tmp/devin-cli \
-      && cp "$(find /tmp/devin-cli -type f -name devin | head -1)" /usr/local/bin/devin \
-      && chmod 0755 /usr/local/bin/devin \
-      && rm -rf /tmp/devin.tgz /tmp/devin-cli; \
+      && mkdir -p /opt/devin-cli && tar -xzf /tmp/devin.tgz -C /opt/devin-cli \
+      && chmod 0755 /opt/devin-cli/bin/devin \
+      && ln -sf /opt/devin-cli/bin/devin /usr/local/bin/devin \
+      && rm -rf /tmp/devin.tgz; \
     fi \
     && mkdir -p /app/migrations /var/lib/ds-tag/journals /var/lib/ds-tag/pglite /home/node/.local/share/devin /home/node/.config/devin \
     && chown -R node:node /app /var/lib/ds-tag /home/node/.local/share/devin /home/node/.config/devin
