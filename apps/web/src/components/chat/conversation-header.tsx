@@ -1,6 +1,7 @@
-import { Bell, Hash, Lock, Pin, Search, Users } from "lucide-react"
+import { Bell, Database, Hash, Lock, Pin, Search, Users } from "lucide-react"
 
-import type { Channel } from "@/data/chat"
+import type { ChannelView } from "@/types/workspace"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
@@ -11,7 +12,9 @@ import {
 } from "@/components/ui/tooltip"
 
 interface ConversationHeaderProps {
-  channel: Channel
+  channel: ChannelView
+  searchQuery: string
+  onSearchQueryChange: (query: string) => void
 }
 
 function HeaderIconButton({
@@ -33,8 +36,12 @@ function HeaderIconButton({
   )
 }
 
-export function ConversationHeader({ channel }: ConversationHeaderProps) {
-  const Icon = channel.private ? Lock : Hash
+export function ConversationHeader({
+  channel,
+  searchQuery,
+  onSearchQueryChange
+}: ConversationHeaderProps) {
+  const Icon = channel.privacy === "private" ? Lock : Hash
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b bg-background px-4">
@@ -49,11 +56,28 @@ export function ConversationHeader({ channel }: ConversationHeaderProps) {
         <p className="hidden truncate text-sm text-muted-foreground md:block">
           {channel.topic}
         </p>
+        <div className="hidden items-center gap-1 lg:flex">
+          {channel.sourceLabels
+            .filter(
+              (source) => source !== "web-chat" && source !== "control-plane"
+            )
+            .slice(0, 2)
+            .map((source) => (
+              <Badge
+                key={source}
+                variant="outline"
+                className="gap-1 border-border bg-muted/45 text-[10px] text-muted-foreground"
+              >
+                <Database className="size-2.5" />
+                {source}
+              </Badge>
+            ))}
+        </div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <div className="mr-1 hidden items-center rounded-lg border px-2 py-1 text-sm text-muted-foreground xl:flex">
           <Users className="mr-1.5 size-4" />
-          {channel.members}
+          {channel.memberCount}
         </div>
         <HeaderIconButton label="Pinned items">
           <Pin className="size-4" />
@@ -63,7 +87,12 @@ export function ConversationHeader({ channel }: ConversationHeaderProps) {
         </HeaderIconButton>
         <div className="relative ml-2 hidden w-56 md:block">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="h-8 pl-8" placeholder={`Search #${channel.name}`} />
+          <Input
+            value={searchQuery}
+            onChange={(event) => onSearchQueryChange(event.target.value)}
+            className="h-8 pl-8"
+            placeholder={`Search #${channel.name}`}
+          />
         </div>
       </div>
     </header>

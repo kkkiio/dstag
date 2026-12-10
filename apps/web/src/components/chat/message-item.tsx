@@ -9,7 +9,13 @@ import {
   X
 } from "lucide-react"
 
-import type { ChatMessage, Reaction, User } from "@/data/chat"
+import type {
+  ActorView,
+  ApprovalStatus,
+  ConversationItem,
+  ReactionView,
+  ThreadView
+} from "@/types/workspace"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -29,11 +35,15 @@ import {
 import { cn } from "@/lib/utils"
 
 interface MessageItemProps {
-  message: ChatMessage
-  author: User
-  usersById: Record<string, User>
-  onOpenThread: (messageId: string) => void
-  onToggleReaction: (messageId: string, emoji: string) => void
+  thread: ThreadView
+  author: ActorView
+  actorsById: Record<string, ActorView>
+  onOpenThread: (threadId: string) => void
+  onToggleReaction: (itemId: string, emoji: string) => void
+  onResolveApproval: (
+    itemId: string,
+    resolution: Exclude<ApprovalStatus, "pending">
+  ) => void
 }
 
 function MessageActionButton({
@@ -63,7 +73,7 @@ function ReactionPill({
   reaction,
   onClick
 }: {
-  reaction: Reaction
+  reaction: ReactionView
   onClick: () => void
 }) {
   return (
@@ -83,88 +93,172 @@ function ReactionPill({
   )
 }
 
-function ApprovalCard({ message }: { message: ChatMessage }) {
-  if (!message.approval) return null
+function MessageContext({ message }: { message: ConversationItem }) {
+  const source =
+    message.sourceLabel &&
+    message.sourceLabel !== "web-chat" &&
+    message.sourceLabel !== "control-plane"
+      ? message.sourceLabel
+      : null
+  const ticketId = message.domainRefs?.ticketId
+  if (!source && !ticketId) return null
+
+  const detailRefs = Object.entries(message.domainRefs ?? {})
+    .filter((entry): entry is [string, string] => Boolean(entry[1]))
+    .map(([key, value]) => `${key}: ${value}`)
+    .join("\n")
 
   return (
-    <Card className="mt-3 max-w-2xl gap-0 border-amber-200 bg-amber-50/70 py-0 shadow-none">
-      <CardHeader className="border-b border-amber-200/70 px-4 py-3">
+    <div
+      className="mt-1 flex items-center gap-2 text-xs text-muted-foreground"
+      title={detailRefs || undefined}
+    >
+      {source ? <span>via {source}</span> : null}
+      {ticketId ? (
+        <Badge
+          variant="outline"
+          className="h-4 border-border/80 bg-muted/35 px-1.5 text-[10px] font-medium text-muted-foreground"
+        >
+          {ticketId}
+        </Badge>
+      ) : null}
+    </div>
+  )
+}
+
+export function ApprovalCard({
+  message,
+  onResolveApproval
+}: {
+  message: ConversationItem
+  onResolveApproval: MessageItemProps["onResolveApproval"]
+}) {
+  if (!message.approval) return null
+
+  const approval = message.approval
+  const pending = approval.status === "pending"
+  const approved = approval.status === "approved"
+
+  return (
+    <Card
+      className={cn(
+        "mt-3 max-w-2xl gap-0 py-0 shadow-none",
+        pending && "border-amber-200 bg-amber-50/70",
+        approved && "border-emerald-200 bg-emerald-50/70",
+        approval.status === "rejected" && "border-red-200 bg-red-50/60"
+      )}
+    >
+      <CardHeader
+        className={cn(
+          "border-b px-4 py-3",
+          pending && "border-amber-200/70",
+          approved && "border-emerald-200/70",
+          approval.status === "rejected" && "border-red-200/70"
+        )}
+      >
         <div>
           <div className="mb-1 flex items-center gap-2">
-            <Badge className="bg-amber-200 text-amber-900 hover:bg-amber-200">
-              Approval required
+            <Badge
+              className={cn(
+                pending && "bg-amber-200 text-amber-900 hover:bg-amber-200",
+                approved &&
+                  "bg-emerald-200 text-emerald-900 hover:bg-emerald-200",
+                approval.status === "rejected" &&
+                  "bg-red-200 text-red-900 hover:bg-red-200"
+              )}
+            >
+              {pending
+                ? "Approval required"
+                : approved
+                  ? "Approved"
+                  : "Rejected"}
             </Badge>
             <Badge
               variant="outline"
               className="border-amber-300 bg-transparent text-amber-900"
             >
-              {message.approval.risk} risk
+              {approval.risk} risk
             </Badge>
           </div>
-          <CardTitle className="text-sm">{message.approval.title}</CardTitle>
+          <CardTitle className="text-sm">{approval.title}</CardTitle>
         </div>
       </CardHeader>
       <CardContent className="px-4 py-3 text-sm">
-        <p className="mb-3 text-foreground/85">{message.approval.summary}</p>
+        <p className="mb-3 text-foreground/85">{approval.summary}</p>
         <ul className="space-y-1 text-muted-foreground">
-          {message.approval.actions.map((action) => (
+          {approval.actions.map((action) => (
             <li key={action} className="flex items-center gap-2">
               <CircleCheck className="size-3.5 text-amber-700" />
               {action}
             </li>
           ))}
         </ul>
+        <div className="mt-3 rounded-lg border border-border/70 bg-background/70 px-3 py-2 text-xs text-muted-foreground">
+          <span className="font-semibold text-foreground/80">Scope:</span>{" "}
+          {approval.mandateScope}
+        </div>
       </CardContent>
-      <CardFooter className="justify-between border-amber-200/70 bg-transparent px-4 py-3">
+      <CardFooter className="justify-between border-inherit bg-transparent px-4 py-3">
         <span className="flex items-center gap-1 text-xs text-muted-foreground">
           <Clock className="size-3.5" />
-          Expires in {message.approval.expiresIn}
+          {pending
+            ? `Expires in ${approval.expiresIn}`
+            : (approval.resolutionLabel ?? approval.status)}
         </span>
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="border-red-200 text-red-700 hover:bg-red-50"
-          >
-            <X className="size-3.5" />
-            Reject
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="bg-emerald-700 text-white hover:bg-emerald-800"
-          >
-            <CircleCheck className="size-3.5" />
-            Approve
-          </Button>
-        </div>
+        {pending ? (
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => onResolveApproval(message.id, "rejected")}
+              className="border-red-200 text-red-700 hover:bg-red-50"
+            >
+              <X className="size-3.5" />
+              Reject
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => onResolveApproval(message.id, "approved")}
+              className="bg-emerald-700 text-white hover:bg-emerald-800"
+            >
+              <CircleCheck className="size-3.5" />
+              Approve
+            </Button>
+          </div>
+        ) : null}
       </CardFooter>
     </Card>
   )
 }
 
 export function MessageItem({
-  message,
+  thread,
   author,
-  usersById,
+  actorsById,
   onOpenThread,
-  onToggleReaction
+  onToggleReaction,
+  onResolveApproval
 }: MessageItemProps) {
-  const replyCount = message.replies?.length ?? 0
+  const message = thread.root
+  const replyCount = thread.replies.length
   const replyAuthors = Array.from(
-    new Set((message.replies ?? []).map((reply) => reply.authorId))
+    new Set(thread.replies.map((reply) => reply.authorId))
   ).slice(0, 3)
 
   return (
     <article className="group relative rounded-lg px-2 py-2.5 hover:bg-muted/55">
       <div className="absolute -top-3 right-4 z-10 hidden items-center gap-1 rounded-lg border bg-background p-1 shadow-sm group-hover:flex">
-        <MessageActionButton label="Add reaction">
+        <MessageActionButton
+          label="Add reaction"
+          onClick={() => onToggleReaction(message.id, "👍")}
+        >
           <Smile className="size-3.5" />
         </MessageActionButton>
         <MessageActionButton
           label="Reply in thread"
-          onClick={() => onOpenThread(message.id)}
+          onClick={() => onOpenThread(thread.id)}
         >
           <Reply className="size-3.5" />
         </MessageActionButton>
@@ -210,20 +304,21 @@ export function MessageItem({
             <span className="text-[15px] font-bold text-foreground">
               {author.name}
             </span>
-            {author.bot ? (
+            {author.kind !== "human" ? (
               <Badge className="h-4 px-1 text-[10px] font-semibold">APP</Badge>
             ) : null}
             <span className="text-xs text-muted-foreground">
-              {message.timestamp}
+              {message.createdAtLabel}
             </span>
-            {message.edited ? (
-              <span className="text-xs text-muted-foreground">(edited)</span>
-            ) : null}
           </div>
           <p className="mt-0.5 max-w-4xl whitespace-pre-line text-[15px] leading-6 text-foreground/92">
-            {message.text}
+            {message.body}
           </p>
-          <ApprovalCard message={message} />
+          <MessageContext message={message} />
+          <ApprovalCard
+            message={message}
+            onResolveApproval={onResolveApproval}
+          />
           {message.reactions?.length ? (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {message.reactions.map((reaction) => (
@@ -238,12 +333,12 @@ export function MessageItem({
           {replyCount ? (
             <button
               type="button"
-              onClick={() => onOpenThread(message.id)}
+              onClick={() => onOpenThread(thread.id)}
               className="mt-2 flex items-center gap-2 rounded-md px-1 py-1 text-sm font-semibold text-sky-700 hover:bg-sky-50"
             >
               <span className="flex -space-x-1.5">
                 {replyAuthors.map((authorId) => {
-                  const replyAuthor = usersById[authorId]
+                  const replyAuthor = actorsById[authorId]
                   return (
                     <Avatar
                       key={authorId}
