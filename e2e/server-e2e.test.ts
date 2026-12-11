@@ -1,6 +1,8 @@
 import { assert, layer } from "@effect/vitest"
 import {
   RouterEvaluator,
+  RouterEvaluatorError,
+  RouterOrchestration,
   type ChannelSettings,
   type WorkspaceDto
 } from "@dstag/control-plane"
@@ -25,41 +27,65 @@ const SharedSqlLive = migratedPgliteLayer(serverSchemaSql)
 
 const evaluationInstructions: Array<string | undefined> = []
 
-const acceptingEvaluator = Layer.succeed(
+const acceptingEvaluator = Layer.effect(
   RouterEvaluator,
-  RouterEvaluator.of({
-    evaluate: (input) => {
-      evaluationInstructions.push(input.instruction)
-      return Effect.succeed({
-        responseText: JSON.stringify({
-          kind: "accept",
-          title: "Investigate the failed deploy",
-          scope: "Investigate the failed deploy and report the cause",
-          summary: "The deploy failure needs triage",
-          reason: ["The user directly asked for help"]
-        }),
-        sessionLogs: [
-          {
-            entryId: `runtime-event-${input.threadId}`,
-            parentEntryId: null,
-            entryType: "custom",
-            customType: "dstag.runtime.message_end",
-            role: "assistant",
-            content: "accept",
-            rawData: {
-              type: "custom",
-              id: `runtime-event-${input.threadId}`,
-              parentId: null,
-              timestamp: new Date().toISOString(),
-              customType: "dstag.runtime.message_end",
-              data: { eventType: "message_end", text: "accept" }
-            },
-            truncated: false,
-            entryAt: new Date().toISOString()
+  Effect.gen(function* () {
+    const orchestration = yield* RouterOrchestration
+    return RouterEvaluator.of({
+      evaluate: (input) =>
+        Effect.gen(function* () {
+          evaluationInstructions.push(input.instruction)
+          yield* orchestration
+            .route({
+              channelId: input.channelId,
+              routerSessionId: input.routerSessionId,
+              decisions: [
+                {
+                  trigger_id: input.primaryTriggerId,
+                  kind: "accept",
+                  title: "Investigate the failed deploy",
+                  worktree_name: "investigate-deploy",
+                  acknowledgement:
+                    'I\'ll look into "Investigate the failed deploy" and report back here.'
+                }
+              ]
+            })
+            .pipe(
+              Effect.mapError(
+                (cause) =>
+                  new RouterEvaluatorError({
+                    operation: "evaluate",
+                    message: `accepting evaluator route failed: ${cause instanceof Error ? cause.message : String(cause)}`,
+                    cause
+                  })
+              )
+            )
+          const entryAt = new Date().toISOString()
+          return {
+            responseText: "accepted through orchestrator_route",
+            sessionLogs: [
+              {
+                entryId: `runtime-event-${input.threadId}`,
+                parentEntryId: null,
+                entryType: "custom",
+                customType: "dstag.runtime.message_end",
+                role: "assistant",
+                content: "accept",
+                rawData: {
+                  type: "custom",
+                  id: `runtime-event-${input.threadId}`,
+                  parentId: null,
+                  timestamp: entryAt,
+                  customType: "dstag.runtime.message_end",
+                  data: { eventType: "message_end", text: "accept" }
+                },
+                truncated: false,
+                entryAt
+              }
+            ]
           }
-        ]
-      })
-    }
+        })
+    })
   })
 )
 

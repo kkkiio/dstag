@@ -1,16 +1,17 @@
 import { NodeHttpServer } from "@effect/platform-node"
 import { devinAcpWorkerAgentNodeLayer } from "@dstag/devin-acp-worker"
-import { piRouterAgentLayer } from "@dstag/router-agent"
 import { WorkerScheduler } from "@dstag/worker-scheduler"
 import type { WorkerAgent } from "@dstag/worker-scheduler"
 import {
   Api,
   RouterControlPlane,
+  RouterOrchestration,
   type RouterEvaluator,
   schemaSqlPaths,
   SqlAssignmentStore,
   CurrentWorkspaceUser,
   SqlRouterControlPlane,
+  SqlRouterOrchestration,
   WorkspaceAuth,
   WorkspaceInternalError,
   WorkspaceNotFoundError,
@@ -32,7 +33,7 @@ import { Pool } from "pg"
 import { makeBetterAuth, type BetterAuthInstance } from "./auth.js"
 import type { ServerConfig } from "./config.js"
 import { sqlClientLayer } from "./database.js"
-import { deepSeekRouterEvaluatorLayer } from "./DeepSeekRouterEvaluator.js"
+import { piDeepSeekRouterEvaluatorLayer } from "./DeepSeekRouterEvaluator.js"
 import { localWorkerLayer } from "./LocalWorker.js"
 
 class ServerAuth extends Context.Service<
@@ -179,7 +180,7 @@ export interface ServerDependencies {
   readonly evaluatorLayer?: Layer.Layer<
     RouterEvaluator,
     never,
-    SqlClient.SqlClient
+    SqlClient.SqlClient | RouterOrchestration
   >
   readonly workerLayer?: Layer.Layer<WorkerAgent>
 }
@@ -206,11 +207,14 @@ export const makeServerLayer = (
 
   const DschatSourceLive = DschatSource.layer.pipe(Layer.provide(SqlLive))
   const ProjectionLive = WorkspaceProjection.layer.pipe(Layer.provide(SqlLive))
+  const EvaluatorInfrastructure = Layer.mergeAll(
+    SqlLive,
+    SqlRouterOrchestration.pipe(Layer.provide(SqlLive))
+  )
   const EvaluatorLive =
     dependencies.evaluatorLayer !== undefined
-      ? dependencies.evaluatorLayer.pipe(Layer.provide(SqlLive))
-      : deepSeekRouterEvaluatorLayer.pipe(
-          Layer.provide(piRouterAgentLayer(config.journalDir)),
+      ? dependencies.evaluatorLayer.pipe(Layer.provide(EvaluatorInfrastructure))
+      : piDeepSeekRouterEvaluatorLayer(config.journalDir).pipe(
           Layer.provide(SqlLive)
         )
   const ControlPlaneLive = SqlRouterControlPlane({

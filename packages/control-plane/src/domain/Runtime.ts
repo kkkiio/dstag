@@ -66,6 +66,7 @@ export type EvalStatus = typeof EvalStatus.Type
  */
 export const DecisionKind = Schema.Literals([
   "accept",
+  "attach",
   "reopen",
   "stop",
   "ignore",
@@ -134,15 +135,8 @@ export type InputKind = typeof InputKind.Type
  */
 export const SessionLogEntryType = Schema.Literals([
   "message",
-  "thinking_level_change",
-  "model_change",
-  "usage",
-  "compaction",
-  "branch_summary",
   "custom",
   "custom_message",
-  "context_edit",
-  "label",
   "session_info"
 ])
 export type SessionLogEntryType = typeof SessionLogEntryType.Type

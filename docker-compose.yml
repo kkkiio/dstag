@@ -33,9 +33,9 @@ services:
         "-v",
         "ON_ERROR_STOP=1",
         "-f",
-        "/schema/dstag.sql",
+        "/schema/dstag/schema.sql",
         "-f",
-        "/schema/dschat.sql"
+        "/schema/dschat/schema.sql"
       ]
     restart: "no"
 

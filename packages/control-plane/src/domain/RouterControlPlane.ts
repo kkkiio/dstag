@@ -1,77 +1,19 @@
 import { Context, Effect, Schema } from "effect"
 import type { DecisionKind, SessionLogEntryType } from "./Runtime.js"
 
-const decisionReason = Schema.optionalKey(Schema.Array(Schema.String))
-
 /**
- * Validates an `ignore` decision returned by a Router.
+ * Baseline instruction passed to the narrow Router evaluation port.
  *
- * `reason` is optional structured audit context. It is stored on the Decision
- * row and does not create work.
+ * The instruction states the operation-centric contract: domain effects are
+ * recorded only through control-plane operations invoked while the agent run
+ * is active, and the final response text is a non-authoritative report.
+ * Integrations may extend or replace this instruction; control-plane
+ * persistence semantics do not depend on its wording.
  */
-export const IgnoreRouterDecision = Schema.Struct({
-  kind: Schema.Literal("ignore"),
-  reason: decisionReason
-})
-export type IgnoreRouterDecision = typeof IgnoreRouterDecision.Type
-
-/**
- * Validates an `unavailable` decision returned by a Router.
- *
- * The Router uses this kind when it cannot make a useful judgment from the
- * supplied batch. It is not used for malformed responses; malformed responses
- * are control-plane validation failures.
- */
-export const UnavailableRouterDecision = Schema.Struct({
-  kind: Schema.Literal("unavailable"),
-  reason: decisionReason
-})
-export type UnavailableRouterDecision = typeof UnavailableRouterDecision.Type
-
-/**
- * Validates an `accept` decision returned by a Router.
- *
- * `title` becomes the Ticket title, `scope` becomes the Mandate scope, and
- * `summary` is preserved in Mandate/Input audit context for downstream workers.
- */
-export const AcceptRouterDecision = Schema.Struct({
-  kind: Schema.Literal("accept"),
-  title: Schema.NonEmptyString.check(Schema.isMaxLength(512)),
-  scope: Schema.NonEmptyString,
-  summary: Schema.NonEmptyString,
-  reason: decisionReason
-})
-export type AcceptRouterDecision = typeof AcceptRouterDecision.Type
-
-/**
- * Validates the first structured Router decision contract.
- *
- * The response body must be exactly one JSON object matching one of the three
- * variants. `reopen` and `stop` remain database-level decision kinds but are
- * intentionally absent from this first contract because they require target
- * selection semantics that are not yet implemented.
- */
-export const RouterDecision = Schema.Union([
-  AcceptRouterDecision,
-  IgnoreRouterDecision,
-  UnavailableRouterDecision
-])
-export type RouterDecision = typeof RouterDecision.Type
-
-/**
- * Instruction passed to the narrow Router evaluation port.
- *
- * The instruction deliberately requires response-text JSON rather than a tool
- * invocation. Future pi-agent-core tool calling can carry the same validated
- * contract without changing control-plane persistence semantics.
- */
-export const routerDecisionInstruction = `Evaluate the supplied trigger batch as one thread-scoped routing decision.
-Return exactly one JSON object and no markdown, prose, or surrounding text.
-Valid shapes are:
-{"kind":"ignore","reason":["short reason"]}
-{"kind":"unavailable","reason":["short reason"]}
-{"kind":"accept","title":"short ticket title","scope":"bounded mandate scope","summary":"worker-facing summary","reason":["short reason"]}
-Use accept only when delegated ticket work should be created. Use ignore when no action is needed. Use unavailable when the batch cannot be judged. Do not return reopen or stop in this version.`
+export const routerOperationInstruction = `Evaluate the supplied trigger batch for one thread.
+Record every routing outcome through the control-plane operations available to you while this run is active; your final response text is only a report and is never authoritative.
+Use an accept decision when delegated ticket work should be created, attach when the batch belongs to an existing open ticket, ignore when no action is needed, stop when an existing ticket should end, and unavailable when the batch cannot be judged.
+If the run ends without recording a decision, the control plane records a fallback unavailable decision.`
 
 /**
  * A typed trigger projection delivered to the narrow Router evaluation port.
@@ -86,6 +28,9 @@ export interface RouterEvaluationInput {
   readonly threadId: string
   readonly sourceId: string
   readonly occurredAt: string
+  readonly actor?: string | null
+  readonly addressed?: "mention" | "direct" | null
+  readonly url?: string | null
   readonly human?: boolean
   readonly context?: boolean
 }
@@ -103,8 +48,7 @@ export interface RouterEvaluationInput {
  *
  * Custom entries must set `customType`, and non-custom entries must not set
  * it. When `truncated` is true, `truncation` should describe the projection
- * policy. Entries that violate these constraints are rejected by persistence
- * and roll back the owning thread evaluation transaction.
+ * policy. Entries that violate these constraints are rejected by persistence.
  */
 export interface RouterEvaluationSessionLog {
   readonly entryId: string
@@ -119,16 +63,30 @@ export interface RouterEvaluationSessionLog {
   readonly entryAt?: string
 }
 
-/** Input for one thread-scoped Router evaluation. */
+/**
+ * Input for one thread-scoped Router evaluation.
+ *
+ * `evalId` identifies the eval row claimed by the control plane before the
+ * run starts. The router records decisions for this eval through
+ * `RouterOrchestration` operations while the run is active.
+ */
 export interface EvaluateRouterThread {
   readonly channelId: string
   readonly routerSessionId: string
   readonly threadId: string
+  readonly evalId: string
+  readonly primaryTriggerId: string
+  readonly strength: "explicit" | "inferred"
   readonly inputs: ReadonlyArray<RouterEvaluationInput>
   readonly instruction: string
 }
 
-/** Raw response text plus Pi-aligned execution log projections from one Router evaluation. */
+/**
+ * Raw response text plus Pi-aligned execution log projections from one Router evaluation.
+ *
+ * `responseText` is a report or log of the run. It is never interpreted as a
+ * routing decision by the control plane.
+ */
 export interface RouterThreadEvaluation {
   readonly responseText: string
   readonly sessionLogs: ReadonlyArray<RouterEvaluationSessionLog>
@@ -147,10 +105,11 @@ export class RouterEvaluatorError extends Schema.TaggedError<RouterEvaluatorErro
 /**
  * Narrow injected port used by RouterControlPlane to evaluate one thread batch.
  *
- * Implementations may adapt an active router-agent `RouterAgent` session or a
- * test fake. The port receives only DTOs and returns text plus Pi-aligned log
- * projections; it has no database access and cannot directly mutate
- * control-plane state.
+ * Implementations may adapt an active router-agent session or a test fake.
+ * The port receives only DTOs and returns report text plus Pi-aligned log
+ * projections; it has no database access of its own. Domain effects are
+ * expected to be recorded through `RouterOrchestration` operations during the
+ * run, typically by the agent's tool calls.
  */
 export class RouterEvaluator extends Context.Service<
   RouterEvaluator,
@@ -167,10 +126,14 @@ export interface RouterControlPlaneConfig {
   readonly threadLimit?: number
   readonly triggerLimitPerThread?: number
   /**
+   * Seconds after which an active eval whose run never finished is expired by
+   * the sweep, making its triggers candidates again. Defaults to 300.
+   */
+  readonly evalDeadlineSeconds?: number
+  /**
    * When true, a thread whose evaluation or persistence fails produces a
    * `failed` thread outcome instead of failing the whole pass, so one
-   * poisoned thread cannot starve the remaining candidates. The failed
-   * thread's triggers stay unevaluated and are retried by a later pass.
+   * poisoned thread cannot starve the remaining candidates.
    */
   readonly isolateThreadFailures?: boolean
 }
@@ -187,16 +150,27 @@ export interface ProcessUnevaluatedTriggers {
   readonly routerSessionId: string
 }
 
-/** Persistence outcome for one candidate thread. */
+/**
+ * Persistence outcome for one candidate thread.
+ *
+ * `decided` means a decision row exists for the claimed eval, whether it was
+ * recorded by the router through operations or by the control-plane fallback.
+ * `fallback` is true when the fallback path recorded the decision because the
+ * run ended without one. `expired` means the eval lost its deadline or was
+ * cancelled while the run was in flight, so no decision could be recorded and
+ * the triggers become candidates again. `failed` means the pass could not
+ * reach a durable outcome for the thread at all.
+ */
 export interface RouterControlPlaneThreadOutcome {
   readonly threadId: string
-  readonly status: "decided" | "already-evaluated" | "failed"
+  readonly status: "decided" | "already-evaluated" | "expired" | "failed"
   readonly triggerIds: ReadonlyArray<string>
   readonly evalId?: string
   readonly decisionId?: string
   readonly decisionKind?: DecisionKind
   readonly ticketId?: string
   readonly assignmentId?: string
+  readonly fallback?: boolean
   readonly errorMessage?: string
 }
 
@@ -205,7 +179,9 @@ export interface RouterControlPlaneSummary {
   readonly candidateThreads: number
   readonly decidedThreads: number
   readonly failedThreads: number
+  readonly expiredEvals: number
   readonly triggersEvaluated: number
+  readonly subscriptionInputsCreated: number
   readonly ticketsCreated: number
   readonly assignmentsCreated: number
   readonly outcomes: ReadonlyArray<RouterControlPlaneThreadOutcome>
@@ -222,15 +198,19 @@ export class RouterControlPlaneError extends Schema.TaggedError<RouterControlPla
 ) {}
 
 /**
- * Control-plane service that interprets structured Router decisions.
+ * Control-plane service that claims thread evals and supervises Router runs.
  *
  * The implementation identifies threads holding at least one unevaluated
- * addressed trigger, batches each thread's unevaluated triggers (unaddressed
- * triggers participate as context), delegates evaluation to
- * `RouterEvaluator`, validates the structured decision, and transactionally
- * records the Eval/Decision chain. Accepted decisions create Mandate, Ticket,
- * initial trigger Inputs, the origin Thread subscription, and a pending
- * Assignment for scheduler dispatch. No external replies are performed here.
+ * addressed trigger, expires stale active evals, and for each candidate
+ * thread claims an eval in a short transaction (locking the thread, linking
+ * the batch through `eval_triggers`, and setting the deadline) before any
+ * model call. The evaluator runs outside database transactions; domain
+ * effects are recorded by the router itself through `RouterOrchestration`
+ * operations. After the run, session log projections are appended in a short
+ * transaction. When the run ends without a decision for a still-active eval,
+ * the control plane records a fallback `unavailable` decision so triggers are
+ * not silently dropped; when the eval expired or was cancelled mid-run no
+ * decision is possible and the triggers become candidates again.
  */
 export class RouterControlPlane extends Context.Service<
   RouterControlPlane,

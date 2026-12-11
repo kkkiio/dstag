@@ -2,6 +2,12 @@
 
 This package provides a memory system that stores session logs from agents and retrieves them for context reuse.
 
-## SessionLogs projection
+### Tools
 
-Tool-result text may be truncated only in these projections. Projection never mutates or rewrites the runtime journal.
+- memory_list_sessions
+- memory_search_logs
+- memory_read_logs
+
+## SessionLogs Model
+
+Tool-result text may be truncated only in these projections.
