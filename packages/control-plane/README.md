@@ -6,11 +6,11 @@ The backend server for dstag.
 
 Isolate different channels for different purposes.
 
-Each channel can have its own agent behavior configurations (e.g. model, system prompt, tools, etc.). The current Router of a channel is the active `agent_sessions` row with `role='router'` for that channel; there is no separate long-lived router or worker identity.
+Each channel can have its own agent behavior configurations (e.g. model, system prompt, tools, etc.).
 
 ## Main Agent
 
-Interact with users and delegate works to worker agents.
+Interact with users and delegate tasks to worker agents.
 
 ### Async Tools By Default
 

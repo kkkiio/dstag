@@ -4,7 +4,7 @@ import {
   productionRouterModel,
   RouterAgent,
   type RouterSessionBinding
-} from "@dstag/agents-router"
+} from "@dstag/router-agent"
 import {
   RouterEvaluator,
   RouterEvaluatorError,

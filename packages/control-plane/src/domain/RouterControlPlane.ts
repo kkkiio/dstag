@@ -76,7 +76,7 @@ Use accept only when delegated ticket work should be created. Use ignore when no
 /**
  * A typed trigger projection delivered to the narrow Router evaluation port.
  *
- * The shape intentionally matches the fields needed by the agents-router
+ * The shape intentionally matches the fields needed by the router-agent
  * prompt renderer while remaining independent of that package.
  */
 export interface RouterEvaluationInput {
@@ -147,7 +147,7 @@ export class RouterEvaluatorError extends Schema.TaggedError<RouterEvaluatorErro
 /**
  * Narrow injected port used by RouterControlPlane to evaluate one thread batch.
  *
- * Implementations may adapt an active agents-router `RouterAgent` session or a
+ * Implementations may adapt an active router-agent `RouterAgent` session or a
  * test fake. The port receives only DTOs and returns text plus Pi-aligned log
  * projections; it has no database access and cannot directly mutate
  * control-plane state.

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { AssignmentStore } from "@dstag/agents-scheduler"
+import { AssignmentStore } from "@dstag/worker-scheduler"
 import { Effect, Layer, Schema } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
 import {

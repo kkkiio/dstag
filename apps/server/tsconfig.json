@@ -16,16 +16,16 @@
       "path": "../../packages/control-plane"
     },
     {
-      "path": "../../packages/agents-scheduler"
+      "path": "../../packages/worker-scheduler"
     },
     {
-      "path": "../../packages/agents-router"
+      "path": "../../packages/router-agent"
     },
     {
-      "path": "../../packages/agents-devin-acp"
+      "path": "../../packages/devin-acp-worker"
     },
     {
-      "path": "../../packages/source-dschat"
+      "path": "../../packages/dschat-source"
     }
   ]
 }

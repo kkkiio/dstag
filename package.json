@@ -16,7 +16,7 @@
     "typecheck:workspaces": "pnpm -r --if-present typecheck"
   },
   "devDependencies": {
-    "@dstag/agents-scheduler": "workspace:*",
+    "@dstag/worker-scheduler": "workspace:*",
     "@dstag/control-plane": "workspace:*",
     "@effect/sql-pglite": "4.2.0",
     "@effect/vitest": "4.2.0",

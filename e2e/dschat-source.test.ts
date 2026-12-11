@@ -4,8 +4,8 @@ import { SqlClient, SqlError } from "effect/sql"
 import {
   detectAddressed,
   DschatSource
-} from "../packages/source-dschat/src/DschatSource.js"
-import { WorkspaceProjection } from "../packages/source-dschat/src/WorkspaceProjection.js"
+} from "../packages/dschat-source/src/DschatSource.js"
+import { WorkspaceProjection } from "../packages/dschat-source/src/WorkspaceProjection.js"
 
 import { migratedPgliteLayer } from "./pglite.js"
 import { dstagSchemaSql } from "./schema.js"

@@ -8,7 +8,7 @@ import {
   type SchedulerAssignment,
   type SchedulerInput,
   type WorkerStatus
-} from "@dstag/agents-scheduler"
+} from "@dstag/worker-scheduler"
 import { Effect, Layer, Option, Result, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import {

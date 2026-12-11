@@ -1,0 +1,419 @@
+import type {
+  AgentSessionDto,
+  AssignmentDto,
+  ChannelDto,
+  ConversationItemDto,
+  ThreadDto,
+  WorkspaceDto
+} from "@dstag/control-plane"
+import { Context, Effect, Layer } from "effect"
+import { SqlClient, SqlError } from "effect/sql"
+
+const routerAuthor = "router"
+
+interface ChannelRow {
+  readonly id: string
+  readonly name: string
+  readonly config: Record<string, unknown>
+  readonly member_count: number
+}
+
+interface SourceRow {
+  readonly id: string
+  readonly channel_id: string
+  readonly type: string
+  readonly name: string
+}
+
+interface ThreadRow {
+  readonly id: string
+  readonly source_id: string
+  readonly channel_id: string
+  readonly status: string
+}
+
+interface TriggerRow {
+  readonly id: string
+  readonly thread_id: string
+  readonly source_id: string
+  readonly actor: string | null
+  readonly occurred_at: Date
+  readonly content_snapshot: string
+}
+
+interface MandateRow {
+  readonly id: string
+  readonly decision_id: string
+  readonly scope: string
+}
+
+interface TicketRow {
+  readonly id: string
+  readonly decision_id: string
+  readonly channel_id: string
+  readonly origin_thread_id: string
+  readonly title: string
+}
+
+interface AssignmentRow {
+  readonly id: string
+  readonly ticket_id: string
+  readonly agent_session_id: string | null
+  readonly state: string
+  readonly report_state: string | null
+  readonly report_summary: string | null
+}
+
+interface SubscriptionRow {
+  readonly thread_id: string
+  readonly ticket_id: string
+}
+
+interface OutboxRow {
+  readonly id: string
+  readonly thread_id: string
+  readonly ticket_id: string | null
+  readonly agent_session_id: string | null
+  readonly kind: string
+  readonly content: string
+  readonly status: string
+  readonly created_at: Date
+}
+
+interface AgentSessionRow {
+  readonly id: string
+  readonly channel_id: string
+  readonly alias: string
+  readonly role: string
+  readonly status: string
+  readonly summary: string | null
+  readonly current_assignment_id: string | null
+}
+
+const toIso = (value: Date | string | null | undefined): string =>
+  value === null || value === undefined
+    ? new Date(0).toISOString()
+    : value instanceof Date
+      ? value.toISOString()
+      : new Date(value).toISOString()
+
+const kindOrder: Record<ConversationItemDto["kind"], number> = {
+  trigger: 0,
+  eval: 1,
+  decision: 2,
+  mandate: 3,
+  assignment: 4,
+  outbox: 5
+}
+
+const sortItems = (items: Array<ConversationItemDto>) =>
+  [...items].sort((a, b) => {
+    const byTime = a.createdAt.localeCompare(b.createdAt)
+    if (byTime !== 0) return byTime
+    const byKind = kindOrder[a.kind] - kindOrder[b.kind]
+    return byKind !== 0 ? byKind : a.id.localeCompare(b.id)
+  })
+
+/**
+ * Read-only workspace projection for `GET /api/workspace`.
+ *
+ * Assembles channels, threads, agent sessions, and assignments directly from
+ * control-plane tables. Conversation timelines contain user/source triggers
+ * and user-facing outbox replies; internal eval, mandate, ticket, assignment,
+ * and worker execution details are not projected as conversation messages.
+ */
+export class WorkspaceProjection extends Context.Service<
+  WorkspaceProjection,
+  {
+    workspace(): Effect.Effect<WorkspaceDto, SqlError.SqlError>
+  }
+>()("dstag/dschat-source/WorkspaceProjection") {
+  /** WorkspaceProjection layer requiring `SqlClient.SqlClient`. */
+  static readonly layer: Layer.Layer<
+    WorkspaceProjection,
+    never,
+    SqlClient.SqlClient
+  > = Layer.effect(
+    WorkspaceProjection,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+
+      const workspace = Effect.fn("WorkspaceProjection.workspace")(
+        function* () {
+          const [
+            channelRows,
+            sourceRows,
+            threadRows,
+            triggerRows,
+            mandateRows,
+            ticketRows,
+            assignmentRows,
+            subscriptionRows,
+            outboxRows,
+            sessionRows
+          ] = yield* Effect.all([
+            sql<ChannelRow>`
+            SELECT
+              c.id::text AS id,
+              c.name,
+              c.config,
+              (SELECT COUNT(*)::int FROM agent_sessions s WHERE s.channel_id = c.id) + 1 AS member_count
+            FROM channels c
+            ORDER BY c.id
+          `,
+            sql<SourceRow>`
+            SELECT id::text, channel_id::text, type, name
+            FROM sources
+            ORDER BY channel_id, id
+          `,
+            sql<ThreadRow>`
+            SELECT
+              th.id::text AS id,
+              th.source_id::text AS source_id,
+              s.channel_id::text AS channel_id,
+              th.status
+            FROM threads th
+            JOIN sources s ON s.id = th.source_id
+            ORDER BY th.id
+          `,
+            sql<TriggerRow>`
+            SELECT
+              tr.id::text AS id,
+              tt.thread_id::text AS thread_id,
+              tr.source_id::text AS source_id,
+              tr.actor,
+              tr.occurred_at,
+              tr.content_snapshot
+            FROM trigger_threads tt
+            JOIN triggers tr ON tr.id = tt.trigger_id
+            ORDER BY tr.occurred_at, tr.id
+          `,
+            sql<MandateRow>`
+            SELECT
+              m.id::text AS id,
+              m.decision_id::text AS decision_id,
+              m.scope
+            FROM mandates m
+            ORDER BY m.id
+          `,
+            sql<TicketRow>`
+            SELECT
+              t.id::text AS id,
+              t.decision_id::text AS decision_id,
+              t.channel_id::text AS channel_id,
+              t.origin_thread_id::text AS origin_thread_id,
+              t.title
+            FROM tickets t
+            ORDER BY t.id
+          `,
+            sql<AssignmentRow>`
+            SELECT
+              a.id::text AS id,
+              a.ticket_id::text AS ticket_id,
+              a.agent_session_id::text AS agent_session_id,
+              a.state,
+              a.report_state,
+              a.report_summary
+            FROM assignments a
+            ORDER BY a.id
+          `,
+            sql<SubscriptionRow>`
+            SELECT thread_id::text AS thread_id, ticket_id::text AS ticket_id
+            FROM thread_subscriptions
+            WHERE dropped_at IS NULL
+            ORDER BY thread_id, ticket_id
+          `,
+            sql<OutboxRow>`
+            SELECT
+              o.id::text AS id,
+              o.thread_id::text AS thread_id,
+              o.ticket_id::text AS ticket_id,
+              o.agent_session_id::text AS agent_session_id,
+              o.kind,
+              o.content,
+              o.status,
+              o.created_at
+            FROM outbox_messages o
+            ORDER BY o.id
+          `,
+            sql<AgentSessionRow>`
+            SELECT
+              s.id::text AS id,
+              s.channel_id::text AS channel_id,
+              s.alias,
+              s.role,
+              s.status,
+              s.summary,
+              (
+                SELECT a.id::text
+                FROM assignments a
+                WHERE a.agent_session_id = s.id AND a.state <> 'ended'
+                ORDER BY a.id DESC
+                LIMIT 1
+              ) AS current_assignment_id
+            FROM agent_sessions s
+            ORDER BY s.id
+          `
+          ])
+
+          const sourceById = new Map(sourceRows.map((row) => [row.id, row]))
+          const sourceLabel = (sourceId: string): string =>
+            sourceById.get(sourceId)?.type ?? "dschat"
+
+          const sourcesByChannel = new Map<string, Array<string>>()
+          for (const source of sourceRows) {
+            const labels = sourcesByChannel.get(source.channel_id) ?? []
+            labels.push(source.type)
+            sourcesByChannel.set(source.channel_id, labels)
+          }
+
+          const ticketById = new Map(
+            ticketRows.map((ticket) => [ticket.id, ticket])
+          )
+
+          const itemsByThread = new Map<string, Array<ConversationItemDto>>()
+          const pushItem = (item: ConversationItemDto) => {
+            const list = itemsByThread.get(item.threadId) ?? []
+            list.push(item)
+            itemsByThread.set(item.threadId, list)
+          }
+
+          for (const trigger of triggerRows) {
+            const thread = threadRows.find((t) => t.id === trigger.thread_id)
+            if (thread === undefined) continue
+            pushItem({
+              id: `trigger-${trigger.id}`,
+              channelId: thread.channel_id,
+              threadId: trigger.thread_id,
+              authorId: trigger.actor ?? "you",
+              createdAt: toIso(trigger.occurred_at),
+              body: trigger.content_snapshot,
+              kind: "trigger",
+              sourceLabel: sourceLabel(trigger.source_id),
+              domainRefs: { sourceId: trigger.source_id }
+            })
+          }
+
+          for (const message of outboxRows) {
+            const thread = threadRows.find((t) => t.id === message.thread_id)
+            if (thread === undefined) continue
+            pushItem({
+              id: `outbox-${message.id}`,
+              channelId: thread.channel_id,
+              threadId: message.thread_id,
+              authorId: routerAuthor,
+              createdAt: toIso(message.created_at),
+              body: message.content,
+              kind: "outbox",
+              domainRefs: {
+                outboxId: message.id,
+                ...(message.ticket_id === null
+                  ? {}
+                  : { ticketId: message.ticket_id })
+              }
+            })
+          }
+
+          const subscribersByThread = new Map<string, Array<string>>()
+          for (const subscription of subscriptionRows) {
+            const ticketIds =
+              subscribersByThread.get(subscription.thread_id) ?? []
+            ticketIds.push(subscription.ticket_id)
+            subscribersByThread.set(subscription.thread_id, ticketIds)
+          }
+
+          const threadsByChannel: Record<string, Array<ThreadDto>> = {}
+          for (const thread of threadRows) {
+            const items = itemsByThread.get(thread.id) ?? []
+            const sorted = sortItems(items)
+            const root = sorted.find((item) => item.kind === "trigger")
+            if (root === undefined) continue
+            const replies = sorted.filter((item) => item !== root)
+            const dto = {
+              id: thread.id,
+              channelId: thread.channel_id,
+              sourceLabel: sourceLabel(thread.source_id),
+              status: thread.status as ThreadDto["status"],
+              root,
+              replies,
+              subscriberTicketIds: subscribersByThread.get(thread.id) ?? []
+            } satisfies ThreadDto
+            const list = threadsByChannel[thread.channel_id] ?? []
+            list.push(dto)
+            threadsByChannel[thread.channel_id] = list
+          }
+
+          const channels = channelRows.map((channel) => {
+            const config = channel.config
+            return {
+              id: channel.id,
+              name: channel.name,
+              topic: typeof config.topic === "string" ? config.topic : "",
+              privacy: config.privacy === "private" ? "private" : "public",
+              memberCount: channel.member_count,
+              unreadCount: 0,
+              mentionCount: 0,
+              sourceLabels: sourcesByChannel.get(channel.id) ?? []
+            } satisfies ChannelDto
+          })
+
+          const agentSessions = sessionRows.map((session) => {
+            const base = {
+              id: session.id,
+              channelId: session.channel_id,
+              displayName: session.alias,
+              role: session.role as AgentSessionDto["role"],
+              status: session.status as AgentSessionDto["status"],
+              summary: session.summary ?? ""
+            }
+            return (
+              session.current_assignment_id === null
+                ? base
+                : {
+                    ...base,
+                    currentAssignmentId: session.current_assignment_id
+                  }
+            ) as AgentSessionDto
+          })
+
+          const assignments = assignmentRows.flatMap((assignment) => {
+            const ticket = ticketById.get(assignment.ticket_id)
+            if (ticket === undefined) return []
+            const mandate = mandateRows.find(
+              (row) => row.decision_id === ticket.decision_id
+            )
+            const dto = {
+              id: assignment.id,
+              ticketId: assignment.ticket_id,
+              ticketTitle: ticket.title,
+              agentSessionId: assignment.agent_session_id ?? "",
+              channelId: ticket.channel_id,
+              threadId: ticket.origin_thread_id,
+              state: assignment.state as AssignmentDto["state"],
+              reportSummary: assignment.report_summary ?? "",
+              mandateScope: mandate?.scope ?? ""
+            }
+            return [
+              (assignment.report_state === null
+                ? dto
+                : {
+                    ...dto,
+                    reportState:
+                      assignment.report_state as AssignmentDto["reportState"]
+                  }) as AssignmentDto
+            ]
+          })
+
+          return {
+            channels,
+            threadsByChannel,
+            agentSessions,
+            assignments
+          } satisfies WorkspaceDto
+        }
+      )
+
+      return WorkspaceProjection.of({ workspace })
+    })
+  )
+}

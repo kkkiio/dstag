@@ -6,7 +6,7 @@ import {
   type WorkerBinding,
   type WorkerMessage,
   type WorkerObservation
-} from "@dstag/agents-scheduler"
+} from "@dstag/worker-scheduler"
 import { Effect, Layer } from "effect"
 
 interface LocalWorkerState {

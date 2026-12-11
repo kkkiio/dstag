@@ -1,8 +1,8 @@
 import { NodeHttpServer } from "@effect/platform-node"
-import { devinAcpWorkerAgentNodeLayer } from "@dstag/agents-devin-acp"
-import { piRouterAgentLayer } from "@dstag/agents-router"
-import { AgentsScheduler } from "@dstag/agents-scheduler"
-import type { WorkerAgent } from "@dstag/agents-scheduler"
+import { devinAcpWorkerAgentNodeLayer } from "@dstag/devin-acp-worker"
+import { piRouterAgentLayer } from "@dstag/router-agent"
+import { WorkerScheduler } from "@dstag/worker-scheduler"
+import type { WorkerAgent } from "@dstag/worker-scheduler"
 import {
   Api,
   RouterControlPlane,
@@ -17,7 +17,7 @@ import {
   DschatNotFoundError,
   DschatSource,
   WorkspaceProjection
-} from "@dstag/source-dschat"
+} from "@dstag/dschat-source"
 import { Effect, Layer, Schedule } from "effect"
 import { HttpEffect, HttpRouter } from "effect/http"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
@@ -178,7 +178,7 @@ export const makeServerLayer = (
             : {})
         })
       : localWorkerLayer())
-  const SchedulerLive = AgentsScheduler.layer({
+  const SchedulerLive = WorkerScheduler.layer({
     pollInterval: `${config.schedulerPollMs} millis`
   }).pipe(Layer.provide(WorkerLive), Layer.provide(AssignmentStoreLive))
 
@@ -235,7 +235,7 @@ export const makeServerLayer = (
 
   const SchedulerDaemon = Layer.effectDiscard(
     Effect.gen(function* () {
-      const scheduler = yield* AgentsScheduler
+      const scheduler = yield* WorkerScheduler
       yield* scheduler.run.pipe(Effect.forkScoped)
     })
   ).pipe(Layer.provide(SchedulerLive), Layer.provide(InitLive))

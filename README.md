@@ -9,6 +9,12 @@ Add agent as your team member, tag `@ds` in channel, and delegate tasks to it wh
 docker compose up -d
 ```
 
+## Supported Worker Agents
+
+- [x] Devin Cloud
+- [ ] Codex Cloud
+- [ ] Kubernetes Job With pi-coding-agent
+
 ## Inspiration
 
 - [DeepSeek Superagent](https://github.com/deepseek-ai/dsh-superagent-prototype)
