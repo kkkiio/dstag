@@ -114,6 +114,7 @@ async function request<TResponse>(
   let response: Response
   try {
     response = await fetch(`${apiBase}${path}`, {
+      credentials: "include",
       ...init,
       headers: {
         "Content-Type": "application/json",
@@ -135,6 +136,11 @@ async function request<TResponse>(
 
   if (response.status === 204) return undefined as TResponse
   return (await response.json()) as TResponse
+}
+
+/** Returns whether the server requires Better Auth sessions for workspace access. */
+export async function getAuthStatus(): Promise<{ enabled: boolean }> {
+  return request<{ enabled: boolean }>("/api/auth-status")
 }
 
 /**

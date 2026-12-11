@@ -1,5 +1,10 @@
-import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/http-api"
+import { Context, Schema } from "effect"
+import {
+  HttpApiEndpoint,
+  HttpApiError,
+  HttpApiGroup,
+  HttpApiMiddleware
+} from "effect/http-api"
 import {
   AgentRole,
   AgentSessionStatus,
@@ -8,6 +13,40 @@ import {
   DatabaseId,
   ThreadStatus
 } from "../domain/Runtime.js"
+
+/** User identity made available to workspace handlers after authentication. */
+export interface WorkspaceUser {
+  readonly id: string
+  readonly email: string
+  readonly name: string
+}
+
+/** Current authenticated dschat user for a workspace request. */
+export class CurrentWorkspaceUser extends Context.Service<
+  CurrentWorkspaceUser,
+  WorkspaceUser
+>()("dstag/control-plane/CurrentWorkspaceUser") {}
+
+/** Authentication is missing, expired, or invalid for a workspace endpoint. */
+export class WorkspaceUnauthorizedError extends HttpApiError.Problem<WorkspaceUnauthorizedError>()(
+  "WorkspaceUnauthorizedError",
+  {
+    type: "https://dstag.dev/problems/workspace-unauthorized",
+    status: 401,
+    title: "Authentication required"
+  },
+  {
+    detail: Schema.String
+  }
+) {}
+
+/** Cookie-session authentication middleware for dschat workspace endpoints. */
+export class WorkspaceAuth extends HttpApiMiddleware.Service<
+  WorkspaceAuth,
+  { readonly provides: CurrentWorkspaceUser }
+>()("dstag/control-plane/WorkspaceAuth", {
+  error: WorkspaceUnauthorizedError
+}) {}
 
 /**
  * Channel summary served to the dschat workspace view.
@@ -218,4 +257,5 @@ export class WorkspaceApi extends HttpApiGroup.make("workspace", {
       success: PostMessageResult,
       error: [WorkspaceNotFoundError, WorkspaceInternalError]
     })
-  ) {}
+  )
+  .middleware(WorkspaceAuth) {}

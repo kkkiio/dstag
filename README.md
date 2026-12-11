@@ -9,6 +9,8 @@ Add agent as your team member, tag `@ds` in channel, and delegate tasks to it wh
 docker compose up -d
 ```
 
+See [Configuration](./docs/configuration.md) for more information.
+
 ## Supported Worker Agents
 
 - [x] Devin Cloud

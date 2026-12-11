@@ -106,12 +106,15 @@ export function resolveActor(
   const known = directory[authorId]
   if (known) return known
 
-  const words = authorId
+  const actorNameSource = authorId.includes("@")
+    ? authorId.split("@")[0]!
+    : authorId
+  const words = actorNameSource
     .split(/[^a-zA-Z0-9]+/)
     .filter((word) => word.length > 0 && !/^\d+$/.test(word))
   const name = words.length
     ? words.map((word) => word[0]!.toUpperCase() + word.slice(1)).join(" ")
-    : authorId
+    : actorNameSource
   const initials =
     words.length > 1
       ? `${words[0]![0]}${words.at(-1)![0]}`.toUpperCase()

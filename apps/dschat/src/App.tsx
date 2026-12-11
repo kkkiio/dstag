@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle, LoaderCircle } from "lucide-react"
 
+import { AccountMenu } from "@/components/auth/account-menu"
+import { LoginScreen } from "@/components/auth/login-screen"
 import { AgentStatusStrip } from "@/components/chat/agent-status-strip"
 import { ChannelSidebar } from "@/components/chat/channel-sidebar"
 import { Composer } from "@/components/chat/composer"
@@ -11,7 +13,8 @@ import { WorkspaceRail } from "@/components/chat/workspace-rail"
 import { Button } from "@/components/ui/button"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { actors } from "@/data/chat"
-import { ApiError, workspaceApi } from "@/lib/api"
+import { ApiError, getAuthStatus, workspaceApi } from "@/lib/api"
+import { authClient } from "@/lib/auth-client"
 import { mapWorkspace } from "@/lib/workspace-mapper"
 import {
   buildAgentStatusItems,
@@ -30,7 +33,8 @@ import {
   shouldHandoffToAgent,
   toggleReactionWithOverlay
 } from "@/lib/workspace-state"
-import type { ApprovalStatus } from "@/types/workspace"
+import type { CurrentUser } from "@/types/auth"
+import type { ActorView, ApprovalStatus } from "@/types/workspace"
 
 const POLL_INTERVAL_MS = 2000
 
@@ -45,7 +49,50 @@ function describeError(error: unknown, fallback: string) {
   return error instanceof ApiError ? error.message : fallback
 }
 
-export function App() {
+const localUser: CurrentUser = {
+  id: "you",
+  email: "local@dstag.dev",
+  name: "Local User"
+}
+
+function userInitials(user: CurrentUser) {
+  const words = user.name.trim().split(/\s+/).filter(Boolean)
+  if (words.length > 1) {
+    return `${words[0]![0]}${words.at(-1)![0]}`.toUpperCase()
+  }
+  return (words[0] ?? user.email).slice(0, 2).toUpperCase()
+}
+
+function actorForUser(user: CurrentUser, authEnabled: boolean): ActorView {
+  const displayName = user.name.trim() || user.email.split("@")[0]!
+  return {
+    id: authEnabled ? user.email : "you",
+    name: displayName,
+    handle: user.email,
+    initials: userInitials(user),
+    color: "bg-emerald-600",
+    role: "Member",
+    status: "online",
+    kind: "human"
+  }
+}
+
+function LoadingScreen({ label }: { label: string }) {
+  return (
+    <main className="flex h-screen flex-col items-center justify-center gap-3 bg-background text-foreground">
+      <LoaderCircle className="size-6 animate-spin text-muted-foreground" />
+      <p className="text-sm text-muted-foreground">{label}</p>
+    </main>
+  )
+}
+
+function WorkspaceApp({
+  user,
+  authEnabled
+}: {
+  user: CurrentUser
+  authEnabled: boolean
+}) {
   const [sync, setSync] = useState(initialSyncState)
   const [hasLoaded, setHasLoaded] = useState(false)
   const [fatalError, setFatalError] = useState<string | null>(null)
@@ -58,6 +105,14 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState("")
   const localSequence = useRef(0)
   const hasLoadedRef = useRef(false)
+  const currentActor = useMemo(
+    () => actorForUser(user, authEnabled),
+    [authEnabled, user]
+  )
+  const actorsById = useMemo(
+    () => ({ ...actors, [currentActor.id]: currentActor }),
+    [currentActor]
+  )
 
   const workspace = sync.workspace
   const activeChannel =
@@ -159,7 +214,7 @@ export function App() {
       id: nextLocalId("thread"),
       itemId: nextLocalId("trg"),
       channelId,
-      authorId: actors.you.id,
+      authorId: currentActor.id,
       body: text,
       createdAtLabel: formatTime(new Date())
     })
@@ -207,7 +262,7 @@ export function App() {
       id: nextLocalId("trg"),
       channelId,
       threadId,
-      authorId: actors.you.id,
+      authorId: currentActor.id,
       body: text,
       createdAtLabel: formatTime(new Date())
     })
@@ -262,7 +317,7 @@ export function App() {
         threadId: thread.id,
         itemId,
         resolution,
-        actorName: actors.you.name,
+        actorName: currentActor.name,
         replyId: nextLocalId("out"),
         createdAtLabel: formatTime(new Date())
       })
@@ -312,8 +367,12 @@ export function App() {
   return (
     <TooltipProvider>
       <main className="relative flex h-screen overflow-hidden bg-background text-foreground">
-        <WorkspaceRail />
+        <WorkspaceRail
+          actor={currentActor}
+          accountMenu={authEnabled ? <AccountMenu user={user} /> : undefined}
+        />
         <ChannelSidebar
+          actor={currentActor}
           channels={workspace.channels}
           agentSessions={workspace.agentSessions}
           assignments={workspace.assignments}
@@ -348,7 +407,7 @@ export function App() {
           <MessageList
             channel={activeChannel}
             threads={visibleThreads}
-            actorsById={actors}
+            actorsById={actorsById}
             searchQuery={searchQuery}
             onOpenThread={setOpenThreadId}
             onToggleReaction={toggleReactionHandler}
@@ -366,7 +425,7 @@ export function App() {
             key={openThread.id}
             thread={openThread}
             channelName={activeChannel.name}
-            actorsById={actors}
+            actorsById={actorsById}
             onClose={() => setOpenThreadId(null)}
             onSendReply={sendReply}
             onResolveApproval={resolveApprovalHandler}
@@ -375,4 +434,64 @@ export function App() {
       </main>
     </TooltipProvider>
   )
+}
+
+function AuthenticatedWorkspace() {
+  const session = authClient.useSession()
+
+  if (session.isPending) {
+    return <LoadingScreen label="Checking your session…" />
+  }
+  if (!session.data) return <LoginScreen />
+  return <WorkspaceApp user={session.data.user} authEnabled />
+}
+
+/** DS Chat application root with optional Better Auth session enforcement. */
+export function App() {
+  const [authEnabled, setAuthEnabled] = useState<boolean | null>(null)
+  const [authStatusError, setAuthStatusError] = useState<string | null>(null)
+
+  const loadAuthStatus = useCallback(async () => {
+    try {
+      const status = await getAuthStatus()
+      setAuthEnabled(status.enabled)
+      setAuthStatusError(null)
+    } catch (error) {
+      setAuthStatusError(
+        describeError(error, "Could not determine authentication mode")
+      )
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadAuthStatus()
+  }, [loadAuthStatus])
+
+  if (authStatusError) {
+    return (
+      <main className="flex h-screen flex-col items-center justify-center gap-3 bg-background text-foreground">
+        <AlertTriangle className="size-6 text-destructive" />
+        <p className="font-semibold">Could not start DS Chat</p>
+        <p className="max-w-md text-center text-sm text-muted-foreground">
+          {authStatusError}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void loadAuthStatus()}
+        >
+          Retry
+        </Button>
+      </main>
+    )
+  }
+
+  if (authEnabled === null) {
+    return <LoadingScreen label="Loading DS Chat…" />
+  }
+  if (!authEnabled) {
+    return <WorkspaceApp user={localUser} authEnabled={false} />
+  }
+  return <AuthenticatedWorkspace />
 }

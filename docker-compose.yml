@@ -35,8 +35,6 @@ services:
         "-f",
         "/schema/dstag.sql",
         "-f",
-        "/schema/better-auth.sql",
-        "-f",
         "/schema/dschat.sql"
       ]
     restart: "no"
@@ -55,6 +53,13 @@ services:
       ROUTER_JOURNAL_DIR: /var/lib/dstag/journals
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEVIN_ORG_ID: ${DEVIN_ORG_ID:-}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:8080}
+      BETTER_AUTH_TRUSTED_ORIGINS: ${BETTER_AUTH_TRUSTED_ORIGINS:-http://localhost:8080,http://localhost:5173}
+      BETTER_AUTH_PASSKEY_RP_ID: ${BETTER_AUTH_PASSKEY_RP_ID:-}
+      AUTH_SMTP_URL: ${AUTH_SMTP_URL:-}
+      AUTH_EMAIL_FROM: ${AUTH_EMAIL_FROM:-DS Chat <no-reply@localhost>}
+      AUTH_ALLOW_CONSOLE_MAGIC_LINKS: ${AUTH_ALLOW_CONSOLE_MAGIC_LINKS:-true}
     ports:
       - "3000:3000"
     volumes:

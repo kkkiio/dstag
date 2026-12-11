@@ -37,6 +37,5 @@ const migrationsDir = findMigrationsDir()
  */
 export const schemaSqlPaths = [
   join(migrationsDir, "dstag.sql"),
-  join(migrationsDir, "better-auth.sql"),
   join(migrationsDir, "dschat.sql")
 ] as const

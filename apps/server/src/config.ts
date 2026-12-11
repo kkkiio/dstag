@@ -42,6 +42,14 @@ export interface BetterAuthServerConfig {
   readonly secret?: string
   readonly baseURL: string
   readonly trustedOrigins: ReadonlyArray<string>
+  readonly email: {
+    readonly from: string
+    readonly smtpUrl?: string
+    readonly consoleFallback?: boolean
+  }
+  readonly passkey?: {
+    readonly rpId?: string
+  }
 }
 
 /** Resolved runtime configuration for the dstag server process. */
@@ -83,10 +91,17 @@ const trustedOrigins = (value: string | undefined): ReadonlyArray<string> => {
  * `DATABASE_URL` selects PostgreSQL; without it an embedded PGlite database is
  * used (persisted under `DSTAG_PGLITE_DIR` when set). Better Auth routes are
  * enabled only for PostgreSQL. `BETTER_AUTH_URL` defaults to the server's
- * local HTTP origin, `BETTER_AUTH_TRUSTED_ORIGINS` is a comma-separated list,
- * and `BETTER_AUTH_SECRET` should be at least 32 high-entropy characters.
- * `WORKER_BACKEND` is `local` or `devin-acp`; the default is `local`. Secret
- * values are returned in the config object but never printed.
+ * local HTTP origin, `BETTER_AUTH_TRUSTED_ORIGINS` is a comma-separated list
+ * that defaults to the Vite origin outside production, and `BETTER_AUTH_SECRET`
+ * should be at least 32 high-entropy characters.
+ * `AUTH_SMTP_URL` enables outbound magic-link email and `AUTH_EMAIL_FROM`
+ * controls its sender. `BETTER_AUTH_PASSKEY_RP_ID` overrides the passkey
+ * relying-party id when the public frontend uses a parent or sibling host of
+ * `BETTER_AUTH_URL`. Outside production, missing SMTP falls back to logging
+ * one-time links for local development; production requires SMTP unless
+ * `AUTH_ALLOW_CONSOLE_MAGIC_LINKS=true` explicitly accepts that credential
+ * exposure. `WORKER_BACKEND` is `local` or `devin-acp`; the default is `local`.
+ * Secret values are returned in the config object but never printed.
  */
 export const loadServerConfig = (
   env: NodeJS.ProcessEnv = process.env
@@ -97,6 +112,9 @@ export const loadServerConfig = (
     backendEnv === "devin-acp" ? "devin-acp" : "local"
 
   const port = positiveInt(env.PORT, 3000)
+  const configuredTrustedOrigins = trustedOrigins(
+    env.BETTER_AUTH_TRUSTED_ORIGINS
+  )
 
   return {
     port,
@@ -115,7 +133,29 @@ export const loadServerConfig = (
           ? env.BETTER_AUTH_SECRET
           : undefined,
       baseURL: env.BETTER_AUTH_URL ?? `http://localhost:${port}`,
-      trustedOrigins: trustedOrigins(env.BETTER_AUTH_TRUSTED_ORIGINS)
+      trustedOrigins:
+        configuredTrustedOrigins.length > 0
+          ? configuredTrustedOrigins
+          : env.NODE_ENV === "production"
+            ? []
+            : ["http://localhost:5173"],
+      email: {
+        from: env.AUTH_EMAIL_FROM ?? "DS Chat <no-reply@localhost>",
+        smtpUrl:
+          env.AUTH_SMTP_URL !== undefined && env.AUTH_SMTP_URL.length > 0
+            ? env.AUTH_SMTP_URL
+            : undefined,
+        consoleFallback:
+          env.AUTH_ALLOW_CONSOLE_MAGIC_LINKS === "true" ||
+          env.NODE_ENV !== "production"
+      },
+      passkey: {
+        rpId:
+          env.BETTER_AUTH_PASSKEY_RP_ID !== undefined &&
+          env.BETTER_AUTH_PASSKEY_RP_ID.length > 0
+            ? env.BETTER_AUTH_PASSKEY_RP_ID
+            : undefined
+      }
     },
     journalDir:
       env.ROUTER_JOURNAL_DIR ?? resolve(process.cwd(), ".dstag/journals"),

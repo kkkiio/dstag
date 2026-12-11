@@ -118,6 +118,7 @@ export class DschatSource extends Context.Service<
     postChannelMessage(input: {
       readonly channelId: string
       readonly text: string
+      readonly actor?: string
     }): Effect.Effect<
       DschatIngestResult,
       DschatSourceError | DschatNotFoundError
@@ -125,6 +126,7 @@ export class DschatSource extends Context.Service<
     postThreadReply(input: {
       readonly threadId: string
       readonly text: string
+      readonly actor?: string
     }): Effect.Effect<
       DschatIngestResult,
       DschatSourceError | DschatNotFoundError
@@ -232,6 +234,7 @@ export class DschatSource extends Context.Service<
           readonly sourceId: string
           readonly threadId: string
           readonly text: string
+          readonly actor?: string
         }) {
           const triggerAlias = `dschat-trigger-${randomUUID()}`
           const occurredAt = new Date().toISOString()
@@ -249,7 +252,7 @@ export class DschatSource extends Context.Service<
             ) VALUES (
               ${input.sourceId}::bigint,
               ${triggerAlias},
-              ${dschatActor},
+              ${input.actor ?? dschatActor},
               TRUE,
               ${detectAddressed(input.text)},
               ${occurredAt}::timestamptz,
@@ -282,6 +285,7 @@ export class DschatSource extends Context.Service<
           function* (input: {
             readonly channelId: string
             readonly text: string
+            readonly actor?: string
           }) {
             return yield* sql.withTransaction(
               Effect.gen(function* () {
@@ -317,7 +321,8 @@ export class DschatSource extends Context.Service<
                 const { triggerId } = yield* insertTrigger({
                   sourceId: source.id,
                   threadId: thread.id,
-                  text: input.text
+                  text: input.text,
+                  actor: input.actor
                 })
                 return {
                   threadId: thread.id,
@@ -333,6 +338,7 @@ export class DschatSource extends Context.Service<
           function* (input: {
             readonly threadId: string
             readonly text: string
+            readonly actor?: string
           }) {
             return yield* sql.withTransaction(
               Effect.gen(function* () {
@@ -360,7 +366,8 @@ export class DschatSource extends Context.Service<
                 const { triggerId } = yield* insertTrigger({
                   sourceId: thread.source_id,
                   threadId: thread.id,
-                  text: input.text
+                  text: input.text,
+                  actor: input.actor
                 })
 
                 yield* sql`

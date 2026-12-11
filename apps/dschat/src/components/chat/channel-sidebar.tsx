@@ -1,18 +1,19 @@
 import { Bot, ChevronDown, Hash, Lock, Plus } from "lucide-react"
 
 import type {
+  ActorView,
   AgentSessionView,
   AssignmentView,
   ChannelView,
   PresenceStatus
 } from "@/types/workspace"
-import { actors } from "@/data/chat"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 
 interface ChannelSidebarProps {
+  actor: ActorView
   channels: ChannelView[]
   agentSessions: AgentSessionView[]
   assignments: AssignmentView[]
@@ -59,6 +60,7 @@ function sessionDotClass(status: AgentSessionView["status"]) {
 }
 
 export function ChannelSidebar({
+  actor,
   channels,
   agentSessions,
   assignments,
@@ -173,13 +175,13 @@ export function ChannelSidebar({
         <span className="relative">
           <Avatar size="sm">
             <AvatarFallback className="bg-emerald-600 text-[10px] font-semibold text-white">
-              {actors.you.initials}
+              {actor.initials}
             </AvatarFallback>
           </Avatar>
-          <StatusDot status={actors.you.status} />
+          <StatusDot status={actor.status} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium">{actors.you.name}</div>
+          <div className="truncate text-sm font-medium">{actor.name}</div>
           <div className="text-xs text-white/58">Online</div>
         </div>
         <Button

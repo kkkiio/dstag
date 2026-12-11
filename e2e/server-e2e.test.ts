@@ -2,11 +2,13 @@ import { assert, describe, it } from "@effect/vitest"
 import { RouterEvaluator, type WorkspaceDto } from "@dstag/control-plane"
 import { PGlite } from "@electric-sql/pglite"
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
+import { simpleParser, type ParsedMail } from "mailparser"
 import { Context, Effect, Layer } from "effect"
 import { HttpServer } from "effect/http"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { SMTPServer } from "smtp-server"
 import { makeServerLayer } from "../apps/server/src/app.js"
 import type { ServerConfig } from "../apps/server/src/config.js"
 import { localWorkerLayer } from "../apps/server/src/LocalWorker.js"
@@ -51,7 +53,8 @@ const testConfig = (): ServerConfig => ({
   port: 0,
   betterAuth: {
     baseURL: "http://localhost",
-    trustedOrigins: ["http://localhost:5173"]
+    trustedOrigins: ["http://localhost:5173"],
+    email: { from: "DS Chat <test@example.com>" }
   },
   journalDir: mkdtempSync(join(tmpdir(), "dstag-journals-")),
   routerPollMs: 50,
@@ -60,19 +63,29 @@ const testConfig = (): ServerConfig => ({
   workerBackend: "local"
 })
 
-const authTestConfig = (databaseUrl: string): ServerConfig => ({
+const authTestConfig = (
+  databaseUrl: string,
+  smtpUrl: string
+): ServerConfig => ({
   ...testConfig(),
   databaseUrl,
   betterAuth: {
     secret: "test-secret-test-secret-test-secret",
     baseURL: "http://localhost:3000",
-    trustedOrigins: ["http://localhost:5173"]
+    trustedOrigins: ["http://localhost:5173"],
+    email: {
+      from: "DS Chat <test@example.com>",
+      smtpUrl
+    }
   }
 })
 
-const getJson = Effect.fnUntraced(function* <A>(url: string) {
+const getJson = Effect.fnUntraced(function* <A>(
+  url: string,
+  headers: Record<string, string> = {}
+) {
   const response = yield* Effect.tryPromise({
-    try: () => fetch(url),
+    try: () => fetch(url, { headers }),
     catch: (cause) => cause
   })
   const body = (yield* Effect.tryPromise({
@@ -95,13 +108,14 @@ const serverPort = (server: { readonly address: unknown }): number => {
 
 const postJson = Effect.fnUntraced(function* <A>(
   url: string,
-  payload: unknown
+  payload: unknown,
+  headers: Record<string, string> = {}
 ) {
   const response = yield* Effect.tryPromise({
     try: () =>
       fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...headers },
         body: JSON.stringify(payload)
       }),
     catch: (cause) => cause
@@ -112,6 +126,45 @@ const postJson = Effect.fnUntraced(function* <A>(
   })) as A
   return { status: response.status, body }
 })
+
+const smtpCapture = Effect.acquireRelease(
+  Effect.tryPromise({
+    try: async () => {
+      const messages: Array<ParsedMail> = []
+      const server = new SMTPServer({
+        logger: false,
+        authOptional: true,
+        hideSTARTTLS: true,
+        onData(stream, _session, callback) {
+          simpleParser(stream).then(
+            (message) => {
+              messages.push(message)
+              callback()
+            },
+            (error) => callback(error)
+          )
+        }
+      })
+      await new Promise<void>((resolve, reject) => {
+        server.once("error", reject)
+        server.listen(0, "127.0.0.1", () => resolve())
+      })
+      const address = server.server.address()
+      if (address === null || typeof address === "string") {
+        throw new Error("Expected the SMTP capture server to have a port")
+      }
+      return { messages, port: address.port, server }
+    },
+    catch: (cause) => cause
+  }),
+  ({ server }) =>
+    Effect.promise(
+      () =>
+        new Promise<void>((resolve) => {
+          server.close(() => resolve())
+        })
+    )
+)
 
 describe("server end-to-end loop", () => {
   it.live(
@@ -133,6 +186,12 @@ describe("server end-to-end loop", () => {
             catch: (cause) => cause
           })
           assert.strictEqual(health, 204)
+
+          const authStatus = yield* getJson<{ readonly enabled: boolean }>(
+            `${baseUrl}/api/auth-status`
+          )
+          assert.strictEqual(authStatus.status, 200)
+          assert.deepStrictEqual(authStatus.body, { enabled: false })
 
           const seeded = yield* getJson<WorkspaceDto>(
             `${baseUrl}/api/workspace`
@@ -240,7 +299,7 @@ describe("server end-to-end loop", () => {
   )
 
   it.live(
-    "mounts auth routes and completes a development magic-link sign-in",
+    "sends a magic-link email and uses its session for the workspace API",
     () =>
       Effect.scoped(
         Effect.gen(function* () {
@@ -264,10 +323,14 @@ describe("server end-to-end loop", () => {
             }),
             (socket) => Effect.promise(() => socket.stop())
           )
+          const smtp = yield* smtpCapture
           const [host, port] = socket.getServerConn().split(":")
           const context = yield* Layer.build(
             makeServerLayer(
-              authTestConfig(`postgres://postgres@${host}:${port}/postgres`),
+              authTestConfig(
+                `postgres://postgres@${host}:${port}/postgres`,
+                `smtp://127.0.0.1:${smtp.port}`
+              ),
               {
                 evaluatorLayer: acceptingEvaluator,
                 workerLayer: localWorkerLayer()
@@ -276,19 +339,18 @@ describe("server end-to-end loop", () => {
           )
           const server = Context.get(context, HttpServer.HttpServer)
           const baseUrl = `http://127.0.0.1:${serverPort(server)}`
-          const loggedLines: Array<string> = []
-          const originalLog = console.log
-          yield* Effect.acquireRelease(
-            Effect.sync(() => {
-              console.log = (...messages: Array<unknown>) => {
-                loggedLines.push(messages.map(String).join(" "))
-              }
-            }),
-            () =>
-              Effect.sync(() => {
-                console.log = originalLog
-              })
+
+          const authStatus = yield* getJson<{ readonly enabled: boolean }>(
+            `${baseUrl}/api/auth-status`
           )
+          assert.strictEqual(authStatus.status, 200)
+          assert.deepStrictEqual(authStatus.body, { enabled: true })
+
+          const unauthenticated = yield* Effect.tryPromise({
+            try: () => fetch(`${baseUrl}/api/workspace`),
+            catch: (cause) => cause
+          })
+          assert.strictEqual(unauthenticated.status, 401)
 
           const signIn = yield* postJson<{ readonly status: boolean }>(
             `${baseUrl}/api/auth/sign-in/magic-link`,
@@ -299,26 +361,83 @@ describe("server end-to-end loop", () => {
           )
           assert.strictEqual(signIn.status, 200)
           assert.deepStrictEqual(signIn.body, { status: true })
+          assert.strictEqual(smtp.messages.length, 1)
 
-          const magicLinkLine = loggedLines.find((line) =>
-            line.includes("[better-auth:dev] magic link")
-          )
-          assert.notStrictEqual(magicLinkLine, undefined)
-          const magicLink = magicLinkLine?.match(/https?:\/\/\S+/)?.[0]
+          const message = smtp.messages[0]
+          assert.strictEqual(message.subject, "Sign in to DS Chat")
+          const recipient = Array.isArray(message.to)
+            ? message.to[0]?.value[0]?.address
+            : message.to?.value[0]?.address
+          assert.strictEqual(recipient, "user@example.com")
+          const magicLink = message.text?.match(/https?:\/\/\S+/)?.[0]
           assert.notStrictEqual(magicLink, undefined)
           const token = new URL(magicLink!).searchParams.get("token")
           assert.notStrictEqual(token, null)
 
-          const verify = yield* getJson<{
+          const verifyResponse = yield* Effect.tryPromise({
+            try: () =>
+              fetch(
+                `${baseUrl}/api/auth/magic-link/verify?token=${encodeURIComponent(token!)}`
+              ),
+            catch: (cause) => cause
+          })
+          assert.strictEqual(verifyResponse.status, 200)
+          const verifyBody = (yield* Effect.tryPromise({
+            try: () => verifyResponse.json(),
+            catch: (cause) => cause
+          })) as {
             readonly user?: { readonly email?: string; readonly name?: string }
             readonly session?: { readonly token?: string }
-          }>(
-            `${baseUrl}/api/auth/magic-link/verify?token=${encodeURIComponent(token!)}`
+          }
+          assert.strictEqual(verifyBody.user?.email, "user@example.com")
+          assert.strictEqual(verifyBody.user?.name, "Test User")
+          assert.notStrictEqual(verifyBody.session?.token, undefined)
+
+          const setCookie = verifyResponse.headers.get("set-cookie")
+          assert.notStrictEqual(setCookie, null)
+          const sessionCookie = setCookie!.split(";")[0]!
+          assert.match(sessionCookie, /^better-auth\.session_token=/)
+
+          const workspace = yield* getJson<WorkspaceDto>(
+            `${baseUrl}/api/workspace`,
+            { cookie: sessionCookie }
           )
-          assert.strictEqual(verify.status, 200)
-          assert.strictEqual(verify.body.user?.email, "user@example.com")
-          assert.strictEqual(verify.body.user?.name, "Test User")
-          assert.notStrictEqual(verify.body.session?.token, undefined)
+          assert.strictEqual(workspace.status, 200)
+          assert.strictEqual(workspace.body.channels.length, 5)
+
+          const registerOptions = yield* getJson<{
+            readonly rp?: { readonly name?: string }
+          }>(`${baseUrl}/api/auth/passkey/generate-register-options`, {
+            cookie: sessionCookie
+          })
+          assert.strictEqual(registerOptions.status, 200)
+          assert.strictEqual(registerOptions.body.rp?.name, "DS Chat")
+
+          const passkeys = yield* getJson<ReadonlyArray<unknown>>(
+            `${baseUrl}/api/auth/passkey/list-user-passkeys`,
+            { cookie: sessionCookie }
+          )
+          assert.strictEqual(passkeys.status, 200)
+          assert.deepStrictEqual(passkeys.body, [])
+
+          const posted = yield* postJson<{
+            readonly threadId: string
+            readonly triggerId: string
+          }>(
+            `${baseUrl}/api/channels/general/messages`,
+            { text: "authenticated workspace message" },
+            { cookie: sessionCookie }
+          )
+          assert.strictEqual(posted.status, 200)
+
+          const afterPost = yield* getJson<WorkspaceDto>(
+            `${baseUrl}/api/workspace`,
+            { cookie: sessionCookie }
+          )
+          const thread = (afterPost.body.threadsByChannel["1"] ?? []).find(
+            (candidate) => candidate.id === posted.body.threadId
+          )
+          assert.strictEqual(thread?.root.authorId, "user@example.com")
         })
       )
   )

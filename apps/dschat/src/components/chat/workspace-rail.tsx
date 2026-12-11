@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { Bell, ListTodo, MessageSquare, MoreHorizontal } from "lucide-react"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -8,6 +9,7 @@ import {
   TooltipTrigger
 } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
+import type { ActorView } from "@/types/workspace"
 
 const railItems = [
   { label: "Messages", icon: MessageSquare, active: true },
@@ -15,7 +17,12 @@ const railItems = [
   { label: "Tasks", icon: ListTodo, active: false }
 ]
 
-export function WorkspaceRail() {
+interface WorkspaceRailProps {
+  actor: ActorView
+  accountMenu?: ReactNode
+}
+
+export function WorkspaceRail({ actor, accountMenu }: WorkspaceRailProps) {
   return (
     <aside className="flex w-[68px] shrink-0 flex-col items-center border-r border-black/20 bg-[#350d36] py-3 text-white">
       <div className="mb-4 flex size-10 items-center justify-center rounded-xl bg-white/12 text-sm font-bold shadow-inner">
@@ -58,11 +65,13 @@ export function WorkspaceRail() {
         >
           <MoreHorizontal className="size-5" />
         </Button>
-        <Avatar className="size-9">
-          <AvatarFallback className="bg-emerald-600 text-xs font-semibold text-white">
-            ZX
-          </AvatarFallback>
-        </Avatar>
+        {accountMenu ?? (
+          <Avatar className="size-9">
+            <AvatarFallback className="bg-emerald-600 text-xs font-semibold text-white">
+              {actor.initials}
+            </AvatarFallback>
+          </Avatar>
+        )}
       </div>
     </aside>
   )

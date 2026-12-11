@@ -9,28 +9,42 @@ import {
   type RouterEvaluator,
   schemaSqlPaths,
   SqlAssignmentStore,
+  CurrentWorkspaceUser,
   SqlRouterControlPlane,
+  WorkspaceAuth,
   WorkspaceInternalError,
-  WorkspaceNotFoundError
+  WorkspaceNotFoundError,
+  WorkspaceUnauthorizedError
 } from "@dstag/control-plane"
 import {
   DschatNotFoundError,
   DschatSource,
   WorkspaceProjection
 } from "@dstag/dschat-source"
-import { Effect, Layer, Schedule } from "effect"
-import { HttpEffect, HttpRouter } from "effect/http"
+import { Context, Effect, Layer, Schedule } from "effect"
+import { HttpEffect, HttpRouter, HttpServerRequest } from "effect/http"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
 import { SqlClient } from "effect/sql"
 import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { Pool } from "pg"
-import { makeBetterAuth } from "./auth.js"
+import { makeBetterAuth, type BetterAuthInstance } from "./auth.js"
 import type { ServerConfig } from "./config.js"
 import { sqlClientLayer } from "./database.js"
 import { deepSeekRouterEvaluatorLayer } from "./DeepSeekRouterEvaluator.js"
 import { localWorkerLayer } from "./LocalWorker.js"
+
+class ServerAuth extends Context.Service<
+  ServerAuth,
+  { readonly auth?: BetterAuthInstance }
+>()("dstag/server/ServerAuth") {}
+
+const localWorkspaceUser = {
+  id: "you",
+  email: "local@dstag.dev",
+  name: "Local User"
+} as const
 
 const splitStatements = (sqlText: string): ReadonlyArray<string> =>
   sqlText
@@ -85,21 +99,13 @@ const initialize = Effect.gen(function* () {
   yield* provisionRouterSessions
 })
 
-/**
- * Mounts Better Auth when PostgreSQL is configured.
- *
- * The embedded PGlite startup path remains available for local application
- * tests, but the auth spike is intentionally backed only by `DATABASE_URL`.
- * When no secret is configured, a high-entropy process-local secret is used;
- * sessions and encrypted auth data do not survive process restart in that
- * mode.
- */
-const authRoutesLayer = (config: ServerConfig) => {
-  const databaseUrl = config.databaseUrl
-  if (databaseUrl === undefined) return Layer.empty
-
-  return Layer.unwrap(
+const serverAuthLayer = (config: ServerConfig) =>
+  Layer.effect(
+    ServerAuth,
     Effect.gen(function* () {
+      const databaseUrl = config.databaseUrl
+      if (databaseUrl === undefined) return ServerAuth.of({})
+
       const pool = yield* Effect.acquireRelease(
         Effect.sync(() => new Pool({ connectionString: databaseUrl })),
         (pool) => Effect.promise(() => pool.end())
@@ -111,20 +117,57 @@ const authRoutesLayer = (config: ServerConfig) => {
           "BETTER_AUTH_SECRET is not configured; using a process-local development secret"
         )
       }
-      const auth = makeBetterAuth({
-        pool,
-        secret: ephemeralSecret,
-        baseURL: config.betterAuth.baseURL,
-        trustedOrigins: config.betterAuth.trustedOrigins
+      return ServerAuth.of({
+        auth: makeBetterAuth({
+          pool,
+          secret: ephemeralSecret,
+          baseURL: config.betterAuth.baseURL,
+          trustedOrigins: config.betterAuth.trustedOrigins,
+          email: config.betterAuth.email,
+          passkey: config.betterAuth.passkey
+        })
       })
-      return HttpRouter.add(
-        "*",
-        "/api/auth/*",
-        HttpEffect.fromWebHandler(auth.handler)
-      )
     })
   )
-}
+
+const workspaceAuthLayer = Layer.effect(
+  WorkspaceAuth,
+  Effect.gen(function* () {
+    const serverAuth = yield* ServerAuth
+    return WorkspaceAuth.of((httpEffect) =>
+      Effect.gen(function* () {
+        if (serverAuth.auth === undefined) {
+          return yield* Effect.provideService(
+            httpEffect,
+            CurrentWorkspaceUser,
+            localWorkspaceUser
+          )
+        }
+
+        const auth = serverAuth.auth
+        const request = yield* HttpServerRequest.HttpServerRequest
+        const headers = new Headers(Object.entries(request.headers))
+        const session = yield* Effect.tryPromise({
+          try: () => auth.api.getSession({ headers }),
+          catch: () =>
+            new WorkspaceUnauthorizedError({
+              detail: "The session could not be validated"
+            })
+        })
+        if (session === null) {
+          return yield* new WorkspaceUnauthorizedError({
+            detail: "A valid DS Chat session is required"
+          })
+        }
+        return yield* Effect.provideService(
+          httpEffect,
+          CurrentWorkspaceUser,
+          session.user
+        )
+      })
+    )
+  })
+)
 
 /** Optional dependency overrides used by tests and alternate deployments. */
 export interface ServerDependencies {
@@ -254,8 +297,11 @@ export const makeServerLayer = (
     Api,
     "system",
     Effect.fn(function* (handlers) {
+      const serverAuth = yield* ServerAuth
       return handlers.handleAll({
-        health: () => Effect.void
+        health: () => Effect.void,
+        authStatus: () =>
+          Effect.succeed({ enabled: serverAuth.auth !== undefined })
       })
     })
   )
@@ -279,32 +325,40 @@ export const makeServerLayer = (
           )
         )
         .handle("postChannelMessage", ({ params, payload }) =>
-          dschat
-            .postChannelMessage({
+          Effect.gen(function* () {
+            const user = yield* CurrentWorkspaceUser
+            return yield* dschat.postChannelMessage({
               channelId: params.channelId,
-              text: payload.text
+              text: payload.text,
+              actor: user.email
             })
-            .pipe(
-              Effect.mapError(
-                toWorkspaceError(
-                  "postChannelMessage",
-                  "channel",
-                  params.channelId
-                )
+          }).pipe(
+            Effect.mapError(
+              toWorkspaceError(
+                "postChannelMessage",
+                "channel",
+                params.channelId
               )
             )
+          )
         )
         .handle("postThreadReply", ({ params, payload }) =>
-          dschat
-            .postThreadReply({ threadId: params.threadId, text: payload.text })
-            .pipe(
-              Effect.mapError(
-                toWorkspaceError("postThreadReply", "thread", params.threadId)
-              )
+          Effect.gen(function* () {
+            const user = yield* CurrentWorkspaceUser
+            return yield* dschat.postThreadReply({
+              threadId: params.threadId,
+              text: payload.text,
+              actor: user.email
+            })
+          }).pipe(
+            Effect.mapError(
+              toWorkspaceError("postThreadReply", "thread", params.threadId)
             )
+          )
         )
     })
   ).pipe(
+    Layer.provide(workspaceAuthLayer),
     Layer.provide(ProjectionLive),
     Layer.provide(DschatSourceLive),
     Layer.provide(InitLive)
@@ -318,7 +372,19 @@ export const makeServerLayer = (
     path: "/docs"
   })
 
-  const AuthRoutes = authRoutesLayer(config)
+  const ServerAuthLive = serverAuthLayer(config)
+
+  const AuthRoutes = Layer.unwrap(
+    Effect.gen(function* () {
+      const serverAuth = yield* ServerAuth
+      if (serverAuth.auth === undefined) return Layer.empty
+      return HttpRouter.add(
+        "*",
+        "/api/auth/*",
+        HttpEffect.fromWebHandler(serverAuth.auth.handler)
+      )
+    })
+  )
 
   const AllRoutes = Layer.mergeAll(
     ApiRoutes,
@@ -334,6 +400,7 @@ export const makeServerLayer = (
     Layer.provideMerge(
       NodeHttpServer.layer(createServer, { port: config.port })
     ),
+    Layer.provide(ServerAuthLive),
     Layer.provide(InitLive)
   )
 
