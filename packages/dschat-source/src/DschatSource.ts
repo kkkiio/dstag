@@ -1,4 +1,10 @@
-import { DatabaseId } from "@dstag/control-plane"
+import {
+  channelSettingsFromConfig,
+  mergeChannelSettingsIntoConfig,
+  type ChannelSettings,
+  type ChannelSettingsPatch,
+  type ReactionDto
+} from "@dstag/control-plane"
 import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
@@ -51,13 +57,13 @@ export const dschatSourceType = "dschat"
 /** Actor recorded on dschat-posted triggers. */
 export const dschatActor = "you"
 
-const addressedPattern = /@(ds|router|devin)\b/i
+const addressedPattern = /@ds\b/i
 
 /**
  * Detects whether message text addresses the agent system.
  *
- * Returns `"mention"` when the text contains `@ds`, `@router`, or `@devin`
- * case-insensitively, and `null` otherwise.
+ * Returns `"mention"` when the text contains `@ds` case-insensitively,
+ * and `null` otherwise.
  */
 export const detectAddressed = (text: string): "mention" | null =>
   addressedPattern.test(text) ? "mention" : null
@@ -82,7 +88,7 @@ export class DschatSourceError extends Schema.TaggedError<DschatSourceError>()(
 export class DschatNotFoundError extends Schema.TaggedError<DschatNotFoundError>()(
   "DschatNotFoundError",
   {
-    resource: Schema.Literals(["channel", "thread"]),
+    resource: Schema.Literals(["channel", "thread", "conversationItem"]),
     resourceId: Schema.String,
     message: Schema.String
   }
@@ -109,7 +115,9 @@ const jsonText = (value: unknown) => JSON.stringify(value ?? null)
  * dschat source per channel. `postChannelMessage` creates a new thread plus its
  * root trigger in one transaction; `postThreadReply` appends a trigger to an
  * existing thread and fans the reply out as undelivered trigger Inputs to
- * every open Ticket subscribed to that thread.
+ * every open Ticket subscribed to that thread. Channel settings methods read
+ * and merge channel-scoped router/presentation configuration stored in the
+ * channel JSONB config.
  */
 export class DschatSource extends Context.Service<
   DschatSource,
@@ -129,6 +137,24 @@ export class DschatSource extends Context.Service<
       readonly actor?: string
     }): Effect.Effect<
       DschatIngestResult,
+      DschatSourceError | DschatNotFoundError
+    >
+    getChannelSettings(
+      channelId: string
+    ): Effect.Effect<ChannelSettings, DschatSourceError | DschatNotFoundError>
+    updateChannelSettings(input: {
+      readonly channelId: string
+      readonly patch: ChannelSettingsPatch
+    }): Effect.Effect<ChannelSettings, DschatSourceError | DschatNotFoundError>
+    toggleReaction(input: {
+      readonly itemId: string
+      readonly emoji: string
+      readonly userId: string
+    }): Effect.Effect<
+      {
+        readonly itemId: string
+        readonly reactions: ReadonlyArray<ReactionDto>
+      },
       DschatSourceError | DschatNotFoundError
     >
   }
@@ -193,8 +219,11 @@ export class DschatSource extends Context.Service<
 
         const requireChannel = (channelId: string) =>
           Effect.gen(function* () {
-            const rows = yield* sql<{ readonly id: string }>`
-              SELECT id::text AS id
+            const rows = yield* sql<{
+              readonly id: string
+              readonly config: Record<string, unknown>
+            }>`
+              SELECT id::text AS id, config
               FROM channels
               WHERE id::text = ${channelId} OR alias = ${channelId}
               LIMIT 1
@@ -406,10 +435,155 @@ export class DschatSource extends Context.Service<
           Effect.mapError(toDschatSourceError("postThreadReply"))
         )
 
+        const parseConversationItemId = (itemId: string) => {
+          const match = /^(trigger|outbox)-([1-9]\d*)$/.exec(itemId)
+          if (match === null) return null
+          return {
+            kind: match[1] as "trigger" | "outbox",
+            id: match[2]!
+          }
+        }
+
+        const reactionsForItem = (
+          kind: "trigger" | "outbox",
+          itemId: string,
+          userId: string
+        ) =>
+          sql<{
+            readonly emoji: string
+            readonly count: number
+            readonly active: boolean
+          }>`
+            SELECT
+              emoji,
+              COUNT(*)::int AS count,
+              BOOL_OR(user_id = ${userId}) AS active
+            FROM dschat_message_reactions
+            WHERE item_kind = ${kind}
+              AND item_id = ${itemId}::bigint
+            GROUP BY emoji
+            ORDER BY MIN(created_at), emoji
+          `
+
+        const requireConversationItem = Effect.fnUntraced(function* (
+          kind: "trigger" | "outbox",
+          itemId: string
+        ) {
+          const rows =
+            kind === "trigger"
+              ? yield* sql<{ readonly id: string }>`
+                  SELECT id::text AS id FROM triggers WHERE id = ${itemId}::bigint
+                `
+              : yield* sql<{ readonly id: string }>`
+                  SELECT id::text AS id FROM outbox_messages WHERE id = ${itemId}::bigint
+                `
+          if (rows[0] === undefined) {
+            return yield* new DschatNotFoundError({
+              resource: "conversationItem",
+              resourceId: `${kind}-${itemId}`,
+              message: `Conversation item ${kind}-${itemId} does not exist`
+            })
+          }
+        })
+
+        const toggleReaction = Effect.fn("DschatSource.toggleReaction")(
+          function* (input: {
+            readonly itemId: string
+            readonly emoji: string
+            readonly userId: string
+          }) {
+            return yield* sql.withTransaction(
+              Effect.gen(function* () {
+                const parsed = parseConversationItemId(input.itemId)
+                if (parsed === null) {
+                  return yield* new DschatNotFoundError({
+                    resource: "conversationItem",
+                    resourceId: input.itemId,
+                    message: `Conversation item ${input.itemId} does not exist`
+                  })
+                }
+                yield* requireConversationItem(parsed.kind, parsed.id)
+
+                const existing = yield* sql<{ readonly id: string }>`
+                  SELECT id::text AS id
+                  FROM dschat_message_reactions
+                  WHERE item_kind = ${parsed.kind}
+                    AND item_id = ${parsed.id}::bigint
+                    AND user_id = ${input.userId}
+                    AND emoji = ${input.emoji}
+                  LIMIT 1
+                `
+                if (existing[0] === undefined) {
+                  yield* sql`
+                    INSERT INTO dschat_message_reactions (
+                      item_kind, item_id, user_id, emoji
+                    ) VALUES (
+                      ${parsed.kind}, ${parsed.id}::bigint, ${input.userId}, ${input.emoji}
+                    )
+                  `
+                } else {
+                  yield* sql`
+                    DELETE FROM dschat_message_reactions
+                    WHERE id = ${existing[0].id}::bigint
+                  `
+                }
+
+                const reactions = yield* reactionsForItem(
+                  parsed.kind,
+                  parsed.id,
+                  input.userId
+                )
+                return {
+                  itemId: input.itemId,
+                  reactions
+                }
+              })
+            )
+          },
+          Effect.mapError(toDschatSourceError("toggleReaction"))
+        )
+
+        const getChannelSettings = Effect.fn("DschatSource.getChannelSettings")(
+          function* (channelId: string) {
+            const channel = yield* requireChannel(channelId)
+            return channelSettingsFromConfig(channel.config)
+          },
+          Effect.mapError(toDschatSourceError("getChannelSettings"))
+        )
+
+        const updateChannelSettings = Effect.fn(
+          "DschatSource.updateChannelSettings"
+        )(
+          function* (input: {
+            readonly channelId: string
+            readonly patch: ChannelSettingsPatch
+          }) {
+            return yield* sql.withTransaction(
+              Effect.gen(function* () {
+                const channel = yield* requireChannel(input.channelId)
+                const merged = mergeChannelSettingsIntoConfig(
+                  channel.config,
+                  input.patch
+                )
+                yield* sql`
+                  UPDATE channels
+                  SET config = ${jsonText(merged.config)}::jsonb, updated_at = NOW()
+                  WHERE id = ${channel.id}::bigint
+                `
+                return merged.settings
+              })
+            )
+          },
+          Effect.mapError(toDschatSourceError("updateChannelSettings"))
+        )
+
         return DschatSource.of({
           ensureDefaults: () => seedDefaults(defaultDschatChannelSeeds),
           postChannelMessage,
-          postThreadReply
+          postThreadReply,
+          getChannelSettings,
+          updateChannelSettings,
+          toggleReaction
         })
       })
     )

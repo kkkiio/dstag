@@ -3,23 +3,25 @@ import { AlertTriangle, LoaderCircle } from "lucide-react"
 
 import { AccountMenu } from "@/components/auth/account-menu"
 import { LoginScreen } from "@/components/auth/login-screen"
-import { AgentStatusStrip } from "@/components/chat/agent-status-strip"
+import { ChannelSettingsPanel } from "@/components/chat/channel-settings-panel"
 import { ChannelSidebar } from "@/components/chat/channel-sidebar"
 import { Composer } from "@/components/chat/composer"
 import { ConversationHeader } from "@/components/chat/conversation-header"
 import { MessageList } from "@/components/chat/message-list"
 import { ThreadPanel } from "@/components/chat/thread-panel"
-import { WorkspaceRail } from "@/components/chat/workspace-rail"
 import { Button } from "@/components/ui/button"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { actors } from "@/data/chat"
-import { ApiError, getAuthStatus, workspaceApi } from "@/lib/api"
+import {
+  ApiError,
+  getAuthStatus,
+  workspaceApi,
+  type ChannelSettingsPatch
+} from "@/lib/api"
 import { authClient } from "@/lib/auth-client"
 import { mapWorkspace } from "@/lib/workspace-mapper"
 import {
-  buildAgentStatusItems,
   confirmPendingSend,
-  countWaitingAssignments,
   createUserReply,
   createUserThread,
   failPendingSend,
@@ -29,12 +31,10 @@ import {
   queuePendingSend,
   reconcileWorkspace,
   recordChannelRead,
-  resolveApprovalWithOverlay,
-  shouldHandoffToAgent,
-  toggleReactionWithOverlay
+  shouldHandoffToAgent
 } from "@/lib/workspace-state"
 import type { CurrentUser } from "@/types/auth"
-import type { ActorView, ApprovalStatus } from "@/types/workspace"
+import type { ActorView } from "@/types/workspace"
 
 const POLL_INTERVAL_MS = 2000
 
@@ -63,10 +63,10 @@ function userInitials(user: CurrentUser) {
   return (words[0] ?? user.email).slice(0, 2).toUpperCase()
 }
 
-function actorForUser(user: CurrentUser, authEnabled: boolean): ActorView {
+function actorForUser(user: CurrentUser): ActorView {
   const displayName = user.name.trim() || user.email.split("@")[0]!
   return {
-    id: authEnabled ? user.email : "you",
+    id: user.email,
     name: displayName,
     handle: user.email,
     initials: userInitials(user),
@@ -99,16 +99,14 @@ function WorkspaceApp({
   const [sendError, setSendError] = useState<string | null>(null)
   const [activeChannelId, setActiveChannelId] = useState<string | null>(null)
   const [openThreadId, setOpenThreadId] = useState<string | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [draftsByChannel, setDraftsByChannel] = useState<
     Record<string, string>
   >({})
   const [searchQuery, setSearchQuery] = useState("")
   const localSequence = useRef(0)
   const hasLoadedRef = useRef(false)
-  const currentActor = useMemo(
-    () => actorForUser(user, authEnabled),
-    [authEnabled, user]
-  )
+  const currentActor = useMemo(() => actorForUser(user), [user])
   const actorsById = useMemo(
     () => ({ ...actors, [currentActor.id]: currentActor }),
     [currentActor]
@@ -130,11 +128,6 @@ function WorkspaceApp({
   )
   const openThread =
     activeThreads.find((thread) => thread.id === openThreadId) ?? null
-  const statusItems = useMemo(
-    () => buildAgentStatusItems(workspace.agentSessions, workspace.assignments),
-    [workspace.agentSessions, workspace.assignments]
-  )
-  const waitingCount = countWaitingAssignments(workspace.assignments)
   const draft = activeChannel ? (draftsByChannel[activeChannel.id] ?? "") : ""
 
   const refresh = useCallback(async () => {
@@ -182,20 +175,9 @@ function WorkspaceApp({
   function selectChannel(channelId: string) {
     setActiveChannelId(channelId)
     setOpenThreadId(null)
+    setSettingsOpen(false)
     setSearchQuery("")
     markRead(channelId)
-  }
-
-  function openAssignment(assignmentId: string) {
-    const assignment = workspace.assignments.find(
-      (candidate) => candidate.id === assignmentId
-    )
-    if (!assignment) return
-
-    setActiveChannelId(assignment.channelId)
-    setOpenThreadId(assignment.threadId)
-    setSearchQuery("")
-    markRead(assignment.channelId)
   }
 
   function updateDraft(value: string) {
@@ -212,7 +194,7 @@ function WorkspaceApp({
     const clientMutationId = nextLocalId("send")
     const thread = createUserThread({
       id: nextLocalId("thread"),
-      itemId: nextLocalId("trg"),
+      itemId: nextLocalId("trigger"),
       channelId,
       authorId: currentActor.id,
       body: text,
@@ -259,7 +241,7 @@ function WorkspaceApp({
     const channelId = activeChannel.id
     const clientMutationId = nextLocalId("send")
     const reply = createUserReply({
-      id: nextLocalId("trg"),
+      id: nextLocalId("trigger"),
       channelId,
       threadId,
       authorId: currentActor.id,
@@ -293,35 +275,18 @@ function WorkspaceApp({
   }
 
   function toggleReactionHandler(itemId: string, emoji: string) {
-    if (!activeChannel) return
-    setSync((current) =>
-      toggleReactionWithOverlay(current, activeChannel.id, itemId, emoji)
-    )
+    workspaceApi
+      .toggleReaction(itemId, emoji)
+      .then(() => refresh())
+      .catch((error) => {
+        setSendError(describeError(error, "Failed to update reaction"))
+      })
   }
 
-  function resolveApprovalHandler(
-    itemId: string,
-    resolution: Exclude<ApprovalStatus, "pending">
-  ) {
+  async function saveChannelSettings(patch: ChannelSettingsPatch) {
     if (!activeChannel) return
-    const thread = activeThreads.find(
-      (candidate) =>
-        candidate.root.id === itemId ||
-        candidate.replies.some((reply) => reply.id === itemId)
-    )
-    if (!thread) return
-
-    setSync((current) =>
-      resolveApprovalWithOverlay(current, {
-        channelId: activeChannel.id,
-        threadId: thread.id,
-        itemId,
-        resolution,
-        actorName: currentActor.name,
-        replyId: nextLocalId("out"),
-        createdAtLabel: formatTime(new Date())
-      })
-    )
+    await workspaceApi.updateChannelSettings(activeChannel.id, patch)
+    await refresh()
   }
 
   if (!hasLoaded && fatalError) {
@@ -367,29 +332,19 @@ function WorkspaceApp({
   return (
     <TooltipProvider>
       <main className="relative flex h-screen overflow-hidden bg-background text-foreground">
-        <WorkspaceRail
-          actor={currentActor}
-          accountMenu={authEnabled ? <AccountMenu user={user} /> : undefined}
-        />
         <ChannelSidebar
           actor={currentActor}
           channels={workspace.channels}
-          agentSessions={workspace.agentSessions}
-          assignments={workspace.assignments}
           activeChannelId={activeChannel.id}
           onSelectChannel={selectChannel}
-          onOpenAssignment={openAssignment}
+          accountMenu={authEnabled ? <AccountMenu user={user} /> : undefined}
         />
         <section className="flex min-w-0 flex-1 flex-col">
           <ConversationHeader
             channel={activeChannel}
             searchQuery={searchQuery}
             onSearchQueryChange={setSearchQuery}
-          />
-          <AgentStatusStrip
-            items={statusItems}
-            waitingCount={waitingCount}
-            onOpenAssignment={openAssignment}
+            onOpenSettings={() => setSettingsOpen(true)}
           />
           {sendError ? (
             <div className="flex shrink-0 items-center gap-2 border-b bg-red-50 px-4 py-1.5 text-xs text-red-800">
@@ -411,7 +366,6 @@ function WorkspaceApp({
             searchQuery={searchQuery}
             onOpenThread={setOpenThreadId}
             onToggleReaction={toggleReactionHandler}
-            onResolveApproval={resolveApprovalHandler}
           />
           <Composer
             channelName={activeChannel.name}
@@ -428,7 +382,14 @@ function WorkspaceApp({
             actorsById={actorsById}
             onClose={() => setOpenThreadId(null)}
             onSendReply={sendReply}
-            onResolveApproval={resolveApprovalHandler}
+          />
+        ) : null}
+        {settingsOpen ? (
+          <ChannelSettingsPanel
+            key={activeChannel.id}
+            channel={activeChannel}
+            onClose={() => setSettingsOpen(false)}
+            onSave={saveChannelSettings}
           />
         ) : null}
       </main>

@@ -73,4 +73,7 @@ Write docs comments with:
 just check
 just fmt
 just test
+just build
 ```
+
+`just test` builds workspace packages first because package imports resolve through `dist`; this keeps e2e tests from exercising stale control-plane code.

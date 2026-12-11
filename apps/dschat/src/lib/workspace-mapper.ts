@@ -1,13 +1,13 @@
 import type {
-  AgentSessionDto,
-  AssignmentDto,
   ChannelDto,
   ConversationItemDto,
   ThreadDto,
   WorkspaceDto
 } from "./api.js"
 import type {
+  ChannelSettingsView,
   ConversationItem,
+  ThreadAgentDetailView,
   ThreadView,
   WorkspaceViewModel
 } from "../types/workspace.js"
@@ -31,6 +31,11 @@ const dateTimeYearFormatter = new Intl.DateTimeFormat(undefined, {
   hour: "numeric",
   minute: "2-digit"
 })
+
+const defaultSettings: ChannelSettingsView = {
+  router: { enabled: true, prompt: "" },
+  presentation: { agentDetailVisibility: "hidden" }
+}
 
 function isSameDay(a: Date, b: Date): boolean {
   return (
@@ -64,11 +69,18 @@ export function formatCreatedAtLabel(iso: string, now = new Date()): string {
     : dateTimeYearFormatter.format(date)
 }
 
-/** Maps a ConversationItemDto to a display item with a localized timestamp label. */
+function isUserFacingKind(
+  kind: ConversationItemDto["kind"]
+): kind is ConversationItem["kind"] {
+  return kind === "trigger" || kind === "outbox"
+}
+
+/** Maps a user-facing ConversationItemDto to a display item, returning null for internal items. */
 export function mapConversationItem(
   dto: ConversationItemDto,
   now = new Date()
-): ConversationItem {
+): ConversationItem | null {
+  if (!isUserFacingKind(dto.kind)) return null
   return {
     id: dto.id,
     channelId: dto.channelId,
@@ -77,26 +89,38 @@ export function mapConversationItem(
     createdAtLabel: formatCreatedAtLabel(dto.createdAt, now),
     body: dto.body,
     kind: dto.kind,
-    sourceLabel: dto.sourceLabel,
-    domainRefs: dto.domainRefs,
-    approval: dto.approval
-      ? { ...dto.approval, actions: dto.approval.actions ?? [] }
-      : undefined
+    reactions: dto.reactions?.map((reaction) => ({ ...reaction }))
   }
 }
 
-/** Maps a ThreadDto to a ThreadView with the root item first and replies in order. */
-export function mapThread(dto: ThreadDto, now = new Date()): ThreadView {
+function mapAgentDetail(
+  detail: ThreadDto["agentDetails"][number],
+  now: Date
+): ThreadAgentDetailView {
+  return {
+    id: detail.id,
+    createdAtLabel: formatCreatedAtLabel(detail.createdAt, now),
+    label: detail.label,
+    ...(detail.detail === undefined ? {} : { detail: detail.detail }),
+    tone: detail.tone
+  }
+}
+
+/** Maps a ThreadDto to a clean ThreadView, dropping internal domain execution items. */
+export function mapThread(dto: ThreadDto, now = new Date()): ThreadView | null {
+  const root = mapConversationItem(dto.root, now)
+  if (root === null) return null
   return {
     id: dto.id,
     channelId: dto.channelId,
-    sourceLabel: dto.sourceLabel,
     status: dto.status,
-    root: mapConversationItem(dto.root, now),
-    replies: (dto.replies ?? []).map((reply) =>
-      mapConversationItem(reply, now)
-    ),
-    subscriberTicketIds: dto.subscriberTicketIds ?? []
+    root,
+    replies: (dto.replies ?? [])
+      .map((reply) => mapConversationItem(reply, now))
+      .filter((reply): reply is ConversationItem => reply !== null),
+    agentDetails: (dto.agentDetails ?? []).map((detail) =>
+      mapAgentDetail(detail, now)
+    )
   }
 }
 
@@ -109,34 +133,7 @@ function mapChannel(dto: ChannelDto) {
     memberCount: dto.memberCount,
     unreadCount: dto.unreadCount,
     mentionCount: dto.mentionCount,
-    sourceLabels: dto.sourceLabels ?? []
-  }
-}
-
-function mapAgentSession(dto: AgentSessionDto) {
-  return {
-    id: dto.id,
-    channelId: dto.channelId,
-    displayName: dto.displayName,
-    role: dto.role,
-    status: dto.status,
-    summary: dto.summary,
-    currentAssignmentId: dto.currentAssignmentId
-  }
-}
-
-function mapAssignment(dto: AssignmentDto) {
-  return {
-    id: dto.id,
-    ticketId: dto.ticketId,
-    ticketTitle: dto.ticketTitle,
-    agentSessionId: dto.agentSessionId,
-    channelId: dto.channelId,
-    threadId: dto.threadId,
-    state: dto.state,
-    reportState: dto.reportState,
-    reportSummary: dto.reportSummary ?? "",
-    mandateScope: dto.mandateScope ?? ""
+    settings: dto.settings ?? defaultSettings
   }
 }
 
@@ -149,15 +146,13 @@ export function mapWorkspace(
   for (const [channelId, threads] of Object.entries(
     dto.threadsByChannel ?? {}
   )) {
-    threadsByChannel[channelId] = (threads ?? []).map((thread) =>
-      mapThread(thread, now)
-    )
+    threadsByChannel[channelId] = (threads ?? [])
+      .map((thread) => mapThread(thread, now))
+      .filter((thread): thread is ThreadView => thread !== null)
   }
 
   return {
     channels: (dto.channels ?? []).map(mapChannel),
-    threadsByChannel,
-    agentSessions: (dto.agentSessions ?? []).map(mapAgentSession),
-    assignments: (dto.assignments ?? []).map(mapAssignment)
+    threadsByChannel
   }
 }

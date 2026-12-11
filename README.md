@@ -11,6 +11,10 @@ docker compose up -d
 
 See [Configuration](./docs/configuration.md) for more information.
 
+## Channel
+
+A Channel is an isolated behavior boundary for a team space. DS Chat channels can configure whether the `@ds` router is enabled, add a channel-specific router instruction, and choose whether concise agent details appear inside threads.
+
 ## Supported Worker Agents
 
 - [x] Devin Cloud

@@ -1,7 +1,6 @@
-import { Bell, Database, Hash, Lock, Pin, Search, Users } from "lucide-react"
+import { Hash, Lock, Search, Settings } from "lucide-react"
 
 import type { ChannelView } from "@/types/workspace"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
@@ -15,31 +14,14 @@ interface ConversationHeaderProps {
   channel: ChannelView
   searchQuery: string
   onSearchQueryChange: (query: string) => void
-}
-
-function HeaderIconButton({
-  label,
-  children
-}: {
-  label: string
-  children: React.ReactNode
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={label}>
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  )
+  onOpenSettings: () => void
 }
 
 export function ConversationHeader({
   channel,
   searchQuery,
-  onSearchQueryChange
+  onSearchQueryChange,
+  onOpenSettings
 }: ConversationHeaderProps) {
   const Icon = channel.privacy === "private" ? Lock : Hash
 
@@ -52,40 +34,17 @@ export function ConversationHeader({
             {channel.name}
           </h1>
         </div>
-        <Separator orientation="vertical" className="h-5" />
-        <p className="hidden truncate text-sm text-muted-foreground md:block">
-          {channel.topic}
-        </p>
-        <div className="hidden items-center gap-1 lg:flex">
-          {channel.sourceLabels
-            .filter(
-              (source) => source !== "dschat" && source !== "control-plane"
-            )
-            .slice(0, 2)
-            .map((source) => (
-              <Badge
-                key={source}
-                variant="outline"
-                className="gap-1 border-border bg-muted/45 text-[10px] text-muted-foreground"
-              >
-                <Database className="size-2.5" />
-                {source}
-              </Badge>
-            ))}
-        </div>
+        {channel.topic ? (
+          <>
+            <Separator orientation="vertical" className="h-5" />
+            <p className="hidden truncate text-sm text-muted-foreground md:block">
+              {channel.topic}
+            </p>
+          </>
+        ) : null}
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <div className="mr-1 hidden items-center rounded-lg border px-2 py-1 text-sm text-muted-foreground xl:flex">
-          <Users className="mr-1.5 size-4" />
-          {channel.memberCount}
-        </div>
-        <HeaderIconButton label="Pinned items">
-          <Pin className="size-4" />
-        </HeaderIconButton>
-        <HeaderIconButton label="Channel notifications">
-          <Bell className="size-4" />
-        </HeaderIconButton>
-        <div className="relative ml-2 hidden w-56 md:block">
+        <div className="relative mr-1 hidden w-56 md:block">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={searchQuery}
@@ -94,6 +53,20 @@ export function ConversationHeader({
             placeholder={`Search #${channel.name}`}
           />
         </div>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Open #${channel.name} settings`}
+              onClick={onOpenSettings}
+            >
+              <Settings className="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Channel settings</TooltipContent>
+        </Tooltip>
       </div>
     </header>
   )

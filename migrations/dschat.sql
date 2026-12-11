@@ -99,3 +99,18 @@ CREATE TABLE IF NOT EXISTS dschat_drafts (
 
 CREATE INDEX IF NOT EXISTS dschat_drafts_user_channel_idx
     ON dschat_drafts(user_id, channel_id);
+
+CREATE TABLE IF NOT EXISTS dschat_message_reactions (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    item_kind VARCHAR(16) NOT NULL
+        CHECK (item_kind IN ('trigger', 'outbox')),
+    item_id BIGINT NOT NULL,
+    user_id TEXT NOT NULL,
+    emoji VARCHAR(64) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT dschat_message_reactions_unique
+        UNIQUE (item_kind, item_id, user_id, emoji)
+);
+
+CREATE INDEX IF NOT EXISTS dschat_message_reactions_item_idx
+    ON dschat_message_reactions(item_kind, item_id);

@@ -178,6 +178,66 @@ const tableCounts = Effect.gen(function* () {
 layer(SharedSqlLive, { excludeTestServices: true })(
   "SqlRouterControlPlane",
   (it) => {
+    it.effect(
+      "records an ignore decision without invoking the evaluator when the channel router is disabled",
+      () => {
+        const evaluator = makeEvaluator([])
+
+        return runWithTestDatabase(
+          evaluator.layer,
+          Effect.gen(function* () {
+            yield* seedRouterChain
+            const sql = yield* SqlClient.SqlClient
+            yield* sql`
+              UPDATE channels
+              SET config = ${JSON.stringify({
+                settings: { router: { enabled: false } }
+              })}::jsonb
+              WHERE id = 1
+            `
+            yield* insertTrigger({
+              alias: "trigger-1",
+              text: "@ds please investigate",
+              occurredAt: "2024-01-01T00:00:00Z",
+              addressed: "mention"
+            })
+            const controlPlane = yield* RouterControlPlane
+
+            const summary = yield* controlPlane.processUnevaluated({
+              channelId: "1",
+              routerSessionId: "1"
+            })
+
+            assert.strictEqual(summary.candidateThreads, 1)
+            assert.strictEqual(summary.decidedThreads, 1)
+            assert.strictEqual(summary.triggersEvaluated, 1)
+            assert.strictEqual(summary.ticketsCreated, 0)
+            assert.strictEqual(summary.outcomes[0]?.decisionKind, "ignore")
+            assert.strictEqual(evaluator.calls.length, 0)
+
+            const decisions = yield* sql<{
+              readonly kind: string
+              readonly reason: unknown
+            }>`
+              SELECT kind, reason FROM decisions ORDER BY id
+            `
+            assert.deepStrictEqual(decisions, [
+              {
+                kind: "ignore",
+                reason: ["DS router is disabled for this channel"]
+              }
+            ])
+
+            const second = yield* controlPlane.processUnevaluated({
+              channelId: "1",
+              routerSessionId: "1"
+            })
+            assert.strictEqual(second.candidateThreads, 0)
+          })
+        )
+      }
+    )
+
     it.effect("persists an ignore decision and does not reprocess it", () => {
       const evaluator = makeEvaluator([
         {

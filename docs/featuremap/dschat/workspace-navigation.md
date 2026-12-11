@@ -1,34 +1,35 @@
 # Workspace navigation
 
-Workspace navigation lets a user orient themselves in the workspace, move between channels, and understand unread activity in a familiar Slack-like sidebar.
+Workspace navigation lets a user orient themselves in DS Chat, move between channels, and understand unread activity in a familiar Slack-like sidebar.
 
 ## Sub-features
 
-- `workspace-shell` shows workspace identity, the workspace rail, and the current user.
+- `workspace-shell` shows the DS Chat identity and current user.
 - `channel-list` shows public and private channels.
 - `channel-switch` changes the active channel.
-- `channel-unread` shows unread or mention counts.
-- `channel-read` clears unread state when the user opens a channel.
+- `channel-unread` shows unread or mention counts when present.
+- `channel-read` clears local unread state when the user opens a channel.
 
 ## How to get to it (user POV)
 
+- Open DS Chat.
 - Choose a channel in the `Channels` section of the sidebar.
-- Choose the workspace identity or rail item when those surfaces exist.
+- Return to another channel by choosing it in the same list.
 
 ## Driving it with Playwright
 
 Preconditions:
 
 - The app is healthy at `http://127.0.0.1:5173/`.
-- The fixture has unread activity in at least one channel.
+- The backend workspace has the default channel list.
 
 - **Open channel.** Click the channel named `agents` in the `Channels` navigation. The header reads `agents` and the composer placeholder targets `#agents`.
-- **Unread proof.** After opening the channel, its unread or mention count is cleared while unrelated channel counts remain unchanged.
 - **Return channel.** Click `general`. The header and composer target `#general` again.
-- **Placeholder proof.** If workspace rail items or plus buttons are visible but do nothing, report them as `placeholder` rather than verified features.
+- **Shell proof.** The sidebar shows only workspace identity, channels, and the current user.
+- **Placeholder proof.** Workspace rail items, Agents panels, Activity/Tasks/More entries, and non-functional plus buttons are absent.
 
 ## Gotchas
 
-- Do not treat an Agents panel as part of Slack-like navigation.
+- Do not treat an Agents panel or operations dashboard as part of Slack-like navigation.
 - Visible icons are not proof of functionality.
-- Local unread state resets on reload.
+- Unread state is local until the backend owns read states.

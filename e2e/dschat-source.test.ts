@@ -8,9 +8,9 @@ import {
 import { WorkspaceProjection } from "../packages/dschat-source/src/WorkspaceProjection.js"
 
 import { migratedPgliteLayer, resetSqlLayer } from "./pglite.js"
-import { dstagSchemaSql } from "./schema.js"
+import { serverSchemaSql } from "./schema.js"
 
-const SharedSqlLive = migratedPgliteLayer(dstagSchemaSql)
+const SharedSqlLive = migratedPgliteLayer(serverSchemaSql)
 
 const TestLive = Layer.mergeAll(
   DschatSource.layer,
@@ -18,11 +18,12 @@ const TestLive = Layer.mergeAll(
 ).pipe(Layer.provideMerge(resetSqlLayer))
 
 describe("detectAddressed", () => {
-  it.effect("matches supported mentions case-insensitively", () =>
+  it.effect("matches only the explicit @ds handoff case-insensitively", () =>
     Effect.sync(() => {
       assert.strictEqual(detectAddressed("@ds please help"), "mention")
-      assert.strictEqual(detectAddressed("ping @ROUTER now"), "mention")
-      assert.strictEqual(detectAddressed("cc @devin"), "mention")
+      assert.strictEqual(detectAddressed("ping @DS now"), "mention")
+      assert.strictEqual(detectAddressed("ping @ROUTER now"), null)
+      assert.strictEqual(detectAddressed("cc @devin"), null)
       assert.strictEqual(detectAddressed("no mention here"), null)
       assert.strictEqual(detectAddressed("email ds@example.com"), null)
       assert.strictEqual(detectAddressed("@dsmith is not a mention"), null)
@@ -92,7 +93,10 @@ layer(SharedSqlLive, { excludeTestServices: true })(
               "Team-wide coordination and agent supervision"
             )
             assert.strictEqual(general?.privacy, "public")
-            assert.deepStrictEqual(general?.sourceLabels, ["dschat"])
+            assert.deepStrictEqual(general?.settings, {
+              router: { enabled: true, prompt: "" },
+              presentation: { agentDetailVisibility: "hidden" }
+            })
 
             const threads = workspace.threadsByChannel["1"] ?? []
             assert.strictEqual(threads.length, 2)
@@ -122,8 +126,62 @@ layer(SharedSqlLive, { excludeTestServices: true })(
             )
             assert.strictEqual(secondThread?.replies.length, 0)
 
-            assert.deepStrictEqual(workspace.assignments, [])
-            assert.deepStrictEqual(workspace.agentSessions, [])
+            assert.deepStrictEqual(Object.keys(workspace), [
+              "channels",
+              "threadsByChannel"
+            ])
+            assert.deepStrictEqual(firstThread?.agentDetails, [])
+          })
+      )
+
+      it.effect(
+        "toggles reactions and projects them for the current user",
+        () =>
+          Effect.gen(function* () {
+            const dschat = yield* DschatSource
+            const projection = yield* WorkspaceProjection
+            yield* dschat.ensureDefaults()
+
+            const message = yield* dschat.postChannelMessage({
+              channelId: "general",
+              text: "reaction target"
+            })
+            const itemId = `trigger-${message.triggerId}`
+
+            const added = yield* dschat.toggleReaction({
+              itemId,
+              emoji: "✅",
+              userId: "user-1"
+            })
+            assert.deepStrictEqual(added.reactions, [
+              { emoji: "✅", count: 1, active: true }
+            ])
+
+            const ownWorkspace = yield* projection.workspace({
+              userId: "user-1"
+            })
+            const otherWorkspace = yield* projection.workspace({
+              userId: "user-2"
+            })
+            const ownThread = (ownWorkspace.threadsByChannel["1"] ?? []).find(
+              (thread) => thread.id === message.threadId
+            )
+            const otherThread = (
+              otherWorkspace.threadsByChannel["1"] ?? []
+            ).find((thread) => thread.id === message.threadId)
+            assert.deepStrictEqual(ownThread?.root.reactions, [
+              { emoji: "✅", count: 1, active: true }
+            ])
+            assert.deepStrictEqual(otherThread?.root.reactions, [
+              { emoji: "✅", count: 1, active: false }
+            ])
+
+            const removed = yield* dschat.toggleReaction({
+              itemId,
+              emoji: "✅",
+              userId: "user-1"
+            })
+            assert.deepStrictEqual(removed.reactions, [])
           })
       )
 

@@ -1,19 +1,20 @@
 # Channel settings
 
-Channel settings let a user configure the small dstag-specific behavior scoped to a channel, especially router behavior and potentially a system prompt, without leaving the Slack-like product model.
+Channel settings let a user configure channel-scoped DS behavior without leaving the chat product model.
 
 ## Sub-features
 
-- `settings-open` opens the settings surface for the active channel.
-- `settings-router` configures whether and how the router is enabled for the channel.
-- `settings-prompt` edits a concise channel-specific system prompt when enabled.
-- `settings-save` saves changes and shows a clear success or error state.
+- `settings-open` opens the settings panel for the active channel.
+- `settings-router` enables or disables the DS router for that channel.
+- `settings-prompt` edits the channel-specific router instruction.
+- `settings-agent-details` chooses whether concise agent details appear inside threads.
+- `settings-save` persists changes through the server API.
 - `settings-cancel` discards unsaved changes.
 
 ## How to get to it (user POV)
 
-- Open a channel and choose its settings or details control.
-- Edit router configuration or system prompt fields.
+- Open a channel and choose the settings control in the channel header.
+- Edit router, prompt, or agent detail fields.
 - Save or cancel the changes.
 
 ## Driving it with Playwright
@@ -21,17 +22,19 @@ Channel settings let a user configure the small dstag-specific behavior scoped t
 Preconditions:
 
 - The app is healthy at `http://127.0.0.1:5173/`.
-- A channel settings entry point exists.
+- `#general` uses default settings before the scenario starts.
 
-- **Open proof.** Open `#general` and choose the channel settings control. A settings surface for `#general` appears.
+- **Open proof.** Open `#general` and choose the channel settings control. A settings panel for `#general` appears.
+- **Default proof.** The router is enabled, the prompt is empty, and agent details are hidden.
 - **Router proof.** Change the router setting. The control reflects the edited state before save.
-- **Prompt proof.** Edit the system prompt field. The entered text remains while the surface is open.
-- **Save proof.** Choose Save. A success state appears or the surface closes with changes visible on reopen.
+- **Prompt proof.** Edit the channel prompt field. The entered text remains while the panel is open.
+- **Detail proof.** Choose `Show concise details in threads`. The radio selection changes before save.
+- **Save proof.** Choose Save. The panel closes; reopen it and the same values are present.
 - **Cancel proof.** Make another edit and choose Cancel. The edit is discarded.
-- **Missing proof.** If no settings entry exists, report the feature as `missing` rather than inferring it from unrelated controls.
+- **API proof.** After save, `GET /api/channels/general/settings` returns the same values.
 
 ## Gotchas
 
 - Do not turn channel settings into a broad operations dashboard.
-- Keep copy concise; avoid long explanations of Trigger/Eval/Ticket internals.
-- Backend persistence is out of scope until the control-plane integration exists.
+- Keep copy concise; avoid explanations of Trigger/Eval/Ticket internals.
+- Disabling the router must change real server behavior, not only the visible control.

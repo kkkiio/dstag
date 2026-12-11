@@ -8,13 +8,23 @@ Isolate different channels for different purposes.
 
 Each channel can have its own agent behavior configurations (e.g. model, system prompt, tools, etc.).
 
-## Main Agent
+## Router Agent
 
 Interact with users and delegate tasks to worker agents.
 
 ### Async Tools By Default
 
 ### Memory
+
+The router agent is provided with memory system to help it remember things.
+
+The default memory system is `RawLogs`, which stores raw conversation session logs and provides tools to retrieve them.
+
+## Worker Agents
+
+Worker agents perform delegated work.
+
+They run in the background and need not converse with users directly, although they can leave notes in external systems such as GitHub issues and pull requests.
 
 ## Storage
 

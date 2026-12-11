@@ -1,6 +1,6 @@
 import { useRef } from "react"
 import type { FormEvent, KeyboardEvent } from "react"
-import { AtSign, Paperclip, SendHorizontal, Smile, Zap } from "lucide-react"
+import { SendHorizontal } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -9,43 +9,14 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@/components/ui/tooltip"
+import { shouldHandoffToAgent } from "@/lib/workspace-state"
+import { cn } from "@/lib/utils"
 
 interface ComposerProps {
   channelName: string
   value: string
   onChange: (value: string) => void
   onSend: (text: string) => void
-}
-
-function ComposerIconButton({
-  label,
-  children,
-  onClick,
-  disabled = false
-}: {
-  label: string
-  children: React.ReactNode
-  onClick?: () => void
-  disabled?: boolean
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={label}
-          onClick={onClick}
-          disabled={disabled}
-          className="text-muted-foreground"
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  )
 }
 
 export function Composer({
@@ -55,12 +26,17 @@ export function Composer({
   onSend
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const handoff = shouldHandoffToAgent(value)
 
-  function insertSnippet(snippet: string) {
+  function insertDsMention() {
     const textarea = textareaRef.current
     const start = textarea?.selectionStart ?? value.length
     const end = textarea?.selectionEnd ?? value.length
-    const nextValue = `${value.slice(0, start)}${snippet}${value.slice(end)}`
+    const before = value.slice(0, start)
+    const after = value.slice(end)
+    const prefix = before.length > 0 && !/\s$/.test(before) ? " " : ""
+    const snippet = `${prefix}@ds `
+    const nextValue = `${before}${snippet}${after}`
     onChange(nextValue)
 
     window.setTimeout(() => {
@@ -104,28 +80,32 @@ export function Composer({
           className="max-h-44 min-h-20 resize-none border-0 px-3 py-2.5 shadow-none focus-visible:ring-0"
         />
         <div className="flex items-center justify-between border-t px-2 py-1.5">
-          <div className="flex items-center gap-0.5">
-            <ComposerIconButton label="Add attachment" disabled>
-              <Paperclip className="size-4" />
-            </ComposerIconButton>
-            <ComposerIconButton
-              label="Mention someone"
-              onClick={() => insertSnippet("@")}
-            >
-              <AtSign className="size-4" />
-            </ComposerIconButton>
-            <ComposerIconButton
-              label="Add emoji"
-              onClick={() => insertSnippet("✅")}
-            >
-              <Smile className="size-4" />
-            </ComposerIconButton>
-            <ComposerIconButton
-              label="Hand off to an agent"
-              onClick={() => insertSnippet("@ds ")}
-            >
-              <Zap className="size-4" />
-            </ComposerIconButton>
+          <div className="flex min-w-0 items-center gap-2">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  aria-label="Ask DS"
+                  aria-pressed={handoff}
+                  onClick={insertDsMention}
+                  className={cn(
+                    "px-2 font-semibold text-muted-foreground",
+                    handoff &&
+                      "bg-violet-50 text-violet-700 hover:bg-violet-100"
+                  )}
+                >
+                  @ds
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Ask DS</TooltipContent>
+            </Tooltip>
+            {handoff ? (
+              <span className="hidden rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 sm:inline">
+                DS will be asked
+              </span>
+            ) : null}
           </div>
           <Button
             type="submit"

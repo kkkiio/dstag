@@ -1,9 +1,5 @@
 import type {
-  AgentSessionView,
-  ApprovalStatus,
-  AssignmentView,
   ConversationItem,
-  ReactionView,
   ThreadView,
   WorkspaceViewModel
 } from "../types/workspace.js"
@@ -15,7 +11,6 @@ export interface CreateUserThreadInput {
   authorId: string
   body: string
   createdAtLabel: string
-  sourceLabel?: string
 }
 
 export interface CreateUserReplyInput {
@@ -27,37 +22,11 @@ export interface CreateUserReplyInput {
   createdAtLabel: string
 }
 
-export interface ResolveApprovalInput {
-  channelId: string
-  threadId: string
-  itemId: string
-  resolution: Exclude<ApprovalStatus, "pending">
-  actorName: string
-  replyId: string
-  createdAtLabel: string
-}
-
-export interface AgentStatusItem {
-  id: string
-  label: string
-  detail: string
-  tone: "healthy" | "active" | "waiting" | "attention" | "idle"
-  assignmentId?: string
-  channelId?: string
-  threadId?: string
-}
-
-/**
- * Creates a local Thread whose root display item is a human Trigger projection.
- * The input identifiers are supplied by the caller so tests and id allocation remain deterministic.
- */
+/** Creates a local Thread whose root display item is a human Trigger projection. */
 export function createUserThread(input: CreateUserThreadInput): ThreadView {
-  const sourceLabel = input.sourceLabel ?? "dschat"
-
   return {
     id: input.id,
     channelId: input.channelId,
-    sourceLabel,
     status: "active",
     root: {
       id: input.itemId,
@@ -66,11 +35,10 @@ export function createUserThread(input: CreateUserThreadInput): ThreadView {
       authorId: input.authorId,
       createdAtLabel: input.createdAtLabel,
       body: input.body,
-      kind: "trigger",
-      sourceLabel
+      kind: "trigger"
     },
     replies: [],
-    subscriberTicketIds: []
+    agentDetails: []
   }
 }
 
@@ -83,25 +51,18 @@ export function createUserReply(input: CreateUserReplyInput): ConversationItem {
     authorId: input.authorId,
     createdAtLabel: input.createdAtLabel,
     body: input.body,
-    kind: "trigger",
-    sourceLabel: "dschat"
+    kind: "trigger"
   }
 }
 
-const AGENT_HANDLE_PATTERN = /(^|\s)@(ds|router|devin)\b/i
+const AGENT_HANDLE_PATTERN = /(^|\s)@ds\b/i
 
 /**
  * Returns whether composer text explicitly hands work to an agent.
- * `@ds` is the primary handoff handle; `@router` and `@devin` remain
- * recognized only as backwards-compatible input.
+ * `@ds` is the only user-facing handoff handle.
  */
 export function shouldHandoffToAgent(text: string): boolean {
-  const normalized = text.trim().toLowerCase()
-  return (
-    AGENT_HANDLE_PATTERN.test(normalized) ||
-    normalized.startsWith("/assign") ||
-    normalized.startsWith("/agent")
-  )
+  return AGENT_HANDLE_PATTERN.test(text.trim())
 }
 
 /** Clears unread and mention counts for the selected Channel while leaving all other state unchanged. */
@@ -161,67 +122,7 @@ export function appendReply(
   }
 }
 
-function nextReactions(
-  reactions: ReactionView[],
-  emoji: string
-): ReactionView[] {
-  const existing = reactions.find((reaction) => reaction.emoji === emoji)
-  if (!existing) {
-    return [...reactions, { emoji, count: 1, active: true }]
-  }
-
-  return reactions
-    .map((reaction) =>
-      reaction.emoji === emoji
-        ? {
-            ...reaction,
-            count: reaction.active ? reaction.count - 1 : reaction.count + 1,
-            active: !reaction.active
-          }
-        : reaction
-    )
-    .filter((reaction) => reaction.count > 0)
-}
-
-function toggleItemReaction(
-  item: ConversationItem,
-  itemId: string,
-  emoji: string
-): ConversationItem {
-  if (item.id !== itemId) return item
-
-  return {
-    ...item,
-    reactions: nextReactions(item.reactions ?? [], emoji)
-  }
-}
-
-/** Toggles the current user's reaction on a root or reply display item. */
-export function toggleReaction(
-  workspace: WorkspaceViewModel,
-  channelId: string,
-  itemId: string,
-  emoji: string
-): WorkspaceViewModel {
-  const threads = workspace.threadsByChannel[channelId]
-  if (!threads) return workspace
-
-  return {
-    ...workspace,
-    threadsByChannel: {
-      ...workspace.threadsByChannel,
-      [channelId]: threads.map((thread) => ({
-        ...thread,
-        root: toggleItemReaction(thread.root, itemId, emoji),
-        replies: thread.replies.map((reply) =>
-          toggleItemReaction(reply, itemId, emoji)
-        )
-      }))
-    }
-  }
-}
-
-/** Filters Threads by message text or domain reference ids using a case-insensitive substring match. */
+/** Filters Threads by user-facing message text using a case-insensitive substring match. */
 export function filterThreads(
   threads: ThreadView[],
   query: string
@@ -229,191 +130,12 @@ export function filterThreads(
   const normalized = query.trim().toLowerCase()
   if (!normalized) return threads
 
-  const matches = (item: ConversationItem) => {
-    const refs = Object.values(item.domainRefs ?? {})
-    return [item.body, item.kind, item.sourceLabel, ...refs].some((value) =>
-      Boolean(value?.toLowerCase().includes(normalized))
-    )
-  }
+  const matches = (item: ConversationItem) =>
+    item.body.toLowerCase().includes(normalized)
 
   return threads.filter(
     (thread) => matches(thread.root) || thread.replies.some(matches)
   )
-}
-
-function assignmentTone(assignment: AssignmentView): AgentStatusItem["tone"] {
-  if (assignment.reportState === "waiting") return "waiting"
-  if (
-    assignment.reportState === "blocked" ||
-    assignment.reportState === "failed"
-  ) {
-    return "attention"
-  }
-  if (assignment.reportState === "dropped" || assignment.state === "ended") {
-    return "idle"
-  }
-  return "active"
-}
-
-function sessionTone(session: AgentSessionView): AgentStatusItem["tone"] {
-  if (session.status === "running") return "healthy"
-  if (session.status === "waiting") return "waiting"
-  if (session.status === "failed") return "attention"
-  return "idle"
-}
-
-/**
- * Builds compact status-strip rows from AgentSessions and their current Assignments.
- * At most two assignment rows are included so the horizontal strip remains glanceable.
- */
-export function buildAgentStatusItems(
-  agentSessions: AgentSessionView[],
-  assignments: AssignmentView[]
-): AgentStatusItem[] {
-  const router = agentSessions.find((session) => session.role === "router")
-  const routerItems: AgentStatusItem[] = router
-    ? [
-        {
-          id: router.id,
-          label: `Router ${router.status}`,
-          detail: router.summary,
-          tone: sessionTone(router)
-        }
-      ]
-    : []
-
-  const assignmentItems = assignments
-    .filter((assignment) => assignment.state !== "ended")
-    .slice(0, 2)
-    .map((assignment) => ({
-      id: assignment.id,
-      label: `${assignment.ticketId} ${assignment.reportState ?? assignment.state}`,
-      detail: assignment.reportSummary,
-      tone: assignmentTone(assignment),
-      assignmentId: assignment.id,
-      channelId: assignment.channelId,
-      threadId: assignment.threadId
-    }))
-
-  return [...routerItems, ...assignmentItems].slice(0, 3)
-}
-
-/** Counts Assignments whose latest report is waiting on a human decision. */
-export function countWaitingAssignments(assignments: AssignmentView[]): number {
-  return assignments.filter(
-    (assignment) =>
-      assignment.state !== "ended" && assignment.reportState === "waiting"
-  ).length
-}
-
-function updateApprovalOnItem(
-  item: ConversationItem,
-  input: ResolveApprovalInput
-): ConversationItem {
-  if (item.id !== input.itemId || !item.approval) return item
-
-  return {
-    ...item,
-    approval: {
-      ...item.approval,
-      status: input.resolution,
-      resolutionLabel: `${input.actorName} ${input.resolution} at ${input.createdAtLabel}`
-    }
-  }
-}
-
-/**
- * Resolves a pending Mandate approval, appends a Router update, and projects the matching Assignment/session state.
- * Returns the input workspace unchanged when the approval is missing or has already been resolved.
- */
-export function resolveApproval(
-  workspace: WorkspaceViewModel,
-  input: ResolveApprovalInput
-): WorkspaceViewModel {
-  const threads = workspace.threadsByChannel[input.channelId]
-  const thread = threads?.find((candidate) => candidate.id === input.threadId)
-  if (!thread) return workspace
-
-  const item =
-    thread.root.id === input.itemId
-      ? thread.root
-      : thread.replies.find((reply) => reply.id === input.itemId)
-  if (!item?.approval || item.approval.status !== "pending") return workspace
-
-  const approved = input.resolution === "approved"
-  const assignment = workspace.assignments.find(
-    (candidate) => candidate.id === item.approval?.assignmentId
-  )
-  const assignmentSummary = approved
-    ? "Approved — execution started"
-    : `Rejected by ${input.actorName}`
-  const resolutionReply: ConversationItem = {
-    id: input.replyId,
-    channelId: input.channelId,
-    threadId: input.threadId,
-    authorId: "router",
-    createdAtLabel: input.createdAtLabel,
-    body: approved
-      ? `${input.actorName} approved this request. Work on ${item.approval.ticketId} has started.`
-      : `${input.actorName} rejected this request. Work on ${item.approval.ticketId} will not proceed.`,
-    kind: "mandate",
-    sourceLabel: item.sourceLabel,
-    domainRefs: {
-      ...item.domainRefs,
-      ticketId: item.approval.ticketId,
-      assignmentId: item.approval.assignmentId
-    }
-  }
-
-  const nextThreads = (threads ?? []).map((candidate) => {
-    if (candidate.id !== input.threadId) return candidate
-
-    return {
-      ...candidate,
-      root: updateApprovalOnItem(candidate.root, input),
-      replies: [
-        ...candidate.replies.map((reply) => updateApprovalOnItem(reply, input)),
-        resolutionReply
-      ]
-    }
-  })
-
-  return {
-    ...workspace,
-    threadsByChannel: {
-      ...workspace.threadsByChannel,
-      [input.channelId]: nextThreads
-    },
-    assignments: workspace.assignments.map((candidate) => {
-      if (candidate.id !== item.approval?.assignmentId) return candidate
-
-      return approved
-        ? {
-            ...candidate,
-            state: "running",
-            reportState: "progress",
-            reportSummary: assignmentSummary
-          }
-        : {
-            ...candidate,
-            state: "ended",
-            reportState: "dropped",
-            reportSummary: assignmentSummary
-          }
-    }),
-    agentSessions: workspace.agentSessions.map((session) => {
-      if (!assignment || session.id !== assignment.agentSessionId) {
-        return session
-      }
-
-      return {
-        ...session,
-        status: approved ? "running" : "idle",
-        summary: assignmentSummary,
-        currentAssignmentId: approved ? assignment.id : undefined
-      }
-    })
-  }
 }
 
 export interface ReadBaseline {
@@ -437,15 +159,12 @@ export interface PendingSend {
 
 /**
  * Client-local state layered on top of the polled server workspace.
- * Reactions, read markers, and approval resolutions are presentation-only
- * until the backend owns them; pending sends are dropped once the server
- * returns the confirmed Trigger or Thread.
+ * Read markers are presentation-only until the backend owns them; pending
+ * sends are dropped once the server returns the confirmed Trigger or Thread.
  */
 export interface LocalOverlay {
   pendingSends: PendingSend[]
   readBaselines: Record<string, ReadBaseline>
-  resolutions: ResolveApprovalInput[]
-  reactionOverrides: Record<string, ReactionView[]>
 }
 
 /** Combined workspace snapshot plus the local overlay applied on top of it. */
@@ -456,16 +175,12 @@ export interface WorkspaceSyncState {
 
 export const emptyWorkspace: WorkspaceViewModel = {
   channels: [],
-  threadsByChannel: {},
-  agentSessions: [],
-  assignments: []
+  threadsByChannel: {}
 }
 
 export const emptyOverlay: LocalOverlay = {
   pendingSends: [],
-  readBaselines: {},
-  resolutions: [],
-  reactionOverrides: {}
+  readBaselines: {}
 }
 
 export const initialSyncState: WorkspaceSyncState = {
@@ -473,10 +188,7 @@ export const initialSyncState: WorkspaceSyncState = {
   overlay: emptyOverlay
 }
 
-/**
- * Queues an optimistic send and immediately reflects it in the workspace.
- * The send is confirmed or rolled back once the POST resolves.
- */
+/** Queues an optimistic send and immediately reflects it in the workspace. */
 export function queuePendingSend(
   sync: WorkspaceSyncState,
   send: PendingSend
@@ -495,21 +207,26 @@ export function queuePendingSend(
   }
 }
 
+function serverItemId(triggerId: string): string {
+  return triggerId.startsWith("trigger-") ? triggerId : `trigger-${triggerId}`
+}
+
 function renamePendingSend(
   send: PendingSend,
   result: { threadId: string; triggerId: string }
 ): PendingSend {
+  const itemId = serverItemId(result.triggerId)
   return {
     ...send,
     threadId: result.threadId,
-    item: { ...send.item, id: result.triggerId, threadId: result.threadId },
+    item: { ...send.item, id: itemId, threadId: result.threadId },
     optimisticThread: send.optimisticThread
       ? {
           ...send.optimisticThread,
           id: result.threadId,
           root: {
             ...send.optimisticThread.root,
-            id: result.triggerId,
+            id: itemId,
             threadId: result.threadId
           }
         }
@@ -532,6 +249,7 @@ export function confirmPendingSend(
   )
   if (!send) return sync
 
+  const itemId = serverItemId(result.triggerId)
   let workspace = sync.workspace
   if (send.kind === "thread") {
     const threads = workspace.threadsByChannel[send.channelId] ?? []
@@ -546,7 +264,7 @@ export function confirmPendingSend(
                 id: result.threadId,
                 root: {
                   ...thread.root,
-                  id: result.triggerId,
+                  id: itemId,
                   threadId: result.threadId
                 }
               }
@@ -565,9 +283,7 @@ export function confirmPendingSend(
             ? {
                 ...thread,
                 replies: thread.replies.map((reply) =>
-                  reply.id === send.item.id
-                    ? { ...reply, id: result.triggerId }
-                    : reply
+                  reply.id === send.item.id ? { ...reply, id: itemId } : reply
                 )
               }
             : thread
@@ -671,72 +387,10 @@ export function recordChannelRead(
   }
 }
 
-function findItem(
-  workspace: WorkspaceViewModel,
-  channelId: string,
-  itemId: string
-): ConversationItem | undefined {
-  for (const thread of workspace.threadsByChannel[channelId] ?? []) {
-    if (thread.root.id === itemId) return thread.root
-    const reply = thread.replies.find((candidate) => candidate.id === itemId)
-    if (reply) return reply
-  }
-  return undefined
-}
-
-/** Toggles a reaction in the workspace and records the outcome as a local overlay. */
-export function toggleReactionWithOverlay(
-  sync: WorkspaceSyncState,
-  channelId: string,
-  itemId: string,
-  emoji: string
-): WorkspaceSyncState {
-  const workspace = toggleReaction(sync.workspace, channelId, itemId, emoji)
-  const item = findItem(workspace, channelId, itemId)
-  if (!item) return { workspace, overlay: sync.overlay }
-
-  return {
-    workspace,
-    overlay: {
-      ...sync.overlay,
-      reactionOverrides: {
-        ...sync.overlay.reactionOverrides,
-        [itemId]: item.reactions ?? []
-      }
-    }
-  }
-}
-
-/**
- * Applies a local approval resolution and records it for replay over polled
- * data, keeping the approval card resolved until the server catches up.
- */
-export function resolveApprovalWithOverlay(
-  sync: WorkspaceSyncState,
-  input: ResolveApprovalInput
-): WorkspaceSyncState {
-  const workspace = resolveApproval(sync.workspace, input)
-  if (workspace === sync.workspace) return sync
-
-  return {
-    workspace,
-    overlay: {
-      ...sync.overlay,
-      resolutions: [...sync.overlay.resolutions, input]
-    }
-  }
-}
-
-function withReactionOverride(item: ConversationItem, overlay: LocalOverlay) {
-  const override = overlay.reactionOverrides[item.id]
-  return override === undefined ? item : { ...item, reactions: override }
-}
-
 /**
  * Merges a freshly polled workspace with the local overlay.
- * Read baselines, optimistic sends, reaction toggles, and approval resolutions
- * are re-applied on top of server data; confirmed sends are dropped once the
- * server contains them so nothing is duplicated.
+ * Read baselines and optimistic sends are re-applied on top of server data;
+ * confirmed sends are dropped once the server contains them so nothing is duplicated.
  */
 export function reconcileWorkspace(
   server: WorkspaceViewModel,
@@ -790,33 +444,8 @@ export function reconcileWorkspace(
     workspace = appendReply(workspace, send.channelId, send.threadId, send.item)
   }
 
-  const resolutions: ResolveApprovalInput[] = []
-  for (const input of overlay.resolutions) {
-    const next = resolveApproval(workspace, input)
-    if (next !== workspace) {
-      workspace = next
-      resolutions.push(input)
-    }
-  }
-
-  workspace = {
-    ...workspace,
-    threadsByChannel: Object.fromEntries(
-      Object.entries(workspace.threadsByChannel).map(([channelId, threads]) => [
-        channelId,
-        threads.map((thread) => ({
-          ...thread,
-          root: withReactionOverride(thread.root, overlay),
-          replies: thread.replies.map((reply) =>
-            withReactionOverride(reply, overlay)
-          )
-        }))
-      ])
-    )
-  }
-
   return {
     workspace,
-    overlay: { ...overlay, pendingSends, resolutions }
+    overlay: { ...overlay, pendingSends }
   }
 }

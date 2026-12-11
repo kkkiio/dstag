@@ -1,5 +1,9 @@
 import { assert, layer } from "@effect/vitest"
-import { RouterEvaluator, type WorkspaceDto } from "@dstag/control-plane"
+import {
+  RouterEvaluator,
+  type ChannelSettings,
+  type WorkspaceDto
+} from "@dstag/control-plane"
 import { PgliteClient } from "@effect/sql-pglite"
 import type { PGlite } from "@electric-sql/pglite"
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
@@ -19,11 +23,14 @@ import { serverSchemaSql } from "./schema.js"
 
 const SharedSqlLive = migratedPgliteLayer(serverSchemaSql)
 
+const evaluationInstructions: Array<string | undefined> = []
+
 const acceptingEvaluator = Layer.succeed(
   RouterEvaluator,
   RouterEvaluator.of({
-    evaluate: (input) =>
-      Effect.succeed({
+    evaluate: (input) => {
+      evaluationInstructions.push(input.instruction)
+      return Effect.succeed({
         responseText: JSON.stringify({
           kind: "accept",
           title: "Investigate the failed deploy",
@@ -52,6 +59,7 @@ const acceptingEvaluator = Layer.succeed(
           }
         ]
       })
+    }
   })
 )
 
@@ -133,6 +141,27 @@ const postJson = Effect.fnUntraced(function* <A>(
   return { status: response.status, body }
 })
 
+const patchJson = Effect.fnUntraced(function* <A>(
+  url: string,
+  payload: unknown,
+  headers: Record<string, string> = {}
+) {
+  const response = yield* Effect.tryPromise({
+    try: () =>
+      fetch(url, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(payload)
+      }),
+    catch: (cause) => cause
+  })
+  const body = (yield* Effect.tryPromise({
+    try: () => response.json(),
+    catch: (cause) => cause
+  })) as A
+  return { status: response.status, body }
+})
+
 const smtpCapture = Effect.acquireRelease(
   Effect.tryPromise({
     try: async () => {
@@ -176,11 +205,12 @@ layer(SharedSqlLive, { excludeTestServices: true })(
   "server end-to-end loop",
   (it) => {
     it.effect(
-      "turns a dschat message into a finished assignment visible in the workspace",
+      "turns a @ds handoff into restrained thread details without exposing operations",
       () =>
         Effect.scoped(
           Effect.gen(function* () {
             yield* resetTestDatabase
+            evaluationInstructions.length = 0
             const sql = yield* SqlClient.SqlClient
             const context = yield* Layer.build(
               makeServerLayer(testConfig(), {
@@ -198,20 +228,14 @@ layer(SharedSqlLive, { excludeTestServices: true })(
             })
             assert.strictEqual(health, 204)
 
-            const authStatus = yield* getJson<{ readonly enabled: boolean }>(
-              `${baseUrl}/api/auth-status`
+            const settings = yield* patchJson<ChannelSettings>(
+              `${baseUrl}/api/channels/general/settings`,
+              { presentation: { agentDetailVisibility: "thread" } }
             )
-            assert.strictEqual(authStatus.status, 200)
-            assert.deepStrictEqual(authStatus.body, { enabled: false })
-
-            const seeded = yield* getJson<WorkspaceDto>(
-              `${baseUrl}/api/workspace`
-            )
-            assert.strictEqual(seeded.status, 200)
-            assert.strictEqual(seeded.body.channels.length, 5)
-            assert.deepStrictEqual(
-              seeded.body.channels.map((channel) => channel.name),
-              ["general", "agents", "incidents", "design", "deployments"]
+            assert.strictEqual(settings.status, 200)
+            assert.strictEqual(
+              settings.body.presentation.agentDetailVisibility,
+              "thread"
             )
 
             const posted = yield* postJson<{
@@ -222,16 +246,20 @@ layer(SharedSqlLive, { excludeTestServices: true })(
             })
             assert.strictEqual(posted.status, 200)
             const threadId = posted.body.threadId
-            assert.match(threadId, /^[1-9]\d*$/)
-            assert.match(posted.body.triggerId, /^[1-9]\d*$/)
 
             const workspace = yield* Effect.gen(function* () {
               for (let attempt = 0; attempt < 400; attempt++) {
                 const result = yield* getJson<WorkspaceDto>(
                   `${baseUrl}/api/workspace`
                 )
-                const assignment = result.body.assignments[0]
-                if (assignment !== undefined && assignment.state === "ended") {
+                const thread = (result.body.threadsByChannel["1"] ?? []).find(
+                  (candidate) => candidate.id === threadId
+                )
+                if (
+                  thread?.agentDetails.some(
+                    (detail) => detail.tone === "success"
+                  )
+                ) {
                   return result.body
                 }
                 yield* Effect.sleep("10 millis")
@@ -242,18 +270,12 @@ layer(SharedSqlLive, { excludeTestServices: true })(
               return final.body
             })
 
-            const assignment = workspace.assignments[0]
-            assert.strictEqual(assignment?.state, "ended")
-            assert.strictEqual(assignment?.reportState, "ready")
-            assert.strictEqual(
-              assignment?.reportSummary,
-              'Completed "Investigate the failed deploy"'
-            )
-            assert.strictEqual(assignment?.threadId, threadId)
-            assert.strictEqual(
-              assignment?.mandateScope,
-              "Investigate the failed deploy and report the cause"
-            )
+            const operationalSurface = workspace as unknown as Record<
+              string,
+              unknown
+            >
+            assert.strictEqual(operationalSurface.assignments, undefined)
+            assert.strictEqual(operationalSurface.agentSessions, undefined)
 
             const thread = (workspace.threadsByChannel["1"] ?? []).find(
               (candidate) => candidate.id === threadId
@@ -262,14 +284,28 @@ layer(SharedSqlLive, { excludeTestServices: true })(
               thread?.root.body,
               "@ds the deploy failed, please investigate"
             )
-            const itemKinds = [
-              thread?.root.kind,
-              ...(thread?.replies.map((item) => item.kind) ?? [])
-            ]
-            assert.deepStrictEqual(itemKinds, ["trigger"])
-
-            const roles = workspace.agentSessions.map((session) => session.role)
-            assert.includeMembers(roles, ["router", "worker"])
+            assert.deepStrictEqual(
+              [
+                thread?.root.kind,
+                ...(thread?.replies.map((item) => item.kind) ?? [])
+              ],
+              ["trigger", "outbox", "outbox"]
+            )
+            assert.deepStrictEqual(
+              thread?.replies.map((item) => item.authorId),
+              ["ds", "ds"]
+            )
+            assert.deepStrictEqual(
+              thread?.replies.map((item) => item.body),
+              [
+                'I\'ll look into "Investigate the failed deploy" and report back here.',
+                'Completed "Investigate the failed deploy"'
+              ]
+            )
+            assert.deepStrictEqual(
+              thread?.agentDetails.map((detail) => detail.label),
+              ["DS finished work"]
+            )
 
             const reply = yield* postJson<{
               readonly threadId: string
@@ -281,6 +317,307 @@ layer(SharedSqlLive, { excludeTestServices: true })(
             assert.strictEqual(reply.body.threadId, threadId)
           })
         )
+    )
+
+    it.effect("keeps thread agent details hidden by default", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* resetTestDatabase
+          evaluationInstructions.length = 0
+          const sql = yield* SqlClient.SqlClient
+          const context = yield* Layer.build(
+            makeServerLayer(testConfig(), {
+              sqlLayer: Layer.succeed(SqlClient.SqlClient, sql),
+              evaluatorLayer: acceptingEvaluator,
+              workerLayer: localWorkerLayer()
+            })
+          )
+          const server = Context.get(context, HttpServer.HttpServer)
+          const baseUrl = `http://127.0.0.1:${serverPort(server)}`
+
+          const posted = yield* postJson<{
+            readonly threadId: string
+            readonly triggerId: string
+          }>(`${baseUrl}/api/channels/general/messages`, {
+            text: "@ds the deploy failed, please investigate"
+          })
+          assert.strictEqual(posted.status, 200)
+
+          for (let attempt = 0; attempt < 200; attempt++) {
+            if (evaluationInstructions.length > 0) break
+            yield* Effect.sleep("10 millis")
+          }
+          assert.strictEqual(evaluationInstructions.length, 1)
+
+          const workspace = yield* getJson<WorkspaceDto>(
+            `${baseUrl}/api/workspace`
+          )
+          const thread = (workspace.body.threadsByChannel["1"] ?? []).find(
+            (candidate) => candidate.id === posted.body.threadId
+          )
+          assert.deepStrictEqual(thread?.agentDetails, [])
+        })
+      )
+    )
+
+    it.effect("does not evaluate plain messages without @ds", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* resetTestDatabase
+          evaluationInstructions.length = 0
+          const sql = yield* SqlClient.SqlClient
+          const context = yield* Layer.build(
+            makeServerLayer(testConfig(), {
+              sqlLayer: Layer.succeed(SqlClient.SqlClient, sql),
+              evaluatorLayer: acceptingEvaluator,
+              workerLayer: localWorkerLayer()
+            })
+          )
+          const server = Context.get(context, HttpServer.HttpServer)
+          const baseUrl = `http://127.0.0.1:${serverPort(server)}`
+
+          const posted = yield* postJson<{
+            readonly threadId: string
+            readonly triggerId: string
+          }>(`${baseUrl}/api/channels/general/messages`, {
+            text: "plain message without a handoff"
+          })
+          assert.strictEqual(posted.status, 200)
+          yield* Effect.sleep("120 millis")
+
+          const evalCount = yield* sql<{ readonly count: number }>`
+            SELECT COUNT(*)::int AS count FROM evals
+          `
+          assert.strictEqual(evalCount[0]?.count, 0)
+          assert.deepStrictEqual(evaluationInstructions, [])
+        })
+      )
+    )
+
+    it.effect(
+      "exposes defaults and persists channel-scoped router settings",
+      () =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            yield* resetTestDatabase
+            const sql = yield* SqlClient.SqlClient
+            const context = yield* Layer.build(
+              makeServerLayer(testConfig(), {
+                sqlLayer: Layer.succeed(SqlClient.SqlClient, sql),
+                evaluatorLayer: acceptingEvaluator,
+                workerLayer: localWorkerLayer()
+              })
+            )
+            const server = Context.get(context, HttpServer.HttpServer)
+            const baseUrl = `http://127.0.0.1:${serverPort(server)}`
+
+            const initial = yield* getJson<ChannelSettings>(
+              `${baseUrl}/api/channels/general/settings`
+            )
+            assert.strictEqual(initial.status, 200)
+            assert.deepStrictEqual(initial.body, {
+              router: { enabled: true, prompt: "" },
+              presentation: { agentDetailVisibility: "hidden" }
+            })
+
+            const updated = yield* patchJson<ChannelSettings>(
+              `${baseUrl}/api/channels/general/settings`,
+              {
+                router: {
+                  enabled: false,
+                  prompt: "Prefer concise operational summaries."
+                },
+                presentation: { agentDetailVisibility: "thread" }
+              }
+            )
+            assert.strictEqual(updated.status, 200)
+            assert.deepStrictEqual(updated.body, {
+              router: {
+                enabled: false,
+                prompt: "Prefer concise operational summaries."
+              },
+              presentation: { agentDetailVisibility: "thread" }
+            })
+
+            const persisted = yield* getJson<ChannelSettings>(
+              `${baseUrl}/api/channels/general/settings`
+            )
+            assert.deepStrictEqual(persisted.body, updated.body)
+
+            const partial = yield* patchJson<ChannelSettings>(
+              `${baseUrl}/api/channels/general/settings`,
+              { router: { enabled: true } }
+            )
+            assert.strictEqual(partial.status, 200)
+            assert.strictEqual(partial.body.router.enabled, true)
+            assert.strictEqual(
+              partial.body.router.prompt,
+              "Prefer concise operational summaries."
+            )
+            assert.strictEqual(
+              partial.body.presentation.agentDetailVisibility,
+              "thread"
+            )
+          })
+        )
+    )
+
+    it.effect("does not evaluate @ds when the channel router is disabled", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* resetTestDatabase
+          evaluationInstructions.length = 0
+          const sql = yield* SqlClient.SqlClient
+          const context = yield* Layer.build(
+            makeServerLayer(testConfig(), {
+              sqlLayer: Layer.succeed(SqlClient.SqlClient, sql),
+              evaluatorLayer: acceptingEvaluator,
+              workerLayer: localWorkerLayer()
+            })
+          )
+          const server = Context.get(context, HttpServer.HttpServer)
+          const baseUrl = `http://127.0.0.1:${serverPort(server)}`
+
+          const updated = yield* patchJson<ChannelSettings>(
+            `${baseUrl}/api/channels/general/settings`,
+            { router: { enabled: false } }
+          )
+          assert.strictEqual(updated.status, 200)
+          const posted = yield* postJson<{
+            readonly threadId: string
+            readonly triggerId: string
+          }>(`${baseUrl}/api/channels/general/messages`, {
+            text: "@ds please investigate the failed deploy"
+          })
+          assert.strictEqual(posted.status, 200)
+          let decisionKinds: ReadonlyArray<{ readonly kind: string }> = []
+          for (let attempt = 0; attempt < 200; attempt++) {
+            decisionKinds = yield* sql<{ readonly kind: string }>`
+              SELECT kind FROM decisions ORDER BY id
+            `
+            if (decisionKinds.length > 0) break
+            yield* Effect.sleep("10 millis")
+          }
+          assert.deepStrictEqual(decisionKinds, [{ kind: "ignore" }])
+          const workCounts = yield* sql<{
+            readonly tickets: number
+            readonly assignments: number
+          }>`
+            SELECT
+              (SELECT COUNT(*)::int FROM tickets) AS tickets,
+              (SELECT COUNT(*)::int FROM assignments) AS assignments
+          `
+          assert.deepStrictEqual(workCounts[0], { tickets: 0, assignments: 0 })
+          assert.deepStrictEqual(evaluationInstructions, [])
+        })
+      )
+    )
+
+    it.effect("passes the channel router prompt into evaluation", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* resetTestDatabase
+          evaluationInstructions.length = 0
+          const sql = yield* SqlClient.SqlClient
+          const context = yield* Layer.build(
+            makeServerLayer(testConfig(), {
+              sqlLayer: Layer.succeed(SqlClient.SqlClient, sql),
+              evaluatorLayer: acceptingEvaluator,
+              workerLayer: localWorkerLayer()
+            })
+          )
+          const server = Context.get(context, HttpServer.HttpServer)
+          const baseUrl = `http://127.0.0.1:${serverPort(server)}`
+
+          const updated = yield* patchJson<ChannelSettings>(
+            `${baseUrl}/api/channels/general/settings`,
+            {
+              router: {
+                prompt: "Prefer concise operational summaries."
+              }
+            }
+          )
+          assert.strictEqual(updated.status, 200)
+          const posted = yield* postJson<{
+            readonly threadId: string
+            readonly triggerId: string
+          }>(`${baseUrl}/api/channels/general/messages`, {
+            text: "@ds please investigate the failed deploy"
+          })
+          assert.strictEqual(posted.status, 200)
+
+          for (let attempt = 0; attempt < 200; attempt++) {
+            if (evaluationInstructions.length > 0) break
+            yield* Effect.sleep("10 millis")
+          }
+          assert.strictEqual(evaluationInstructions.length, 1)
+          assert.match(
+            evaluationInstructions[0] ?? "",
+            /Prefer concise operational summaries\./
+          )
+        })
+      )
+    )
+
+    it.effect("toggles reactions on user-facing conversation items", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* resetTestDatabase
+          const sql = yield* SqlClient.SqlClient
+          const context = yield* Layer.build(
+            makeServerLayer(testConfig(), {
+              sqlLayer: Layer.succeed(SqlClient.SqlClient, sql),
+              evaluatorLayer: acceptingEvaluator,
+              workerLayer: localWorkerLayer()
+            })
+          )
+          const server = Context.get(context, HttpServer.HttpServer)
+          const baseUrl = `http://127.0.0.1:${serverPort(server)}`
+
+          const posted = yield* postJson<{
+            readonly threadId: string
+            readonly triggerId: string
+          }>(`${baseUrl}/api/channels/general/messages`, {
+            text: "plain message without a handoff"
+          })
+          assert.strictEqual(posted.status, 200)
+          const itemId = `trigger-${posted.body.triggerId}`
+
+          const added = yield* postJson<{
+            readonly itemId: string
+            readonly reactions: ReadonlyArray<{
+              readonly emoji: string
+              readonly count: number
+              readonly active?: boolean
+            }>
+          }>(`${baseUrl}/api/conversation-items/${itemId}/reactions/toggle`, {
+            emoji: "✅"
+          })
+          assert.strictEqual(added.status, 200)
+          assert.deepStrictEqual(added.body.reactions, [
+            { emoji: "✅", count: 1, active: true }
+          ])
+
+          const workspace = yield* getJson<WorkspaceDto>(
+            `${baseUrl}/api/workspace`
+          )
+          const thread = (workspace.body.threadsByChannel["1"] ?? []).find(
+            (candidate) => candidate.id === posted.body.threadId
+          )
+          assert.deepStrictEqual(thread?.root.reactions, [
+            { emoji: "✅", count: 1, active: true }
+          ])
+
+          const removed = yield* postJson<{
+            readonly itemId: string
+            readonly reactions: ReadonlyArray<unknown>
+          }>(`${baseUrl}/api/conversation-items/${itemId}/reactions/toggle`, {
+            emoji: "✅"
+          })
+          assert.strictEqual(removed.status, 200)
+          assert.deepStrictEqual(removed.body.reactions, [])
+        })
+      )
     )
 
     it.effect("returns a typed error for an unknown channel", () =>

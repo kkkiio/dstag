@@ -1,5 +1,27 @@
 /// <reference types="vite/client" />
 
+export type AgentDetailVisibility = "hidden" | "thread"
+
+export interface ChannelSettingsDto {
+  router: {
+    enabled: boolean
+    prompt: string
+  }
+  presentation: {
+    agentDetailVisibility: AgentDetailVisibility
+  }
+}
+
+export interface ChannelSettingsPatch {
+  router?: {
+    enabled?: boolean
+    prompt?: string
+  }
+  presentation?: {
+    agentDetailVisibility?: AgentDetailVisibility
+  }
+}
+
 export interface ChannelDto {
   id: string
   name: string
@@ -8,31 +30,13 @@ export interface ChannelDto {
   memberCount: number
   unreadCount: number
   mentionCount: number
-  sourceLabels: string[]
+  settings: ChannelSettingsDto
 }
 
-export interface ApprovalDto {
-  id: string
-  title: string
-  summary: string
-  risk: "low" | "medium" | "high"
-  actions: string[]
-  expiresIn: string
-  mandateScope: string
-  ticketId: string
-  assignmentId: string
-  status: "pending" | "approved" | "rejected"
-  resolutionLabel?: string
-}
-
-export interface DomainRefsDto {
-  sourceId?: string
-  evalId?: string
-  decisionId?: string
-  mandateId?: string
-  ticketId?: string
-  assignmentId?: string
-  outboxId?: string
+export interface ReactionDto {
+  emoji: string
+  count: number
+  active?: boolean
 }
 
 export interface ConversationItemDto {
@@ -42,56 +46,40 @@ export interface ConversationItemDto {
   authorId: string
   createdAt: string
   body: string
-  kind: "trigger" | "outbox" | "eval" | "decision" | "mandate" | "assignment"
-  sourceLabel?: string
-  domainRefs?: DomainRefsDto
-  approval?: ApprovalDto
+  kind: "trigger" | "outbox"
+  reactions?: ReactionDto[]
+}
+
+export interface ThreadAgentDetailDto {
+  id: string
+  createdAt: string
+  label: string
+  detail?: string
+  tone: "neutral" | "active" | "success" | "warning" | "error"
 }
 
 export interface ThreadDto {
   id: string
   channelId: string
-  sourceLabel: string
   status: "active" | "muted" | "closed"
   root: ConversationItemDto
   replies: ConversationItemDto[]
-  subscriberTicketIds: string[]
-}
-
-export interface AgentSessionDto {
-  id: string
-  channelId: string
-  displayName: string
-  role: "router" | "worker" | "watchdog"
-  status: "idle" | "running" | "waiting" | "ended" | "failed"
-  summary: string
-  currentAssignmentId?: string
-}
-
-export interface AssignmentDto {
-  id: string
-  ticketId: string
-  ticketTitle: string
-  agentSessionId: string
-  channelId: string
-  threadId: string
-  state: "pending" | "running" | "ended"
-  reportState?:
-    "progress" | "waiting" | "ready" | "blocked" | "failed" | "dropped"
-  reportSummary?: string
-  mandateScope?: string
+  agentDetails: ThreadAgentDetailDto[]
 }
 
 export interface WorkspaceDto {
   channels: ChannelDto[]
   threadsByChannel: Record<string, ThreadDto[]>
-  agentSessions: AgentSessionDto[]
-  assignments: AssignmentDto[]
 }
 
 export interface SendTriggerResult {
   threadId: string
   triggerId: string
+}
+
+export interface ToggleReactionResult {
+  itemId: string
+  reactions: ReactionDto[]
 }
 
 /** Error thrown when an API request fails, carrying the HTTP status when one was received. */
@@ -166,6 +154,29 @@ export const workspaceApi = {
     return request<SendTriggerResult>(
       `/api/threads/${encodeURIComponent(threadId)}/replies`,
       { method: "POST", body: JSON.stringify({ text }) }
+    )
+  },
+
+  toggleReaction(itemId: string, emoji: string): Promise<ToggleReactionResult> {
+    return request<ToggleReactionResult>(
+      `/api/conversation-items/${encodeURIComponent(itemId)}/reactions/toggle`,
+      { method: "POST", body: JSON.stringify({ emoji }) }
+    )
+  },
+
+  getChannelSettings(channelId: string): Promise<ChannelSettingsDto> {
+    return request<ChannelSettingsDto>(
+      `/api/channels/${encodeURIComponent(channelId)}/settings`
+    )
+  },
+
+  updateChannelSettings(
+    channelId: string,
+    patch: ChannelSettingsPatch
+  ): Promise<ChannelSettingsDto> {
+    return request<ChannelSettingsDto>(
+      `/api/channels/${encodeURIComponent(channelId)}/settings`,
+      { method: "PATCH", body: JSON.stringify(patch) }
     )
   }
 }

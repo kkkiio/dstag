@@ -1,28 +1,21 @@
-import type {
-  AgentSessionDto,
-  AssignmentDto,
-  ChannelDto,
-  ConversationItemDto,
-  ThreadDto,
-  WorkspaceDto
+import {
+  channelSettingsFromConfig,
+  type ChannelDto,
+  type ConversationItemDto,
+  type ThreadAgentDetailDto,
+  type ThreadDto,
+  type WorkspaceDto
 } from "@dstag/control-plane"
 import { Context, Effect, Layer } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
 
-const routerAuthor = "router"
+const routerAuthor = "ds"
 
 interface ChannelRow {
   readonly id: string
   readonly name: string
   readonly config: Record<string, unknown>
   readonly member_count: number
-}
-
-interface SourceRow {
-  readonly id: string
-  readonly channel_id: string
-  readonly type: string
-  readonly name: string
 }
 
 interface ThreadRow {
@@ -35,22 +28,14 @@ interface ThreadRow {
 interface TriggerRow {
   readonly id: string
   readonly thread_id: string
-  readonly source_id: string
   readonly actor: string | null
   readonly occurred_at: Date
   readonly content_snapshot: string
 }
 
-interface MandateRow {
-  readonly id: string
-  readonly decision_id: string
-  readonly scope: string
-}
-
 interface TicketRow {
   readonly id: string
   readonly decision_id: string
-  readonly channel_id: string
   readonly origin_thread_id: string
   readonly title: string
 }
@@ -58,36 +43,35 @@ interface TicketRow {
 interface AssignmentRow {
   readonly id: string
   readonly ticket_id: string
-  readonly agent_session_id: string | null
   readonly state: string
   readonly report_state: string | null
   readonly report_summary: string | null
+  readonly created_at: Date
+  readonly started_at: Date | null
+  readonly ended_at: Date | null
 }
 
-interface SubscriptionRow {
+interface DecisionRow {
+  readonly id: string
   readonly thread_id: string
-  readonly ticket_id: string
+  readonly kind: string
+  readonly reason: unknown
+  readonly decided_at: Date
 }
 
 interface OutboxRow {
   readonly id: string
   readonly thread_id: string
-  readonly ticket_id: string | null
-  readonly agent_session_id: string | null
-  readonly kind: string
   readonly content: string
-  readonly status: string
   readonly created_at: Date
 }
 
-interface AgentSessionRow {
-  readonly id: string
-  readonly channel_id: string
-  readonly alias: string
-  readonly role: string
-  readonly status: string
-  readonly summary: string | null
-  readonly current_assignment_id: string | null
+interface ReactionRow {
+  readonly item_kind: "trigger" | "outbox"
+  readonly item_id: string
+  readonly emoji: string
+  readonly count: number
+  readonly active: boolean
 }
 
 const toIso = (value: Date | string | null | undefined): string =>
@@ -99,11 +83,7 @@ const toIso = (value: Date | string | null | undefined): string =>
 
 const kindOrder: Record<ConversationItemDto["kind"], number> = {
   trigger: 0,
-  eval: 1,
-  decision: 2,
-  mandate: 3,
-  assignment: 4,
-  outbox: 5
+  outbox: 1
 }
 
 const sortItems = (items: Array<ConversationItemDto>) =>
@@ -114,18 +94,58 @@ const sortItems = (items: Array<ConversationItemDto>) =>
     return byKind !== 0 ? byKind : a.id.localeCompare(b.id)
   })
 
+const firstReason = (reason: unknown): string | undefined =>
+  Array.isArray(reason) && typeof reason[0] === "string" ? reason[0] : undefined
+
+const detailSortTime = (assignment: AssignmentRow): string =>
+  toIso(assignment.ended_at ?? assignment.started_at ?? assignment.created_at)
+
+const assignmentDetail = (
+  assignment: AssignmentRow,
+  ticket: TicketRow
+): ThreadAgentDetailDto => {
+  const summary = assignment.report_summary ?? ""
+  const detail = summary.length > 0 ? summary : ticket.title
+  const base = {
+    id: `assignment-detail-${assignment.id}`,
+    createdAt: detailSortTime(assignment),
+    detail
+  }
+
+  if (assignment.state === "pending") {
+    return { ...base, label: "DS queued work", tone: "active" }
+  }
+  if (assignment.state === "running") {
+    return { ...base, label: "DS is working", tone: "active" }
+  }
+  if (assignment.report_state === "ready") {
+    return { ...base, label: "DS finished work", tone: "success" }
+  }
+  if (assignment.report_state === "failed") {
+    return { ...base, label: "Work failed", tone: "error" }
+  }
+  if (
+    assignment.report_state === "blocked" ||
+    assignment.report_state === "waiting"
+  ) {
+    return { ...base, label: "Work is waiting", tone: "warning" }
+  }
+  return { ...base, label: "Work ended", tone: "neutral" }
+}
+
 /**
  * Read-only workspace projection for `GET /api/workspace`.
  *
- * Assembles channels, threads, agent sessions, and assignments directly from
- * control-plane tables. Conversation timelines contain user/source triggers
- * and user-facing outbox replies; internal eval, mandate, ticket, assignment,
- * and worker execution details are not projected as conversation messages.
+ * Assembles clean user-facing channels, conversation threads, and optional
+ * concise thread agent details directly from control-plane tables. Operational
+ * audit and execution internals are not exposed as conversation messages.
  */
 export class WorkspaceProjection extends Context.Service<
   WorkspaceProjection,
   {
-    workspace(): Effect.Effect<WorkspaceDto, SqlError.SqlError>
+    workspace(input?: {
+      readonly userId?: string
+    }): Effect.Effect<WorkspaceDto, SqlError.SqlError>
   }
 >()("dstag/dschat-source/WorkspaceProjection") {
   /** WorkspaceProjection layer requiring `SqlClient.SqlClient`. */
@@ -139,137 +159,134 @@ export class WorkspaceProjection extends Context.Service<
       const sql = yield* SqlClient.SqlClient
 
       const workspace = Effect.fn("WorkspaceProjection.workspace")(
-        function* () {
+        function* (input?: { readonly userId?: string }) {
+          const userId = input?.userId ?? ""
           const [
             channelRows,
-            sourceRows,
             threadRows,
             triggerRows,
-            mandateRows,
             ticketRows,
             assignmentRows,
-            subscriptionRows,
             outboxRows,
-            sessionRows
+            decisionRows,
+            reactionRows
           ] = yield* Effect.all([
             sql<ChannelRow>`
-            SELECT
-              c.id::text AS id,
-              c.name,
-              c.config,
-              (SELECT COUNT(*)::int FROM agent_sessions s WHERE s.channel_id = c.id) + 1 AS member_count
-            FROM channels c
-            ORDER BY c.id
-          `,
-            sql<SourceRow>`
-            SELECT id::text, channel_id::text, type, name
-            FROM sources
-            ORDER BY channel_id, id
-          `,
+              SELECT
+                c.id::text AS id,
+                c.name,
+                c.config,
+                (SELECT COUNT(*)::int FROM agent_sessions s WHERE s.channel_id = c.id) + 1 AS member_count
+              FROM channels c
+              ORDER BY c.id
+            `,
             sql<ThreadRow>`
-            SELECT
-              th.id::text AS id,
-              th.source_id::text AS source_id,
-              s.channel_id::text AS channel_id,
-              th.status
-            FROM threads th
-            JOIN sources s ON s.id = th.source_id
-            ORDER BY th.id
-          `,
+              SELECT
+                th.id::text AS id,
+                th.source_id::text AS source_id,
+                s.channel_id::text AS channel_id,
+                th.status
+              FROM threads th
+              JOIN sources s ON s.id = th.source_id
+              ORDER BY th.id
+            `,
             sql<TriggerRow>`
-            SELECT
-              tr.id::text AS id,
-              tt.thread_id::text AS thread_id,
-              tr.source_id::text AS source_id,
-              tr.actor,
-              tr.occurred_at,
-              tr.content_snapshot
-            FROM trigger_threads tt
-            JOIN triggers tr ON tr.id = tt.trigger_id
-            ORDER BY tr.occurred_at, tr.id
-          `,
-            sql<MandateRow>`
-            SELECT
-              m.id::text AS id,
-              m.decision_id::text AS decision_id,
-              m.scope
-            FROM mandates m
-            ORDER BY m.id
-          `,
+              SELECT
+                tr.id::text AS id,
+                tt.thread_id::text AS thread_id,
+                tr.actor,
+                tr.occurred_at,
+                tr.content_snapshot
+              FROM trigger_threads tt
+              JOIN triggers tr ON tr.id = tt.trigger_id
+              ORDER BY tr.occurred_at, tr.id
+            `,
             sql<TicketRow>`
-            SELECT
-              t.id::text AS id,
-              t.decision_id::text AS decision_id,
-              t.channel_id::text AS channel_id,
-              t.origin_thread_id::text AS origin_thread_id,
-              t.title
-            FROM tickets t
-            ORDER BY t.id
-          `,
+              SELECT
+                t.id::text AS id,
+                t.decision_id::text AS decision_id,
+                t.origin_thread_id::text AS origin_thread_id,
+                t.title
+              FROM tickets t
+              ORDER BY t.id
+            `,
             sql<AssignmentRow>`
-            SELECT
-              a.id::text AS id,
-              a.ticket_id::text AS ticket_id,
-              a.agent_session_id::text AS agent_session_id,
-              a.state,
-              a.report_state,
-              a.report_summary
-            FROM assignments a
-            ORDER BY a.id
-          `,
-            sql<SubscriptionRow>`
-            SELECT thread_id::text AS thread_id, ticket_id::text AS ticket_id
-            FROM thread_subscriptions
-            WHERE dropped_at IS NULL
-            ORDER BY thread_id, ticket_id
-          `,
+              SELECT
+                a.id::text AS id,
+                a.ticket_id::text AS ticket_id,
+                a.state,
+                a.report_state,
+                a.report_summary,
+                a.created_at,
+                a.started_at,
+                a.ended_at
+              FROM assignments a
+              ORDER BY a.id
+            `,
             sql<OutboxRow>`
-            SELECT
-              o.id::text AS id,
-              o.thread_id::text AS thread_id,
-              o.ticket_id::text AS ticket_id,
-              o.agent_session_id::text AS agent_session_id,
-              o.kind,
-              o.content,
-              o.status,
-              o.created_at
-            FROM outbox_messages o
-            ORDER BY o.id
-          `,
-            sql<AgentSessionRow>`
-            SELECT
-              s.id::text AS id,
-              s.channel_id::text AS channel_id,
-              s.alias,
-              s.role,
-              s.status,
-              s.summary,
-              (
-                SELECT a.id::text
-                FROM assignments a
-                WHERE a.agent_session_id = s.id AND a.state <> 'ended'
-                ORDER BY a.id DESC
-                LIMIT 1
-              ) AS current_assignment_id
-            FROM agent_sessions s
-            ORDER BY s.id
-          `
+              SELECT
+                o.id::text AS id,
+                o.thread_id::text AS thread_id,
+                o.content,
+                o.created_at
+              FROM outbox_messages o
+              ORDER BY o.id
+            `,
+            sql<DecisionRow>`
+              SELECT
+                d.id::text AS id,
+                d.thread_id::text AS thread_id,
+                d.kind,
+                d.reason,
+                d.decided_at
+              FROM decisions d
+              ORDER BY d.decided_at, d.id
+            `,
+            sql<ReactionRow>`
+              SELECT
+                item_kind,
+                item_id::text AS item_id,
+                emoji,
+                COUNT(*)::int AS count,
+                BOOL_OR(user_id = ${userId}) AS active
+              FROM dschat_message_reactions
+              GROUP BY item_kind, item_id, emoji
+              ORDER BY item_kind, item_id, MIN(created_at), emoji
+            `
           ])
 
-          const sourceById = new Map(sourceRows.map((row) => [row.id, row]))
-          const sourceLabel = (sourceId: string): string =>
-            sourceById.get(sourceId)?.type ?? "dschat"
-
-          const sourcesByChannel = new Map<string, Array<string>>()
-          for (const source of sourceRows) {
-            const labels = sourcesByChannel.get(source.channel_id) ?? []
-            labels.push(source.type)
-            sourcesByChannel.set(source.channel_id, labels)
-          }
-
-          const ticketById = new Map(
-            ticketRows.map((ticket) => [ticket.id, ticket])
+          const ticketByDecisionId = new Map(
+            ticketRows.map((ticket) => [ticket.decision_id, ticket])
           )
+          const settingsByChannel = new Map(
+            channelRows.map((channel) => [
+              channel.id,
+              channelSettingsFromConfig(channel.config)
+            ])
+          )
+
+          const reactionsByItem = new Map<
+            string,
+            Array<{
+              readonly emoji: string
+              readonly count: number
+              readonly active: boolean
+            }>
+          >()
+          for (const reaction of reactionRows) {
+            const key = `${reaction.item_kind}-${reaction.item_id}`
+            const reactions = reactionsByItem.get(key) ?? []
+            reactions.push({
+              emoji: reaction.emoji,
+              count: reaction.count,
+              active: reaction.active
+            })
+            reactionsByItem.set(key, reactions)
+          }
+          const reactionField = (kind: "trigger" | "outbox", id: string) => {
+            const reactions = reactionsByItem.get(`${kind}-${id}`) ?? []
+            return reactions.length === 0 ? {} : { reactions }
+          }
 
           const itemsByThread = new Map<string, Array<ConversationItemDto>>()
           const pushItem = (item: ConversationItemDto) => {
@@ -289,8 +306,7 @@ export class WorkspaceProjection extends Context.Service<
               createdAt: toIso(trigger.occurred_at),
               body: trigger.content_snapshot,
               kind: "trigger",
-              sourceLabel: sourceLabel(trigger.source_id),
-              domainRefs: { sourceId: trigger.source_id }
+              ...reactionField("trigger", trigger.id)
             })
           }
 
@@ -305,21 +321,65 @@ export class WorkspaceProjection extends Context.Service<
               createdAt: toIso(message.created_at),
               body: message.content,
               kind: "outbox",
-              domainRefs: {
-                outboxId: message.id,
-                ...(message.ticket_id === null
-                  ? {}
-                  : { ticketId: message.ticket_id })
-              }
+              ...reactionField("outbox", message.id)
             })
           }
 
-          const subscribersByThread = new Map<string, Array<string>>()
-          for (const subscription of subscriptionRows) {
-            const ticketIds =
-              subscribersByThread.get(subscription.thread_id) ?? []
-            ticketIds.push(subscription.ticket_id)
-            subscribersByThread.set(subscription.thread_id, ticketIds)
+          const detailsByThread = new Map<string, Array<ThreadAgentDetailDto>>()
+          const pushDetail = (
+            threadId: string,
+            detail: ThreadAgentDetailDto
+          ) => {
+            const details = detailsByThread.get(threadId) ?? []
+            details.push(detail)
+            detailsByThread.set(threadId, details)
+          }
+
+          for (const decision of decisionRows) {
+            const ticket = ticketByDecisionId.get(decision.id)
+            if (decision.kind === "accept" && ticket !== undefined) {
+              const latestAssignment = assignmentRows.findLast(
+                (assignment) => assignment.ticket_id === ticket.id
+              )
+              if (latestAssignment !== undefined) {
+                pushDetail(
+                  decision.thread_id,
+                  assignmentDetail(latestAssignment, ticket)
+                )
+              } else {
+                pushDetail(decision.thread_id, {
+                  id: `decision-detail-${decision.id}`,
+                  createdAt: toIso(decision.decided_at),
+                  label: "DS started work",
+                  detail: ticket.title,
+                  tone: "active"
+                })
+              }
+              continue
+            }
+
+            const reason = firstReason(decision.reason)
+            if (decision.kind === "ignore") {
+              pushDetail(decision.thread_id, {
+                id: `decision-detail-${decision.id}`,
+                createdAt: toIso(decision.decided_at),
+                label: "DS decided no action was needed",
+                ...(reason === undefined ? {} : { detail: reason }),
+                tone: "neutral"
+              })
+            } else if (decision.kind === "unavailable") {
+              pushDetail(decision.thread_id, {
+                id: `decision-detail-${decision.id}`,
+                createdAt: toIso(decision.decided_at),
+                label: "DS could not evaluate this yet",
+                ...(reason === undefined ? {} : { detail: reason }),
+                tone: "warning"
+              })
+            }
+          }
+
+          for (const details of detailsByThread.values()) {
+            details.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
           }
 
           const threadsByChannel: Record<string, Array<ThreadDto>> = {}
@@ -332,11 +392,14 @@ export class WorkspaceProjection extends Context.Service<
             const dto = {
               id: thread.id,
               channelId: thread.channel_id,
-              sourceLabel: sourceLabel(thread.source_id),
               status: thread.status as ThreadDto["status"],
               root,
               replies,
-              subscriberTicketIds: subscribersByThread.get(thread.id) ?? []
+              agentDetails:
+                settingsByChannel.get(thread.channel_id)?.presentation
+                  .agentDetailVisibility === "thread"
+                  ? (detailsByThread.get(thread.id) ?? [])
+                  : []
             } satisfies ThreadDto
             const list = threadsByChannel[thread.channel_id] ?? []
             list.push(dto)
@@ -353,62 +416,13 @@ export class WorkspaceProjection extends Context.Service<
               memberCount: channel.member_count,
               unreadCount: 0,
               mentionCount: 0,
-              sourceLabels: sourcesByChannel.get(channel.id) ?? []
+              settings: channelSettingsFromConfig(config)
             } satisfies ChannelDto
-          })
-
-          const agentSessions = sessionRows.map((session) => {
-            const base = {
-              id: session.id,
-              channelId: session.channel_id,
-              displayName: session.alias,
-              role: session.role as AgentSessionDto["role"],
-              status: session.status as AgentSessionDto["status"],
-              summary: session.summary ?? ""
-            }
-            return (
-              session.current_assignment_id === null
-                ? base
-                : {
-                    ...base,
-                    currentAssignmentId: session.current_assignment_id
-                  }
-            ) as AgentSessionDto
-          })
-
-          const assignments = assignmentRows.flatMap((assignment) => {
-            const ticket = ticketById.get(assignment.ticket_id)
-            if (ticket === undefined) return []
-            const mandate = mandateRows.find(
-              (row) => row.decision_id === ticket.decision_id
-            )
-            const dto = {
-              id: assignment.id,
-              ticketId: assignment.ticket_id,
-              ticketTitle: ticket.title,
-              agentSessionId: assignment.agent_session_id ?? "",
-              channelId: ticket.channel_id,
-              threadId: ticket.origin_thread_id,
-              state: assignment.state as AssignmentDto["state"],
-              reportSummary: assignment.report_summary ?? "",
-              mandateScope: mandate?.scope ?? ""
-            }
-            return [
-              (assignment.report_state === null
-                ? dto
-                : {
-                    ...dto,
-                    reportState:
-                      assignment.report_state as AssignmentDto["reportState"]
-                  }) as AssignmentDto
-            ]
           })
 
           return {
             channels,
-            threadsByChannel,
-            agentSessions,
-            assignments
+            threadsByChannel
           } satisfies WorkspaceDto
         }
       )

@@ -41,6 +41,8 @@ const AssignmentContextRow = Schema.Struct({
   assignment_id: DatabaseId,
   ticket_id: DatabaseId,
   channel_id: DatabaseId,
+  origin_thread_id: DatabaseId,
+  origin_trigger_id: DatabaseId,
   agent_session_id: Schema.NullOr(DatabaseId),
   parent_session_id: Schema.NullOr(DatabaseId),
   state: AssignmentState
@@ -192,6 +194,8 @@ export const SqlAssignmentStore: Layer.Layer<
           a.id::text AS assignment_id,
           a.ticket_id::text AS ticket_id,
           t.channel_id::text AS channel_id,
+          t.origin_thread_id::text AS origin_thread_id,
+          t.origin_trigger_id::text AS origin_trigger_id,
           a.agent_session_id::text AS agent_session_id,
           e.router_session_id::text AS parent_session_id,
           a.state
@@ -542,6 +546,52 @@ export const SqlAssignmentStore: Layer.Layer<
                 END
               WHERE id = ${assignmentId}::bigint
             `
+
+            if (terminal && report !== undefined) {
+              const completionRows = yield* sql<{ readonly id: string }>`
+                SELECT id::text AS id
+                FROM outbox_messages
+                WHERE ticket_id = ${context.ticket_id}::bigint
+                  AND kind = 'reply'
+                  AND target ->> 'assignmentId' = ${assignmentId}
+                LIMIT 1
+              `
+              if (completionRows.length === 0) {
+                const content =
+                  report.state === "ready"
+                    ? report.summary
+                    : report.state === "failed" || report.state === "dropped"
+                      ? "I couldn't complete this work."
+                      : `Work ended before completion: ${report.summary}`
+                yield* sql`
+                  INSERT INTO outbox_messages (
+                    thread_id,
+                    ticket_id,
+                    agent_session_id,
+                    in_reply_to_trigger_id,
+                    kind,
+                    content,
+                    target,
+                    status,
+                    sent_at
+                  ) VALUES (
+                    ${context.origin_thread_id}::bigint,
+                    ${context.ticket_id}::bigint,
+                    ${sessionId}::bigint,
+                    ${context.origin_trigger_id}::bigint,
+                    'reply',
+                    ${content},
+                    ${jsonText({
+                      transport: "dschat",
+                      assignmentId,
+                      reportState: report.state
+                    })}::jsonb,
+                    'sent',
+                    NOW()
+                  )
+                `
+              }
+            }
 
             for (const message of observation.messages) {
               const role =

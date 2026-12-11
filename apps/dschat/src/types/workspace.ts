@@ -16,6 +16,19 @@ export interface ActorView {
 
 export type ChannelPrivacy = "public" | "private"
 
+export type AgentDetailVisibility = "hidden" | "thread"
+
+/** Channel-scoped router behavior and conversation presentation settings. */
+export interface ChannelSettingsView {
+  router: {
+    enabled: boolean
+    prompt: string
+  }
+  presentation: {
+    agentDetailVisibility: AgentDetailVisibility
+  }
+}
+
 /** UI-local representation of a Channel configuration boundary. */
 export interface ChannelView {
   id: string
@@ -25,7 +38,7 @@ export interface ChannelView {
   memberCount: number
   unreadCount: number
   mentionCount: number
-  sourceLabels: string[]
+  settings: ChannelSettingsView
 }
 
 export interface ReactionView {
@@ -34,37 +47,9 @@ export interface ReactionView {
   active?: boolean
 }
 
-export type ApprovalStatus = "pending" | "approved" | "rejected"
+export type ConversationItemKind = "trigger" | "outbox"
 
-/** UI-local approval projection for a Mandate decision; it is not a server wire DTO. */
-export interface ApprovalView {
-  id: string
-  title: string
-  summary: string
-  risk: "low" | "medium" | "high"
-  actions: string[]
-  expiresIn: string
-  mandateScope: string
-  ticketId: string
-  assignmentId: string
-  status: ApprovalStatus
-  resolutionLabel?: string
-}
-
-export interface DomainRefs {
-  sourceId?: string
-  evalId?: string
-  decisionId?: string
-  mandateId?: string
-  ticketId?: string
-  assignmentId?: string
-  outboxId?: string
-}
-
-export type ConversationItemKind =
-  "trigger" | "outbox" | "eval" | "decision" | "mandate" | "assignment"
-
-/** UI-local display item projected from Triggers, OutboxMessages, and agent state changes. */
+/** UI-local display item for a human/source message or a user-facing agent reply. */
 export interface ConversationItem {
   id: string
   channelId: string
@@ -73,64 +58,32 @@ export interface ConversationItem {
   createdAtLabel: string
   body: string
   kind: ConversationItemKind
-  sourceLabel?: string
-  domainRefs?: DomainRefs
   reactions?: ReactionView[]
-  approval?: ApprovalView
 }
 
 export type ThreadStatus = "active" | "muted" | "closed"
 
-/** UI-local Thread projection with the root item first and replies in time order. */
+/** Concise agent activity detail shown only when a channel opts into thread details. */
+export interface ThreadAgentDetailView {
+  id: string
+  createdAtLabel: string
+  label: string
+  detail?: string
+  tone: "neutral" | "active" | "success" | "warning" | "error"
+}
+
+/** UI-local Thread projection with the root item first and user-facing replies in time order. */
 export interface ThreadView {
   id: string
   channelId: string
-  sourceLabel: string
   status: ThreadStatus
   root: ConversationItem
   replies: ConversationItem[]
-  subscriberTicketIds: string[]
+  agentDetails: ThreadAgentDetailView[]
 }
 
-export type AgentSessionRole = "router" | "worker" | "watchdog"
-
-export type AgentSessionStatus =
-  "idle" | "running" | "waiting" | "ended" | "failed"
-
-/** UI-local AgentSession summary used by status surfaces. */
-export interface AgentSessionView {
-  id: string
-  channelId: string
-  displayName: string
-  role: AgentSessionRole
-  status: AgentSessionStatus
-  summary: string
-  currentAssignmentId?: string
-}
-
-export type AssignmentState = "pending" | "running" | "ended"
-
-export type AssignmentReportState =
-  "progress" | "waiting" | "ready" | "blocked" | "failed" | "dropped"
-
-/** UI-local Assignment summary linked back to the Thread where work is visible. */
-export interface AssignmentView {
-  id: string
-  ticketId: string
-  ticketTitle: string
-  agentSessionId: string
-  channelId: string
-  threadId: string
-  state: AssignmentState
-  reportState?: AssignmentReportState
-  reportSummary: string
-  mandateScope: string
-}
-
-/** UI-local workspace projection used by the mock client state reducer. */
+/** UI-local workspace projection used by the chat client. */
 export interface WorkspaceViewModel {
   channels: ChannelView[]
   threadsByChannel: Record<string, ThreadView[]>
-  agentSessions: AgentSessionView[]
-  assignments: AssignmentView[]
 }

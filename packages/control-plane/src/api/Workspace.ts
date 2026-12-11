@@ -6,13 +6,10 @@ import {
   HttpApiMiddleware
 } from "effect/http-api"
 import {
-  AgentRole,
-  AgentSessionStatus,
-  AssignmentReportState,
-  AssignmentState,
-  DatabaseId,
-  ThreadStatus
-} from "../domain/Runtime.js"
+  ChannelSettings,
+  ChannelSettingsPatch
+} from "../domain/ChannelSettings.js"
+import { DatabaseId, ThreadStatus } from "../domain/Runtime.js"
 
 /** User identity made available to workspace handlers after authentication. */
 export interface WorkspaceUser {
@@ -48,13 +45,7 @@ export class WorkspaceAuth extends HttpApiMiddleware.Service<
   error: WorkspaceUnauthorizedError
 }) {}
 
-/**
- * Channel summary served to the dschat workspace view.
- *
- * `topic`, `privacy`, `memberCount`, `unreadCount`, and `mentionCount` are
- * dschat-facing projections; `sourceLabels` lists the labels of the channel's
- * configured sources.
- */
+/** Channel summary served to the dschat workspace view. */
 export const ChannelDto = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
@@ -63,51 +54,19 @@ export const ChannelDto = Schema.Struct({
   memberCount: Schema.Int,
   unreadCount: Schema.Int,
   mentionCount: Schema.Int,
-  sourceLabels: Schema.Array(Schema.String)
+  settings: ChannelSettings
 })
 export type ChannelDto = typeof ChannelDto.Type
 
-/**
- * Domain object references attached to a conversation item.
- *
- * Every field is optional because each item kind only references the domain
- * objects that produced it.
- */
-export const DomainRefsDto = Schema.Struct({
-  sourceId: Schema.optionalKey(Schema.String),
-  evalId: Schema.optionalKey(Schema.String),
-  decisionId: Schema.optionalKey(Schema.String),
-  mandateId: Schema.optionalKey(Schema.String),
-  ticketId: Schema.optionalKey(Schema.String),
-  assignmentId: Schema.optionalKey(Schema.String),
-  outboxId: Schema.optionalKey(Schema.String)
+/** Reaction summary attached to a user-facing conversation item. */
+export const ReactionDto = Schema.Struct({
+  emoji: Schema.String,
+  count: Schema.Int,
+  active: Schema.optionalKey(Schema.Boolean)
 })
-export type DomainRefsDto = typeof DomainRefsDto.Type
+export type ReactionDto = typeof ReactionDto.Type
 
-/**
- * Approval projection attached to a Mandate conversation item.
- *
- * Router-accepted mandates are reported as already approved; `resolutionLabel`
- * explains who resolved the approval.
- */
-export const ApprovalDto = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  summary: Schema.String,
-  risk: Schema.Literals(["low", "medium", "high"]),
-  actions: Schema.Array(Schema.String),
-  expiresIn: Schema.String,
-  mandateScope: Schema.String,
-  ticketId: Schema.String,
-  assignmentId: Schema.String,
-  status: Schema.Literals(["pending", "approved", "rejected"]),
-  resolutionLabel: Schema.optionalKey(Schema.String)
-})
-export type ApprovalDto = typeof ApprovalDto.Type
-
-/**
- * One conversation item in a thread: a trigger or an outbound reply.
- */
+/** One user-facing conversation item in a thread: a trigger or an outbound agent reply. */
 export const ConversationItemDto = Schema.Struct({
   id: Schema.String,
   channelId: Schema.String,
@@ -115,68 +74,36 @@ export const ConversationItemDto = Schema.Struct({
   authorId: Schema.String,
   createdAt: Schema.String,
   body: Schema.String,
-  kind: Schema.Literals([
-    "trigger",
-    "outbox",
-    "eval",
-    "decision",
-    "mandate",
-    "assignment"
-  ]),
-  sourceLabel: Schema.optionalKey(Schema.String),
-  domainRefs: Schema.optionalKey(DomainRefsDto),
-  approval: Schema.optionalKey(ApprovalDto)
+  kind: Schema.Literals(["trigger", "outbox"]),
+  reactions: Schema.optionalKey(Schema.Array(ReactionDto))
 })
 export type ConversationItemDto = typeof ConversationItemDto.Type
 
-/**
- * Thread projection with the root conversation item first and replies in
- * chronological order.
- */
+/** One concise, user-presentable agent activity detail for a thread. */
+export const ThreadAgentDetailDto = Schema.Struct({
+  id: Schema.String,
+  createdAt: Schema.String,
+  label: Schema.String,
+  detail: Schema.optionalKey(Schema.String),
+  tone: Schema.Literals(["neutral", "active", "success", "warning", "error"])
+})
+export type ThreadAgentDetailDto = typeof ThreadAgentDetailDto.Type
+
+/** Thread projection with the root conversation item first and replies in chronological order. */
 export const ThreadDto = Schema.Struct({
   id: Schema.String,
   channelId: Schema.String,
-  sourceLabel: Schema.String,
   status: ThreadStatus,
   root: ConversationItemDto,
   replies: Schema.Array(ConversationItemDto),
-  subscriberTicketIds: Schema.Array(Schema.String)
+  agentDetails: Schema.Array(ThreadAgentDetailDto)
 })
 export type ThreadDto = typeof ThreadDto.Type
 
-/** AgentSession summary served to the dschat workspace view. */
-export const AgentSessionDto = Schema.Struct({
-  id: Schema.String,
-  channelId: Schema.String,
-  displayName: Schema.String,
-  role: AgentRole,
-  status: AgentSessionStatus,
-  summary: Schema.String,
-  currentAssignmentId: Schema.optionalKey(Schema.String)
-})
-export type AgentSessionDto = typeof AgentSessionDto.Type
-
-/** Assignment summary linked back to the thread where work is visible. */
-export const AssignmentDto = Schema.Struct({
-  id: Schema.String,
-  ticketId: Schema.String,
-  ticketTitle: Schema.String,
-  agentSessionId: Schema.String,
-  channelId: Schema.String,
-  threadId: Schema.String,
-  state: AssignmentState,
-  reportState: Schema.optionalKey(AssignmentReportState),
-  reportSummary: Schema.String,
-  mandateScope: Schema.String
-})
-export type AssignmentDto = typeof AssignmentDto.Type
-
-/** Complete workspace projection returned by `GET /api/workspace`. */
+/** Clean user-facing workspace projection returned by `GET /api/workspace`. */
 export const WorkspaceDto = Schema.Struct({
   channels: Schema.Array(ChannelDto),
-  threadsByChannel: Schema.Record(Schema.String, Schema.Array(ThreadDto)),
-  agentSessions: Schema.Array(AgentSessionDto),
-  assignments: Schema.Array(AssignmentDto)
+  threadsByChannel: Schema.Record(Schema.String, Schema.Array(ThreadDto))
 })
 export type WorkspaceDto = typeof WorkspaceDto.Type
 
@@ -193,6 +120,19 @@ export const PostMessageResult = Schema.Struct({
 })
 export type PostMessageResult = typeof PostMessageResult.Type
 
+/** Body accepted by the reaction toggle endpoint. */
+export const ToggleReactionBody = Schema.Struct({
+  emoji: Schema.NonEmptyString.check(Schema.isMaxLength(64))
+})
+export type ToggleReactionBody = typeof ToggleReactionBody.Type
+
+/** Updated reaction summary returned after toggling one reaction. */
+export const ToggleReactionResult = Schema.Struct({
+  itemId: Schema.String,
+  reactions: Schema.Array(ReactionDto)
+})
+export type ToggleReactionResult = typeof ToggleReactionResult.Type
+
 /** A channel or thread identifier that does not resolve to a stored row. */
 export class WorkspaceNotFoundError extends HttpApiError.Problem<WorkspaceNotFoundError>()(
   "WorkspaceNotFoundError",
@@ -202,7 +142,7 @@ export class WorkspaceNotFoundError extends HttpApiError.Problem<WorkspaceNotFou
     title: "Workspace resource not found"
   },
   {
-    resource: Schema.Literals(["channel", "thread"]),
+    resource: Schema.Literals(["channel", "thread", "conversationItem"]),
     resourceId: Schema.String
   }
 ) {}
@@ -224,10 +164,11 @@ export class WorkspaceInternalError extends HttpApiError.Problem<WorkspaceIntern
 /**
  * Workspace endpoints consumed by dschat.
  *
- * `GET /api/workspace` returns the full workspace projection. The two POST
- * endpoints ingest dschat messages: a top-level channel message creates a
- * new thread and trigger, and a thread reply appends a trigger to an existing
- * thread.
+ * `GET /api/workspace` returns the clean user-facing workspace projection.
+ * Message endpoints ingest dschat conversation, and channel settings endpoints
+ * read or patch router behavior and conversation presentation configuration
+ * scoped to one channel. Operational audit/execution internals are intentionally
+ * absent from this API.
  */
 export class WorkspaceApi extends HttpApiGroup.make("workspace", {
   topLevel: true
@@ -257,5 +198,40 @@ export class WorkspaceApi extends HttpApiGroup.make("workspace", {
       success: PostMessageResult,
       error: [WorkspaceNotFoundError, WorkspaceInternalError]
     })
+  )
+  .add(
+    HttpApiEndpoint.post(
+      "toggleReaction",
+      "/api/conversation-items/:itemId/reactions/toggle",
+      {
+        params: Schema.Struct({ itemId: Schema.String }),
+        payload: ToggleReactionBody,
+        success: ToggleReactionResult,
+        error: [WorkspaceNotFoundError, WorkspaceInternalError]
+      }
+    )
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "getChannelSettings",
+      "/api/channels/:channelId/settings",
+      {
+        params: Schema.Struct({ channelId: Schema.String }),
+        success: ChannelSettings,
+        error: [WorkspaceNotFoundError, WorkspaceInternalError]
+      }
+    )
+  )
+  .add(
+    HttpApiEndpoint.patch(
+      "updateChannelSettings",
+      "/api/channels/:channelId/settings",
+      {
+        params: Schema.Struct({ channelId: Schema.String }),
+        payload: ChannelSettingsPatch,
+        success: ChannelSettings,
+        error: [WorkspaceNotFoundError, WorkspaceInternalError]
+      }
+    )
   )
   .middleware(WorkspaceAuth) {}

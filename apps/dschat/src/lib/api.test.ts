@@ -17,9 +17,7 @@ describe("workspaceApi", () => {
   it("fetches the workspace from GET /api/workspace", async () => {
     const payload = {
       channels: [],
-      threadsByChannel: {},
-      agentSessions: [],
-      assignments: []
+      threadsByChannel: {}
     }
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(payload))
     vi.stubGlobal("fetch", fetchMock)
@@ -51,6 +49,49 @@ describe("workspaceApi", () => {
     expect(JSON.parse((init as RequestInit).body as string)).toEqual({
       text: "hi @ds"
     })
+  })
+
+  it("toggles reactions for a conversation item", async () => {
+    const payload = {
+      itemId: "trigger-1",
+      reactions: [{ emoji: "✅", count: 1, active: true }]
+    }
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(payload))
+    vi.stubGlobal("fetch", fetchMock)
+
+    const result = await workspaceApi.toggleReaction("trigger-1", "✅")
+
+    expect(result).toEqual(payload)
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe("/api/conversation-items/trigger-1/reactions/toggle")
+    expect((init as RequestInit).method).toBe("POST")
+    expect(JSON.parse((init as RequestInit).body as string)).toEqual({
+      emoji: "✅"
+    })
+  })
+
+  it("reads and patches channel settings", async () => {
+    const settings = {
+      router: { enabled: true, prompt: "" },
+      presentation: { agentDetailVisibility: "hidden" }
+    }
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(settings))
+      .mockResolvedValueOnce(jsonResponse(settings))
+    vi.stubGlobal("fetch", fetchMock)
+
+    await workspaceApi.getChannelSettings("general")
+    await workspaceApi.updateChannelSettings("general", {
+      router: { enabled: false }
+    })
+
+    expect(fetchMock.mock.calls[0]![0]).toBe("/api/channels/general/settings")
+    expect(fetchMock.mock.calls[1]![0]).toBe("/api/channels/general/settings")
+    expect((fetchMock.mock.calls[1]![1] as RequestInit).method).toBe("PATCH")
+    expect(
+      JSON.parse((fetchMock.mock.calls[1]![1] as RequestInit).body as string)
+    ).toEqual({ router: { enabled: false } })
   })
 
   it("posts thread replies with the text payload", async () => {

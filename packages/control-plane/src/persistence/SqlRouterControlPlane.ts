@@ -12,6 +12,7 @@ import {
   type RouterControlPlaneThreadOutcome,
   type RouterEvaluationInput
 } from "../domain/RouterControlPlane.js"
+import { channelSettingsFromConfig } from "../domain/ChannelSettings.js"
 import {
   DatabaseId,
   MandateStrength,
@@ -440,7 +441,8 @@ export const SqlRouterControlPlane = (
         function* (
           channelId: string,
           routerSessionId: string,
-          threadId: string
+          threadId: string,
+          instruction: string
         ) {
           return yield* sql.withTransaction(
             Effect.gen(function* () {
@@ -496,7 +498,7 @@ export const SqlRouterControlPlane = (
                   routerSessionId,
                   threadId,
                   inputs,
-                  instruction: routerDecisionInstruction
+                  instruction
                 })
                 .pipe(
                   Effect.mapError(
@@ -624,6 +626,37 @@ export const SqlRouterControlPlane = (
                     }
                   })
                 }
+
+                const title = decision.title.trim()
+                const acknowledgementTitle =
+                  title.length <= 80 ? title : `${title.slice(0, 79)}…`
+                yield* sql`
+                  INSERT INTO outbox_messages (
+                    thread_id,
+                    ticket_id,
+                    agent_session_id,
+                    in_reply_to_trigger_id,
+                    kind,
+                    content,
+                    target,
+                    status,
+                    sent_at
+                  ) VALUES (
+                    ${threadId}::bigint,
+                    ${ticketRow.id}::bigint,
+                    ${routerSessionId}::bigint,
+                    ${primaryTrigger.id}::bigint,
+                    'acknowledgement',
+                    ${`I'll look into "${acknowledgementTitle}" and report back here.`},
+                    ${jsonText({
+                      transport: "dschat",
+                      decisionId: decisionRow.id,
+                      ticketId: ticketRow.id
+                    })}::jsonb,
+                    'sent',
+                    NOW()
+                  )
+                `
               }
 
               const sequenceRows = yield* sql<{
@@ -702,12 +735,131 @@ export const SqlRouterControlPlane = (
         }
       )
 
+      const ignoreThreadBecauseRouterDisabled = Effect.fn(
+        "SqlRouterControlPlane.ignoreThreadBecauseRouterDisabled"
+      )(function* (
+        channelId: string,
+        routerSessionId: string,
+        threadId: string
+      ) {
+        return yield* sql.withTransaction(
+          Effect.gen(function* () {
+            const sessions = yield* sql<{ readonly id: string }>`
+              SELECT s.id::text AS id
+              FROM agent_sessions s
+              WHERE s.id = ${routerSessionId}::bigint
+                AND s.channel_id = ${channelId}::bigint
+                AND s.role = 'router'
+              FOR UPDATE OF s
+            `
+            if (sessions.length === 0) {
+              return yield* new RouterControlPlaneError({
+                operation: "ignoreThreadBecauseRouterDisabled",
+                message: `Router session ${routerSessionId} does not exist in channel ${channelId}`
+              })
+            }
+
+            const triggerRows = yield* queryUnevaluatedTriggers({
+              threadId,
+              limit: triggerLimitPerThread
+            })
+            if (triggerRows.length === 0) {
+              return {
+                threadId,
+                status: "already-evaluated",
+                triggerIds: []
+              } satisfies RouterControlPlaneThreadOutcome
+            }
+
+            const primaryTrigger = triggerRows[0]
+            if (primaryTrigger === undefined) {
+              return yield* new RouterControlPlaneError({
+                operation: "ignoreThreadBecauseRouterDisabled",
+                message: `Thread ${threadId} produced an empty trigger batch`
+              })
+            }
+            const triggerIds = triggerRows.map((trigger) => trigger.id)
+            const strength = triggerRows.some(
+              (trigger) => trigger.addressed !== null
+            )
+              ? "explicit"
+              : "inferred"
+            const evalRow = yield* insertEval({
+              threadId,
+              routerSessionId,
+              primaryTriggerId: primaryTrigger.id,
+              strength,
+              actor: primaryTrigger.actor,
+              basis: {
+                batching: "thread",
+                inputTriggerIds: triggerIds,
+                routerDisabled: true
+              },
+              policyVersion: config.policyVersion
+            })
+
+            for (const triggerId of triggerIds) {
+              yield* sql`
+                INSERT INTO eval_triggers (eval_id, trigger_id)
+                VALUES (${evalRow.id}::bigint, ${triggerId}::bigint)
+              `
+            }
+
+            const decisionRow = yield* insertDecision({
+              evalId: evalRow.id,
+              threadId,
+              kind: "ignore",
+              strength,
+              policyVersion: config.policyVersion,
+              reason: ["DS router is disabled for this channel"],
+              audit: {
+                contract: "channel-settings-v1",
+                routerEnabled: false
+              }
+            })
+
+            return {
+              threadId,
+              status: "decided",
+              triggerIds,
+              evalId: evalRow.id,
+              decisionId: decisionRow.id,
+              decisionKind: "ignore"
+            } satisfies RouterControlPlaneThreadOutcome
+          })
+        )
+      })
+
       const processUnevaluated = Effect.fn(
         "SqlRouterControlPlane.processUnevaluated"
       )(
         function* (input: ProcessUnevaluatedTriggers) {
           const channelId = yield* decodeDatabaseId(input.channelId)
           const routerSessionId = yield* decodeDatabaseId(input.routerSessionId)
+          const channelRows = yield* sql<{
+            readonly config: Record<string, unknown>
+          }>`
+            SELECT config
+            FROM channels
+            WHERE id = ${channelId}::bigint
+            LIMIT 1
+          `
+          const channel = channelRows[0]
+          if (channel === undefined) {
+            return yield* new RouterControlPlaneError({
+              operation: "processUnevaluated",
+              message: `Channel ${channelId} does not exist`
+            })
+          }
+          const settings = channelSettingsFromConfig(channel.config)
+          const prompt = settings.router.prompt.trim()
+          const instruction =
+            prompt.length === 0
+              ? routerDecisionInstruction
+              : `${routerDecisionInstruction}
+
+Channel-specific instructions:
+${prompt}`
           const candidates = yield* queryCandidateThreads({
             channelId,
             limit: threadLimit
@@ -716,11 +868,18 @@ export const SqlRouterControlPlane = (
           const outcomes = yield* Effect.forEach(
             candidates,
             (candidate) => {
-              const processed = processThread(
-                channelId,
-                routerSessionId,
-                candidate.thread_id
-              )
+              const processed = settings.router.enabled
+                ? processThread(
+                    channelId,
+                    routerSessionId,
+                    candidate.thread_id,
+                    instruction
+                  )
+                : ignoreThreadBecauseRouterDisabled(
+                    channelId,
+                    routerSessionId,
+                    candidate.thread_id
+                  )
               return isolate
                 ? processed.pipe(
                     Effect.catch((error) =>

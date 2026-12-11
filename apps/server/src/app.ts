@@ -291,7 +291,11 @@ export const makeServerLayer = (
   ).pipe(Layer.provide(SchedulerLive), Layer.provide(InitLive))
 
   const toWorkspaceError =
-    (operation: string, resource: "channel" | "thread", resourceId: string) =>
+    (
+      operation: string,
+      resource: "channel" | "thread" | "conversationItem",
+      resourceId: string
+    ) =>
     (cause: unknown) =>
       cause instanceof DschatNotFoundError
         ? new WorkspaceNotFoundError({ resource, resourceId })
@@ -321,7 +325,10 @@ export const makeServerLayer = (
       const dschat = yield* DschatSource
       return handlers
         .handle("workspace", () =>
-          projection.workspace().pipe(
+          Effect.gen(function* () {
+            const user = yield* CurrentWorkspaceUser
+            return yield* projection.workspace({ userId: user.id })
+          }).pipe(
             Effect.mapError(
               (cause) =>
                 new WorkspaceInternalError({
@@ -362,6 +369,53 @@ export const makeServerLayer = (
               toWorkspaceError("postThreadReply", "thread", params.threadId)
             )
           )
+        )
+        .handle("toggleReaction", ({ params, payload }) =>
+          Effect.gen(function* () {
+            const user = yield* CurrentWorkspaceUser
+            return yield* dschat.toggleReaction({
+              itemId: params.itemId,
+              emoji: payload.emoji,
+              userId: user.id
+            })
+          }).pipe(
+            Effect.mapError(
+              toWorkspaceError(
+                "toggleReaction",
+                "conversationItem",
+                params.itemId
+              )
+            )
+          )
+        )
+        .handle("getChannelSettings", ({ params }) =>
+          dschat
+            .getChannelSettings(params.channelId)
+            .pipe(
+              Effect.mapError(
+                toWorkspaceError(
+                  "getChannelSettings",
+                  "channel",
+                  params.channelId
+                )
+              )
+            )
+        )
+        .handle("updateChannelSettings", ({ params, payload }) =>
+          dschat
+            .updateChannelSettings({
+              channelId: params.channelId,
+              patch: payload
+            })
+            .pipe(
+              Effect.mapError(
+                toWorkspaceError(
+                  "updateChannelSettings",
+                  "channel",
+                  params.channelId
+                )
+              )
+            )
         )
     })
   ).pipe(

@@ -4,19 +4,17 @@ import { Hash, SendHorizontal, X } from "lucide-react"
 
 import type {
   ActorView,
-  ApprovalStatus,
   ConversationItem,
+  ThreadAgentDetailView,
   ThreadView
 } from "@/types/workspace"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
 import { resolveActor } from "@/data/chat"
 import { cn } from "@/lib/utils"
-import { ApprovalCard } from "./message-item"
 
 interface ThreadPanelProps {
   thread: ThreadView
@@ -24,10 +22,6 @@ interface ThreadPanelProps {
   actorsById: Record<string, ActorView>
   onClose: () => void
   onSendReply: (threadId: string, text: string) => void
-  onResolveApproval: (
-    itemId: string,
-    resolution: Exclude<ApprovalStatus, "pending">
-  ) => void
 }
 
 function ThreadMessage({
@@ -76,34 +70,60 @@ function ThreadMessage({
   )
 }
 
-function ThreadContext({ thread }: { thread: ThreadView }) {
-  const tickets = thread.subscriberTicketIds
-  const showSource =
-    thread.sourceLabel !== "dschat" && thread.sourceLabel !== "control-plane"
-  if (!showSource && tickets.length === 0) return null
+function detailDotClass(tone: ThreadAgentDetailView["tone"]) {
+  switch (tone) {
+    case "active":
+      return "bg-sky-500"
+    case "success":
+      return "bg-emerald-500"
+    case "warning":
+      return "bg-amber-500"
+    case "error":
+      return "bg-red-500"
+    case "neutral":
+      return "bg-zinc-400"
+  }
+}
 
-  const detailRefs = Object.entries(thread.root.domainRefs ?? {})
-    .filter((entry): entry is [string, string] => Boolean(entry[1]))
-    .map(([key, value]) => `${key}: ${value}`)
-    .join("\n")
+function AgentDetails({ details }: { details: ThreadAgentDetailView[] }) {
+  if (details.length === 0) return null
 
   return (
-    <div
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
-      title={detailRefs || undefined}
+    <section
+      aria-label="Agent details"
+      className="rounded-xl border bg-muted/30 px-3 py-2.5"
     >
-      {showSource ? <span>via {thread.sourceLabel}</span> : null}
-      {tickets.map((ticketId) => (
-        <Badge
-          key={ticketId}
-          variant="outline"
-          className="h-4 px-1.5 text-[10px] font-medium"
-        >
-          {ticketId}
-        </Badge>
-      ))}
-      {tickets.length ? <span>following this thread</span> : null}
-    </div>
+      <div className="mb-2 text-xs font-semibold text-muted-foreground">
+        Agent details
+      </div>
+      <div className="space-y-2">
+        {details.map((detail) => (
+          <div key={detail.id} className="flex gap-2 text-xs">
+            <span
+              className={cn(
+                "mt-1.5 size-1.5 shrink-0 rounded-full",
+                detailDotClass(detail.tone)
+              )}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span className="font-medium text-foreground/85">
+                  {detail.label}
+                </span>
+                <span className="text-muted-foreground">
+                  {detail.createdAtLabel}
+                </span>
+              </div>
+              {detail.detail ? (
+                <p className="mt-0.5 leading-5 text-muted-foreground">
+                  {detail.detail}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }
 
@@ -112,8 +132,7 @@ export function ThreadPanel({
   channelName,
   actorsById,
   onClose,
-  onSendReply,
-  onResolveApproval
+  onSendReply
 }: ThreadPanelProps) {
   const [reply, setReply] = useState("")
   const rootAuthor = resolveActor(thread.root.authorId, actorsById)
@@ -161,11 +180,7 @@ export function ThreadPanel({
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-4 px-4 py-4">
           <ThreadMessage message={thread.root} author={rootAuthor} />
-          <ApprovalCard
-            message={thread.root}
-            onResolveApproval={onResolveApproval}
-          />
-          <ThreadContext thread={thread} />
+          <AgentDetails details={thread.agentDetails} />
           <div className="flex items-center gap-3">
             <span className="text-xs font-medium text-muted-foreground">
               {replies.length} {replies.length === 1 ? "reply" : "replies"}
@@ -191,10 +206,7 @@ export function ThreadPanel({
             placeholder="Reply…"
             className="min-h-10 resize-none border-0 px-2 py-1.5 text-sm shadow-none focus-visible:ring-0"
           />
-          <div className="flex items-center justify-between border-t px-1 pt-1.5">
-            <span className="text-[11px] text-muted-foreground">
-              Enter sends · Shift+Enter adds a line
-            </span>
+          <div className="flex justify-end border-t px-1 pt-1.5">
             <Button
               type="submit"
               size="icon-sm"
