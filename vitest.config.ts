@@ -19,6 +19,7 @@ export default defineConfig({
           include: ["e2e/**/*.test.ts"],
           exclude,
           fileParallelism: false,
+          isolate: false,
           sequence: { groupOrder: 1 }
         }
       }

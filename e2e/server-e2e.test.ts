@@ -1,10 +1,12 @@
-import { assert, describe, it } from "@effect/vitest"
+import { assert, layer } from "@effect/vitest"
 import { RouterEvaluator, type WorkspaceDto } from "@dstag/control-plane"
-import { PGlite } from "@electric-sql/pglite"
+import { PgliteClient } from "@effect/sql-pglite"
+import type { PGlite } from "@electric-sql/pglite"
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
 import { simpleParser, type ParsedMail } from "mailparser"
 import { Context, Effect, Layer } from "effect"
 import { HttpServer } from "effect/http"
+import { SqlClient } from "effect/sql"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -12,6 +14,10 @@ import { SMTPServer } from "smtp-server"
 import { makeServerLayer } from "../apps/server/src/app.js"
 import type { ServerConfig } from "../apps/server/src/config.js"
 import { localWorkerLayer } from "../apps/server/src/LocalWorker.js"
+import { migratedPgliteLayer, resetTestDatabase } from "./pglite.js"
+import { serverSchemaSql } from "./schema.js"
+
+const SharedSqlLive = migratedPgliteLayer(serverSchemaSql)
 
 const acceptingEvaluator = Layer.succeed(
   RouterEvaluator,
@@ -57,8 +63,8 @@ const testConfig = (): ServerConfig => ({
     email: { from: "DS Chat <test@example.com>" }
   },
   journalDir: mkdtempSync(join(tmpdir(), "dstag-journals-")),
-  routerPollMs: 50,
-  schedulerPollMs: 25,
+  routerPollMs: 10,
+  schedulerPollMs: 5,
   routerPolicyVersion: "policy-v1",
   workerBackend: "local"
 })
@@ -166,14 +172,125 @@ const smtpCapture = Effect.acquireRelease(
     )
 )
 
-describe("server end-to-end loop", () => {
-  it.live(
-    "turns a dschat message into a finished assignment visible in the workspace",
-    () =>
+layer(SharedSqlLive, { excludeTestServices: true })(
+  "server end-to-end loop",
+  (it) => {
+    it.effect(
+      "turns a dschat message into a finished assignment visible in the workspace",
+      () =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            yield* resetTestDatabase
+            const sql = yield* SqlClient.SqlClient
+            const context = yield* Layer.build(
+              makeServerLayer(testConfig(), {
+                sqlLayer: Layer.succeed(SqlClient.SqlClient, sql),
+                evaluatorLayer: acceptingEvaluator,
+                workerLayer: localWorkerLayer()
+              })
+            )
+            const server = Context.get(context, HttpServer.HttpServer)
+            const baseUrl = `http://127.0.0.1:${serverPort(server)}`
+
+            const health = yield* Effect.tryPromise({
+              try: async () => (await fetch(`${baseUrl}/health`)).status,
+              catch: (cause) => cause
+            })
+            assert.strictEqual(health, 204)
+
+            const authStatus = yield* getJson<{ readonly enabled: boolean }>(
+              `${baseUrl}/api/auth-status`
+            )
+            assert.strictEqual(authStatus.status, 200)
+            assert.deepStrictEqual(authStatus.body, { enabled: false })
+
+            const seeded = yield* getJson<WorkspaceDto>(
+              `${baseUrl}/api/workspace`
+            )
+            assert.strictEqual(seeded.status, 200)
+            assert.strictEqual(seeded.body.channels.length, 5)
+            assert.deepStrictEqual(
+              seeded.body.channels.map((channel) => channel.name),
+              ["general", "agents", "incidents", "design", "deployments"]
+            )
+
+            const posted = yield* postJson<{
+              readonly threadId: string
+              readonly triggerId: string
+            }>(`${baseUrl}/api/channels/general/messages`, {
+              text: "@ds the deploy failed, please investigate"
+            })
+            assert.strictEqual(posted.status, 200)
+            const threadId = posted.body.threadId
+            assert.match(threadId, /^[1-9]\d*$/)
+            assert.match(posted.body.triggerId, /^[1-9]\d*$/)
+
+            const workspace = yield* Effect.gen(function* () {
+              for (let attempt = 0; attempt < 400; attempt++) {
+                const result = yield* getJson<WorkspaceDto>(
+                  `${baseUrl}/api/workspace`
+                )
+                const assignment = result.body.assignments[0]
+                if (assignment !== undefined && assignment.state === "ended") {
+                  return result.body
+                }
+                yield* Effect.sleep("10 millis")
+              }
+              const final = yield* getJson<WorkspaceDto>(
+                `${baseUrl}/api/workspace`
+              )
+              return final.body
+            })
+
+            const assignment = workspace.assignments[0]
+            assert.strictEqual(assignment?.state, "ended")
+            assert.strictEqual(assignment?.reportState, "ready")
+            assert.strictEqual(
+              assignment?.reportSummary,
+              'Completed "Investigate the failed deploy"'
+            )
+            assert.strictEqual(assignment?.threadId, threadId)
+            assert.strictEqual(
+              assignment?.mandateScope,
+              "Investigate the failed deploy and report the cause"
+            )
+
+            const thread = (workspace.threadsByChannel["1"] ?? []).find(
+              (candidate) => candidate.id === threadId
+            )
+            assert.strictEqual(
+              thread?.root.body,
+              "@ds the deploy failed, please investigate"
+            )
+            const itemKinds = [
+              thread?.root.kind,
+              ...(thread?.replies.map((item) => item.kind) ?? [])
+            ]
+            assert.deepStrictEqual(itemKinds, ["trigger"])
+
+            const roles = workspace.agentSessions.map((session) => session.role)
+            assert.includeMembers(roles, ["router", "worker"])
+
+            const reply = yield* postJson<{
+              readonly threadId: string
+              readonly triggerId: string
+            }>(`${baseUrl}/api/threads/${threadId}/replies`, {
+              text: "one more log line for the worker"
+            })
+            assert.strictEqual(reply.status, 200)
+            assert.strictEqual(reply.body.threadId, threadId)
+          })
+        )
+    )
+
+    it.effect("returns a typed error for an unknown channel", () =>
       Effect.scoped(
         Effect.gen(function* () {
+          yield* resetTestDatabase
+          const sql = yield* SqlClient.SqlClient
           const context = yield* Layer.build(
             makeServerLayer(testConfig(), {
+              sqlLayer: Layer.succeed(SqlClient.SqlClient, sql),
               evaluatorLayer: acceptingEvaluator,
               workerLayer: localWorkerLayer()
             })
@@ -181,264 +298,165 @@ describe("server end-to-end loop", () => {
           const server = Context.get(context, HttpServer.HttpServer)
           const baseUrl = `http://127.0.0.1:${serverPort(server)}`
 
-          const health = yield* Effect.tryPromise({
-            try: async () => (await fetch(`${baseUrl}/health`)).status,
-            catch: (cause) => cause
-          })
-          assert.strictEqual(health, 204)
-
-          const authStatus = yield* getJson<{ readonly enabled: boolean }>(
-            `${baseUrl}/api/auth-status`
-          )
-          assert.strictEqual(authStatus.status, 200)
-          assert.deepStrictEqual(authStatus.body, { enabled: false })
-
-          const seeded = yield* getJson<WorkspaceDto>(
-            `${baseUrl}/api/workspace`
-          )
-          assert.strictEqual(seeded.status, 200)
-          assert.strictEqual(seeded.body.channels.length, 5)
-          assert.deepStrictEqual(
-            seeded.body.channels.map((channel) => channel.name),
-            ["general", "agents", "incidents", "design", "deployments"]
-          )
-
-          const posted = yield* postJson<{
-            readonly threadId: string
-            readonly triggerId: string
-          }>(`${baseUrl}/api/channels/general/messages`, {
-            text: "@ds the deploy failed, please investigate"
-          })
-          assert.strictEqual(posted.status, 200)
-          const threadId = posted.body.threadId
-          assert.match(threadId, /^[1-9]\d*$/)
-          assert.match(posted.body.triggerId, /^[1-9]\d*$/)
-
-          const workspace = yield* Effect.gen(function* () {
-            for (let attempt = 0; attempt < 120; attempt++) {
-              const result = yield* getJson<WorkspaceDto>(
-                `${baseUrl}/api/workspace`
-              )
-              const assignment = result.body.assignments[0]
-              if (assignment !== undefined && assignment.state === "ended") {
-                return result.body
-              }
-              yield* Effect.sleep("100 millis")
-            }
-            const final = yield* getJson<WorkspaceDto>(
-              `${baseUrl}/api/workspace`
-            )
-            return final.body
-          })
-
-          const assignment = workspace.assignments[0]
-          assert.strictEqual(assignment?.state, "ended")
-          assert.strictEqual(assignment?.reportState, "ready")
+          const missing = yield* postJson<{
+            readonly type?: string
+            readonly title?: string
+            readonly status?: number
+          }>(`${baseUrl}/api/channels/nope/messages`, { text: "hello" })
+          assert.strictEqual(missing.status, 404)
           assert.strictEqual(
-            assignment?.reportSummary,
-            'Completed "Investigate the failed deploy"'
+            missing.body.type,
+            "https://dstag.dev/problems/workspace-not-found"
           )
-          assert.strictEqual(assignment?.threadId, threadId)
-          assert.strictEqual(
-            assignment?.mandateScope,
-            "Investigate the failed deploy and report the cause"
-          )
-
-          const thread = (workspace.threadsByChannel["1"] ?? []).find(
-            (candidate) => candidate.id === threadId
-          )
-          assert.strictEqual(
-            thread?.root.body,
-            "@ds the deploy failed, please investigate"
-          )
-          const itemKinds = [
-            thread?.root.kind,
-            ...(thread?.replies.map((item) => item.kind) ?? [])
-          ]
-          assert.deepStrictEqual(itemKinds, ["trigger"])
-
-          const roles = workspace.agentSessions.map((session) => session.role)
-          assert.includeMembers(roles, ["router", "worker"])
-
-          const reply = yield* postJson<{
-            readonly threadId: string
-            readonly triggerId: string
-          }>(`${baseUrl}/api/threads/${threadId}/replies`, {
-            text: "one more log line for the worker"
-          })
-          assert.strictEqual(reply.status, 200)
-          assert.strictEqual(reply.body.threadId, threadId)
         })
       )
-  )
-
-  it.live("returns a typed error for an unknown channel", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const context = yield* Layer.build(
-          makeServerLayer(testConfig(), {
-            evaluatorLayer: acceptingEvaluator,
-            workerLayer: localWorkerLayer()
-          })
-        )
-        const server = Context.get(context, HttpServer.HttpServer)
-        const baseUrl = `http://127.0.0.1:${serverPort(server)}`
-
-        const missing = yield* postJson<{
-          readonly type?: string
-          readonly title?: string
-          readonly status?: number
-        }>(`${baseUrl}/api/channels/nope/messages`, { text: "hello" })
-        assert.strictEqual(missing.status, 404)
-        assert.strictEqual(
-          missing.body.type,
-          "https://dstag.dev/problems/workspace-not-found"
-        )
-      })
     )
-  )
 
-  it.live(
-    "sends a magic-link email and uses its session for the workspace API",
-    () =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          const db = yield* Effect.acquireRelease(
-            Effect.promise(() => PGlite.create()),
-            (db) => Effect.promise(() => db.close())
-          )
-          const socket = yield* Effect.acquireRelease(
-            Effect.tryPromise({
-              try: async () => {
-                const socket = new PGLiteSocketServer({
-                  db,
-                  host: "127.0.0.1",
-                  port: 0,
-                  maxConnections: 8
-                })
-                await socket.start()
-                return socket
-              },
+    it.effect(
+      "sends a magic-link email and uses its session for the workspace API",
+      () =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            yield* resetTestDatabase
+            const sql = yield* SqlClient.SqlClient
+            const pglite = yield* PgliteClient.PgliteClient
+            const socket = yield* Effect.acquireRelease(
+              Effect.tryPromise({
+                try: async () => {
+                  const socket = new PGLiteSocketServer({
+                    db: pglite.pglite as PGlite,
+                    host: "127.0.0.1",
+                    port: 0,
+                    maxConnections: 8
+                  })
+                  await socket.start()
+                  return socket
+                },
+                catch: (cause) => cause
+              }),
+              (socket) => Effect.promise(() => socket.stop())
+            )
+            const smtp = yield* smtpCapture
+            const [host, port] = socket.getServerConn().split(":")
+            const context = yield* Layer.build(
+              makeServerLayer(
+                authTestConfig(
+                  `postgres://postgres@${host}:${port}/postgres`,
+                  `smtp://127.0.0.1:${smtp.port}`
+                ),
+                {
+                  sqlLayer: Layer.succeed(SqlClient.SqlClient, sql),
+                  evaluatorLayer: acceptingEvaluator,
+                  workerLayer: localWorkerLayer()
+                }
+              )
+            )
+            const server = Context.get(context, HttpServer.HttpServer)
+            const baseUrl = `http://127.0.0.1:${serverPort(server)}`
+
+            const authStatus = yield* getJson<{ readonly enabled: boolean }>(
+              `${baseUrl}/api/auth-status`
+            )
+            assert.strictEqual(authStatus.status, 200)
+            assert.deepStrictEqual(authStatus.body, { enabled: true })
+
+            const unauthenticated = yield* Effect.tryPromise({
+              try: () => fetch(`${baseUrl}/api/workspace`),
               catch: (cause) => cause
-            }),
-            (socket) => Effect.promise(() => socket.stop())
-          )
-          const smtp = yield* smtpCapture
-          const [host, port] = socket.getServerConn().split(":")
-          const context = yield* Layer.build(
-            makeServerLayer(
-              authTestConfig(
-                `postgres://postgres@${host}:${port}/postgres`,
-                `smtp://127.0.0.1:${smtp.port}`
-              ),
+            })
+            assert.strictEqual(unauthenticated.status, 401)
+
+            const signIn = yield* postJson<{ readonly status: boolean }>(
+              `${baseUrl}/api/auth/sign-in/magic-link`,
               {
-                evaluatorLayer: acceptingEvaluator,
-                workerLayer: localWorkerLayer()
+                email: "user@example.com",
+                name: "Test User"
               }
             )
-          )
-          const server = Context.get(context, HttpServer.HttpServer)
-          const baseUrl = `http://127.0.0.1:${serverPort(server)}`
+            assert.strictEqual(signIn.status, 200)
+            assert.deepStrictEqual(signIn.body, { status: true })
+            assert.strictEqual(smtp.messages.length, 1)
 
-          const authStatus = yield* getJson<{ readonly enabled: boolean }>(
-            `${baseUrl}/api/auth-status`
-          )
-          assert.strictEqual(authStatus.status, 200)
-          assert.deepStrictEqual(authStatus.body, { enabled: true })
+            const message = smtp.messages[0]
+            assert.strictEqual(message.subject, "Sign in to DS Chat")
+            const recipient = Array.isArray(message.to)
+              ? message.to[0]?.value[0]?.address
+              : message.to?.value[0]?.address
+            assert.strictEqual(recipient, "user@example.com")
+            const magicLink = message.text?.match(/https?:\/\/\S+/)?.[0]
+            assert.notStrictEqual(magicLink, undefined)
+            const token = new URL(magicLink!).searchParams.get("token")
+            assert.notStrictEqual(token, null)
 
-          const unauthenticated = yield* Effect.tryPromise({
-            try: () => fetch(`${baseUrl}/api/workspace`),
-            catch: (cause) => cause
-          })
-          assert.strictEqual(unauthenticated.status, 401)
-
-          const signIn = yield* postJson<{ readonly status: boolean }>(
-            `${baseUrl}/api/auth/sign-in/magic-link`,
-            {
-              email: "user@example.com",
-              name: "Test User"
+            const verifyResponse = yield* Effect.tryPromise({
+              try: () =>
+                fetch(
+                  `${baseUrl}/api/auth/magic-link/verify?token=${encodeURIComponent(token!)}`
+                ),
+              catch: (cause) => cause
+            })
+            assert.strictEqual(verifyResponse.status, 200)
+            const verifyBody = (yield* Effect.tryPromise({
+              try: () => verifyResponse.json(),
+              catch: (cause) => cause
+            })) as {
+              readonly user?: {
+                readonly email?: string
+                readonly name?: string
+              }
+              readonly session?: { readonly token?: string }
             }
-          )
-          assert.strictEqual(signIn.status, 200)
-          assert.deepStrictEqual(signIn.body, { status: true })
-          assert.strictEqual(smtp.messages.length, 1)
+            assert.strictEqual(verifyBody.user?.email, "user@example.com")
+            assert.strictEqual(verifyBody.user?.name, "Test User")
+            assert.notStrictEqual(verifyBody.session?.token, undefined)
 
-          const message = smtp.messages[0]
-          assert.strictEqual(message.subject, "Sign in to DS Chat")
-          const recipient = Array.isArray(message.to)
-            ? message.to[0]?.value[0]?.address
-            : message.to?.value[0]?.address
-          assert.strictEqual(recipient, "user@example.com")
-          const magicLink = message.text?.match(/https?:\/\/\S+/)?.[0]
-          assert.notStrictEqual(magicLink, undefined)
-          const token = new URL(magicLink!).searchParams.get("token")
-          assert.notStrictEqual(token, null)
+            const setCookie = verifyResponse.headers.get("set-cookie")
+            assert.notStrictEqual(setCookie, null)
+            const sessionCookie = setCookie!.split(";")[0]!
+            assert.match(sessionCookie, /^better-auth\.session_token=/)
 
-          const verifyResponse = yield* Effect.tryPromise({
-            try: () =>
-              fetch(
-                `${baseUrl}/api/auth/magic-link/verify?token=${encodeURIComponent(token!)}`
-              ),
-            catch: (cause) => cause
+            const workspace = yield* getJson<WorkspaceDto>(
+              `${baseUrl}/api/workspace`,
+              { cookie: sessionCookie }
+            )
+            assert.strictEqual(workspace.status, 200)
+            assert.strictEqual(workspace.body.channels.length, 5)
+
+            const registerOptions = yield* getJson<{
+              readonly rp?: { readonly name?: string }
+            }>(`${baseUrl}/api/auth/passkey/generate-register-options`, {
+              cookie: sessionCookie
+            })
+            assert.strictEqual(registerOptions.status, 200)
+            assert.strictEqual(registerOptions.body.rp?.name, "DS Chat")
+
+            const passkeys = yield* getJson<ReadonlyArray<unknown>>(
+              `${baseUrl}/api/auth/passkey/list-user-passkeys`,
+              { cookie: sessionCookie }
+            )
+            assert.strictEqual(passkeys.status, 200)
+            assert.deepStrictEqual(passkeys.body, [])
+
+            const posted = yield* postJson<{
+              readonly threadId: string
+              readonly triggerId: string
+            }>(
+              `${baseUrl}/api/channels/general/messages`,
+              { text: "authenticated workspace message" },
+              { cookie: sessionCookie }
+            )
+            assert.strictEqual(posted.status, 200)
+
+            const afterPost = yield* getJson<WorkspaceDto>(
+              `${baseUrl}/api/workspace`,
+              { cookie: sessionCookie }
+            )
+            const thread = (afterPost.body.threadsByChannel["1"] ?? []).find(
+              (candidate) => candidate.id === posted.body.threadId
+            )
+            assert.strictEqual(thread?.root.authorId, "user@example.com")
           })
-          assert.strictEqual(verifyResponse.status, 200)
-          const verifyBody = (yield* Effect.tryPromise({
-            try: () => verifyResponse.json(),
-            catch: (cause) => cause
-          })) as {
-            readonly user?: { readonly email?: string; readonly name?: string }
-            readonly session?: { readonly token?: string }
-          }
-          assert.strictEqual(verifyBody.user?.email, "user@example.com")
-          assert.strictEqual(verifyBody.user?.name, "Test User")
-          assert.notStrictEqual(verifyBody.session?.token, undefined)
-
-          const setCookie = verifyResponse.headers.get("set-cookie")
-          assert.notStrictEqual(setCookie, null)
-          const sessionCookie = setCookie!.split(";")[0]!
-          assert.match(sessionCookie, /^better-auth\.session_token=/)
-
-          const workspace = yield* getJson<WorkspaceDto>(
-            `${baseUrl}/api/workspace`,
-            { cookie: sessionCookie }
-          )
-          assert.strictEqual(workspace.status, 200)
-          assert.strictEqual(workspace.body.channels.length, 5)
-
-          const registerOptions = yield* getJson<{
-            readonly rp?: { readonly name?: string }
-          }>(`${baseUrl}/api/auth/passkey/generate-register-options`, {
-            cookie: sessionCookie
-          })
-          assert.strictEqual(registerOptions.status, 200)
-          assert.strictEqual(registerOptions.body.rp?.name, "DS Chat")
-
-          const passkeys = yield* getJson<ReadonlyArray<unknown>>(
-            `${baseUrl}/api/auth/passkey/list-user-passkeys`,
-            { cookie: sessionCookie }
-          )
-          assert.strictEqual(passkeys.status, 200)
-          assert.deepStrictEqual(passkeys.body, [])
-
-          const posted = yield* postJson<{
-            readonly threadId: string
-            readonly triggerId: string
-          }>(
-            `${baseUrl}/api/channels/general/messages`,
-            { text: "authenticated workspace message" },
-            { cookie: sessionCookie }
-          )
-          assert.strictEqual(posted.status, 200)
-
-          const afterPost = yield* getJson<WorkspaceDto>(
-            `${baseUrl}/api/workspace`,
-            { cookie: sessionCookie }
-          )
-          const thread = (afterPost.body.threadsByChannel["1"] ?? []).find(
-            (candidate) => candidate.id === posted.body.threadId
-          )
-          assert.strictEqual(thread?.root.authorId, "user@example.com")
-        })
-      )
-  )
-})
+        )
+    )
+  }
+)

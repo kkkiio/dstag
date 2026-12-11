@@ -24,7 +24,7 @@ import {
 import { Context, Effect, Layer, Schedule } from "effect"
 import { HttpEffect, HttpRouter, HttpServerRequest } from "effect/http"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
-import { SqlClient } from "effect/sql"
+import { SqlClient, type SqlError } from "effect/sql"
 import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
@@ -169,8 +169,13 @@ const workspaceAuthLayer = Layer.effect(
   })
 )
 
-/** Optional dependency overrides used by tests and alternate deployments. */
+/**
+ * Optional dependency overrides used by tests and alternate deployments.
+ *
+ * Supplying `sqlLayer` reuses a caller-provided SQL client instead of opening a new database connection from `ServerConfig`; supplying `evaluatorLayer` or `workerLayer` overrides the default router evaluator or worker backend.
+ */
 export interface ServerDependencies {
+  readonly sqlLayer?: Layer.Layer<SqlClient.SqlClient, SqlError.SqlError>
   readonly evaluatorLayer?: Layer.Layer<
     RouterEvaluator,
     never,
@@ -192,10 +197,12 @@ export const makeServerLayer = (
   config: ServerConfig,
   dependencies: ServerDependencies = {}
 ) => {
-  const SqlLive = sqlClientLayer({
-    databaseUrl: config.databaseUrl,
-    pgliteDir: config.pgliteDir
-  })
+  const SqlLive =
+    dependencies.sqlLayer ??
+    sqlClientLayer({
+      databaseUrl: config.databaseUrl,
+      pgliteDir: config.pgliteDir
+    })
 
   const DschatSourceLive = DschatSource.layer.pipe(Layer.provide(SqlLive))
   const ProjectionLive = WorkspaceProjection.layer.pipe(Layer.provide(SqlLive))
