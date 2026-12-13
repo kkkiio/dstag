@@ -130,6 +130,18 @@ pub async fn app(
       }),
     )
     ctx.post(
+      "/api/channels/:channel/settings",
+      signed_in((req, user) => {
+        let enabled = match body(req) {
+          { "inspect": True, .. } => true
+          { "inspect": False, .. } => false
+          _ => raise @channels.InvalidRequest
+        }
+        @dschat.set_inspect(db, user, id(req.params["channel"]), enabled)
+        { "ok": true }
+      }),
+    )
+    ctx.post(
       "/api/channels/:channel/members",
       signed_in((req, user) => {
         guard body(req) is { "email": String(email), .. } else {

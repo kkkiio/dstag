@@ -38,7 +38,8 @@ Feature: Choosing how DS participates in a Channel
     When Alice posts "@ds investigate the failed deployment"
     And Alice opens the thread for "@ds investigate the failed deployment"
     Then Alice receives no reply
-    When Alice opens Tickets
+    When Alice enables Inspect for the Channel
+    And Alice opens Tickets
     Then Alice sees no Tickets
 
   Scenario: DS follows the Channel's instructions

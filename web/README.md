@@ -10,7 +10,7 @@ Follow the [workspace setup](../README.md#installation) to start PostgreSQL, cre
 
 ## Usage
 
-Sign in, create a Channel and add teammates by account email. Switching Channels opens Chat. The tabs show different views of the same Channel.
+Sign in, create a Channel and add teammates by account email. Switching Channels opens Chat. Owners and admins can enable **Inspect** in Channel settings to show the Tickets tab to everyone in that Channel. Inspect is off by default.
 
 ### Chat — what are we discussing?
 

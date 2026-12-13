@@ -9,7 +9,8 @@ Feature: Asking DS for help
     Then Alice sees Alice's message "The deployment failed"
     When Alice opens the thread for "The deployment failed"
     Then Alice receives no reply
-    When Alice opens Tickets
+    When Alice enables Inspect for the Channel
+    And Alice opens Tickets
     Then Alice sees no Tickets
 
   Scenario: DS acknowledges a request in its thread
@@ -19,6 +20,7 @@ Feature: Asking DS for help
     And Alice sees no agent details in the thread
 
   Scenario: Tracking a request from Chat in Tickets
+    Given Alice enables Inspect for the Channel
     When Alice posts "@ds investigate the failed deployment"
     And Alice opens Tickets
     Then Alice sees a Ticket for the deployment

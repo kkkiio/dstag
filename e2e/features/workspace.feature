@@ -28,7 +28,27 @@ Feature: Private Channels
   Scenario: Switching Channels returns me to Chat
     Given Alice posts "Release on Friday"
     And Alice creates the Channel "design"
-    When Alice opens Tickets
+    When Alice enables Inspect for the Channel
+    And Alice opens Tickets
     And Alice switches to "planning"
     Then Alice is in Chat in "planning"
     And Alice sees Alice's message "Release on Friday"
+
+  Scenario: Inspect is an optional shared view in one Channel
+    Given Bob signs in
+    And Alice adds Bob to the Channel
+    Then Alice sees no Tickets tab
+    When Alice enables Inspect for the Channel
+    And Bob reloads the workspace
+    Then Bob sees the Tickets tab
+    When Alice creates the Channel "design"
+    Then Alice sees no Tickets tab
+    When Alice switches to "planning"
+    And Alice opens Tickets
+    And Alice opens Channel settings
+    And Alice turns off Inspect
+    And Alice saves the settings
+    Then Alice is in Chat in "planning"
+    And Alice sees no Tickets tab
+    When Bob reloads the workspace
+    Then Bob sees no Tickets tab

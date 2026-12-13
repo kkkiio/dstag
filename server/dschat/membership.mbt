@@ -39,6 +39,7 @@ pub async fn create_channel(
 pub async fn list_channels(db : @database.DB, user : String) -> Array[Json] {
   let sql =
     #|SELECT json_build_object('id',c.id::text,'name',c.name,'role',m.role,
+    #|  'inspect',COALESCE((c.config->>'inspect')::boolean,false),
     #|  'members',(SELECT count(*) FROM dschat_channel_members a WHERE a.channel_id=c.id AND a.dropped_at IS NULL))
     #|FROM channels c JOIN dschat_channel_members m ON m.channel_id=c.id
     #|WHERE m.user_id=$1 AND m.dropped_at IS NULL ORDER BY c.name,c.id
@@ -84,5 +85,24 @@ pub async fn add_member(
     guard tx.query_opt(sql, params=[channel, email]) is Some(_) else {
       raise @channels.NotFound
     }
+  })
+}
+
+///|
+/// Sets visibility of the Tickets tab for every member of the Channel.
+/// Only active owners and admins may change this setting.
+pub async fn set_inspect(
+  db : @database.DB,
+  user : String,
+  channel : Int64,
+  inspect : Bool,
+) -> Unit {
+  db.with_transaction(tx => {
+    let role = authorize(tx, user, channel)
+    guard role == "owner" || role == "admin" else { raise Forbidden }
+    let sql =
+      #|UPDATE channels SET config=config || jsonb_build_object('inspect',$2::boolean)
+      #|WHERE id=$1
+    ignore(tx.execute(sql, params=[channel, inspect]))
   })
 }

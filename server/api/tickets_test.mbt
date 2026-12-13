@@ -66,6 +66,15 @@ async test "Web Ticket reads require current dschat membership on both routes" {
     let (hidden, _) = @http.get(detail, headers~)
     assert_eq(hidden.code, 404)
     @dschat.add_member(db, "a", channel, "bob@example.test")
+    let (forbidden, _) = @http.post(
+      "\{base}/channels/\{channel}/settings",
+      "{\"inspect\":true}",
+      headers~,
+    )
+    assert_eq(forbidden.code, 403)
+    assert_true(@dschat.list_channels(db, "b") is [{ "inspect": False, .. }])
+    @dschat.set_inspect(db, "a", channel, true)
+    assert_true(@dschat.list_channels(db, "b") is [{ "inspect": True, .. }])
     let (allowed, body) = @http.get(url, headers~)
     assert_eq(allowed.code, 200)
     assert_true(body.json() is [{ "title": "Fix", .. }])

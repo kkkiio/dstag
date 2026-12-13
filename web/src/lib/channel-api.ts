@@ -5,6 +5,7 @@ export type Channel = {
   name: string
   role: string
   members: number
+  inspect: boolean
 }
 export type Viewer = {
   id: string

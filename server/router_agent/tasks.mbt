@@ -27,7 +27,7 @@ async fn evaluate(
 ) -> Unit {
   let settings =
     #|SELECT COALESCE((config->>'router_enabled')::boolean,true),
-    #| COALESCE(config->>'router_prompt',''),md5(config::text)
+    #| COALESCE(config->>'router_prompt',''),md5((config - 'inspect')::text)
     #|FROM channels WHERE id=$1
   let row = db.query_one(settings, params=[channel])
   guard (row.get(0) : Bool) else { return }

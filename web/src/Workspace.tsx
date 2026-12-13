@@ -6,6 +6,7 @@ import {
   MessageSquareText,
   Plus,
   Search,
+  Settings,
   Ticket,
   Users,
   X
@@ -72,9 +73,11 @@ function Login({ reload }: { reload: () => Promise<void> }) {
 export function App() {
   const [viewer, setViewer] = useState<Viewer | null>()
   const [selected, setSelected] = useState("")
-  const [tickets, setTickets] = useState(false)
+  const [showTickets, setTickets] = useState(false)
   const [sidebar, setSidebar] = useState(false)
-  const [modal, setModal] = useState<"create" | "invite" | null>(null)
+  const [modal, setModal] = useState<"create" | "invite" | "settings" | null>(
+    null
+  )
   const [filter, setFilter] = useState("")
   const [issue, setIssue] = useState("")
   const [pending, setPending] = useState(false)
@@ -117,17 +120,27 @@ export function App() {
   if (!viewer) return <Login reload={reload} />
   const channel =
     viewer.channels.find((c) => c.id === selected) ?? viewer.channels[0]
+  const tickets = channel?.inspect && showTickets
+  const settings = modal === "settings"
   const adding = modal === "create"
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setPending(true)
     try {
-      const result = await request<{ id: string }>(
-        adding ? "channels" : `channels/${channel.id}/members`,
-        Object.fromEntries(new FormData(e.currentTarget))
-      )
-      await reload()
-      if (adding) select(result.id)
+      const data = new FormData(e.currentTarget)
+      if (settings) {
+        const inspect = data.has("inspect")
+        await request(`channels/${channel.id}/settings`, { inspect })
+        if (!inspect && showTickets) select(channel.id)
+        await reload()
+      } else {
+        const result = await request<{ id: string }>(
+          adding ? "channels" : `channels/${channel.id}/members`,
+          Object.fromEntries(data)
+        )
+        await reload()
+        if (adding) select(result.id)
+      }
       setModal(null)
     } catch (e) {
       setIssue((e as Error).message)
@@ -230,33 +243,47 @@ export function App() {
                     <Plus size={14} />
                   )}
                 </button>
+                {["owner", "admin"].includes(channel.role) && (
+                  <button
+                    title="Channel settings"
+                    aria-label={`Open #${channel.name} settings`}
+                    onClick={() => {
+                      setIssue("")
+                      setModal("settings")
+                    }}
+                  >
+                    <Settings size={18} />
+                  </button>
+                )}
               </>
             )}
           </header>
           {channel ? (
             <>
-              <nav aria-label="Channel views" className="ds-tabs">
-                <button
-                  aria-current={!tickets}
-                  onClick={() => {
-                    setTickets(false)
-                    setFilter("")
-                  }}
-                >
-                  <MessageSquareText size={16} />
-                  Chat
-                </button>
-                <button
-                  aria-current={tickets}
-                  onClick={() => {
-                    setTickets(true)
-                    setFilter("")
-                  }}
-                >
-                  <Ticket size={17} />
-                  Tickets
-                </button>
-              </nav>
+              {channel.inspect && (
+                <nav aria-label="Channel views" className="ds-tabs">
+                  <button
+                    aria-current={!tickets}
+                    onClick={() => {
+                      setTickets(false)
+                      setFilter("")
+                    }}
+                  >
+                    <MessageSquareText size={16} />
+                    Chat
+                  </button>
+                  <button
+                    aria-current={tickets}
+                    onClick={() => {
+                      setTickets(true)
+                      setFilter("")
+                    }}
+                  >
+                    <Ticket size={17} />
+                    Tickets
+                  </button>
+                </nav>
+              )}
               {tickets ? (
                 <Tickets key={channel.id} channel={channel} filter={filter} />
               ) : (
@@ -291,7 +318,13 @@ export function App() {
           >
             <form onSubmit={submit}>
               <div className="ds-row">
-                <h2>{adding ? "New channel" : `Add to #${channel.name}`}</h2>
+                <h2>
+                  {settings
+                    ? "Channel settings"
+                    : adding
+                      ? "New channel"
+                      : `Add to #${channel.name}`}
+                </h2>
                 <button
                   type="button"
                   title="Close"
@@ -303,19 +336,50 @@ export function App() {
                   <X size={18} />
                 </button>
               </div>
-              <label>
-                {adding ? "Channel name" : "Existing account email"}
-                <input
-                  required
-                  maxLength={adding ? 80 : 255}
-                  name={adding ? "name" : "email"}
-                  type={adding ? "text" : "email"}
-                />
-              </label>
+              {settings ? (
+                <label className="ds-inspect">
+                  <input
+                    type="checkbox"
+                    name="inspect"
+                    defaultChecked={channel.inspect}
+                  />
+                  <span>
+                    Inspect
+                    <small>Show Tickets to members of #{channel.name}</small>
+                  </span>
+                </label>
+              ) : (
+                <label>
+                  {adding ? "Channel name" : "Existing account email"}
+                  <input
+                    required
+                    maxLength={adding ? 80 : 255}
+                    name={adding ? "name" : "email"}
+                    type={adding ? "text" : "email"}
+                  />
+                </label>
+              )}
               {issue && <p role="alert">{issue}</p>}
-              <button className="ds-primary" disabled={pending}>
-                {adding ? "Create channel" : "Add member"}
-              </button>
+              <div className="ds-row">
+                {settings && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModal(null)
+                      setIssue("")
+                    }}
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button className="ds-primary" disabled={pending}>
+                  {settings
+                    ? "Save settings"
+                    : adding
+                      ? "Create channel"
+                      : "Add member"}
+                </button>
+              </div>
             </form>
           </dialog>
         )}

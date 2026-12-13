@@ -11,14 +11,14 @@ const progress = (name: string) =>
     name: /Show concise details in threads/
   })
 
-When("{word} opens Channel settings", async (name: string) => {
-  await expect(actor(name).composer).toBeVisible()
+async function openSettings(name: string) {
   await actor(name)
     .page.getByRole("button", {
       name: /^(Open #.+ settings|Channel settings)$/i
     })
     .click()
-})
+}
+When("{word} opens Channel settings", openSettings)
 When("{word} turns off DS requests", (name: string) => requests(name).uncheck())
 When(
   "{word} sets the Channel instruction to {string}",
@@ -27,13 +27,29 @@ When(
 When("{word} chooses to see progress in threads", (name: string) =>
   progress(name).check()
 )
-When("{word} saves the settings", async (name: string) => {
+async function saveSettings(name: string) {
   await actor(name).button("Save settings").click()
-  await expect(instruction(name)).toBeHidden()
+  await expect(actor(name).page.getByRole("dialog")).toBeHidden()
+}
+When("{word} saves the settings", saveSettings)
+const inspect = (name: string) =>
+  actor(name).page.getByRole("checkbox", { name: /^Inspect/ })
+When("{word} enables Inspect for the Channel", async (name: string) => {
+  await openSettings(name)
+  await inspect(name).check()
+  await saveSettings(name)
+})
+When("{word} turns off Inspect", (name: string) => inspect(name).uncheck())
+Then("{word} sees the Tickets tab", (name: string) =>
+  expect(actor(name).button("Tickets")).toBeVisible()
+)
+Then("{word} sees no Tickets tab", async (name: string) => {
+  await expect(actor(name).composer).toBeVisible()
+  await expect(actor(name).button("Tickets")).toHaveCount(0)
 })
 When("{word} cancels the changes", async (name: string) => {
   await actor(name).button("Cancel").click()
-  await expect(instruction(name)).toBeHidden()
+  await expect(actor(name).page.getByRole("dialog")).toBeHidden()
 })
 Then("{word} sees that DS accepts requests", (name: string) =>
   expect(requests(name)).toBeChecked()

@@ -415,7 +415,7 @@
   font-weight: 550;
 }
 .ds-login input,
-.ds-shell dialog input {
+.ds-shell dialog input:not([type="checkbox"]) {
   display: block;
   font-weight: 400;
   width: 100%;
@@ -435,6 +435,27 @@
 }
 form .ds-primary {
   width: 100%;
+}
+.ds-shell dialog label.ds-inspect {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0;
+}
+.ds-shell dialog .ds-row .ds-primary {
+  width: auto;
+  margin: 0;
+}
+.ds-inspect input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--pine);
+}
+.ds-inspect small {
+  display: block;
+  color: var(--quiet);
+  font-weight: 400;
+  overflow-wrap: anywhere;
 }
 .ds-shell dialog::backdrop,
 .ds-shade {
