@@ -8,7 +8,7 @@ export default defineConfig({
       {
         test: {
           name: "unit",
-          include: ["apps/**/*.test.ts", "packages/**/*.test.ts"],
+          include: ["web/**/*.test.ts", "apps/**/*.test.ts", "packages/**/*.test.ts"],
           exclude,
           sequence: { groupOrder: 0 }
         }

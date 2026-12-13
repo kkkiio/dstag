@@ -11,7 +11,7 @@ WORKDIR /repo
 
 FROM base AS deps
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
-COPY --parents apps/*/package.json packages/*/package.json ./
+COPY --parents web/package.json apps/*/package.json packages/*/package.json ./
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile
 

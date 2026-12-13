@@ -2,11 +2,20 @@ default:
     just --list
 
 check:
-    pnpm check
+    cd server && moon check --deny-warn && moon fmt --check
+    pnpm --dir web typecheck
 
 fmt:
-    pnpm fmt
+    cd server && moon fmt && moon info
+    pnpm exec prettier --write "web/**/*.{ts,tsx,json,css,html,md}" AGENTS.md README.md
 
 test:
-    pnpm test
+    cd server && moon test --target native
+    pnpm exec vitest run web/
 
+build:
+    cd server && moon build --target native
+    pnpm --dir web build
+
+dev:
+    pnpm dev

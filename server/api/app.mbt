@@ -1,0 +1,207 @@
+///|
+fn id(value : StringView) -> Int64 raise {
+  let n = @string.parse_int64(value) catch {
+    _ => raise @channels.InvalidRequest
+  }
+  guard n > 0 else { raise @channels.InvalidRequest }
+  n
+}
+
+///|
+fn cursor(req : @moonback.Request, key : String) -> Int64? raise {
+  match req.query().get(key) {
+    Some(s) => Some(id(s))
+    None => None
+  }
+}
+
+///|
+async fn body(req : @moonback.Request) -> Json {
+  req.body.json() catch {
+    _ => raise @channels.InvalidRequest
+  }
+}
+
+///|
+fn signed_in(
+  f : async (@moonback.Request, String) -> Json,
+) -> async (@moonback.Request, @moonback.Responder) -> Unit {
+  async fn(req, res) {
+    guard @sessions.get_session(req).unwrap()["user"] is Some(String(user)) else {
+      return res.send_json({ "error": "Sign in required" }, status=401)
+    }
+    let data = f(req, user) catch {
+      @channels.NotFound =>
+        return res.send_json(
+          { "error": "Not found or no longer available" },
+          status=404,
+        )
+      @dschat.Forbidden =>
+        return res.send_json({ "error": "Read-only access" }, status=403)
+      @channels.InvalidRequest =>
+        return res.send_json({ "error": "Invalid request" }, status=400)
+      err => raise err
+    }
+    res.send_json(data, headers={ "Cache-Control": "no-store" })
+  }
+}
+
+///|
+fn in_channel(
+  db : @database.DB,
+  read : async (@database.Transaction, Int64, @moonback.Request) -> Json,
+) -> async (@moonback.Request, @moonback.Responder) -> Unit {
+  signed_in((req, user) => {
+    let channel = id(req.params["channel"])
+    db.with_transaction(tx => {
+      ignore(@dschat.authorize(tx, user, channel))
+      read(tx, channel, req)
+    })
+  })
+}
+
+///|
+/// Mounts same-origin cookie sessions, Chat writes and read-only Tickets.
+pub async fn app(
+  db : @database.DB,
+  auth : @auth.Auth,
+  queue : &@tasks.DBTaskBackend,
+  secure~ : Bool,
+) -> @moonback.App {
+  @moonback.App(ctx => {
+    ctx.add_middleware(@csrf.middleware())
+    ctx.add_middleware(
+      @sessions.middleware(
+        @pg_sessions.PostgresSessionStore(db),
+        secure~,
+        session_cookie_name="dstag",
+      ),
+    )
+    ctx.post("/api/login", (req, res) => {
+      let data = req.body.json() catch { _ => return res.send_void(status=400) }
+      guard data is { "email": String(email), "password": String(password), .. } else {
+        return res.send_void(status=400)
+      }
+      guard auth.authenticate_password(
+          identifier=email.trim().to_owned().to_lower(),
+          password~,
+        )
+        is Some(user) else {
+        return res.send_json(
+          { "error": "Incorrect email or password" },
+          status=401,
+        )
+      }
+      let session = @sessions.get_session(req).unwrap()
+      session.cycle_key()
+      session["user"] = Json::string(user)
+      res.send_json({ "ok": true })
+    })
+    ctx.post("/api/logout", (req, res) => {
+      @sessions.get_session(req).unwrap().flush()
+      res.send_json({ "ok": true })
+    })
+    ctx.get(
+      "/api/me",
+      signed_in((_, user) => {
+        guard db.query_opt("SELECT name,email FROM \"user\" WHERE id=$1", params=[
+            user,
+          ])
+          is Some(row) else {
+          raise @channels.NotFound
+        }
+        let name : String = row.get(0)
+        let email : String = row.get(1)
+        {
+          "id": user,
+          "name": name,
+          "email": email,
+          "channels": @dschat.list_channels(db, user),
+        }
+      }),
+    )
+    ctx.post(
+      "/api/channels",
+      signed_in((req, user) => {
+        guard body(req) is { "name": String(name), .. } else {
+          raise @channels.InvalidRequest
+        }
+        { "id": @dschat.create_channel(db, user, name).to_string() }
+      }),
+    )
+    ctx.post(
+      "/api/channels/:channel/members",
+      signed_in((req, user) => {
+        guard body(req) is { "email": String(email), .. } else {
+          raise @channels.InvalidRequest
+        }
+        @dschat.add_member(
+          db,
+          user,
+          id(req.params["channel"]),
+          email.trim().to_owned().to_lower(),
+        )
+        { "ok": true }
+      }),
+    )
+    ctx.get(
+      "/api/channels/:channel/messages",
+      signed_in((req, user) => {
+        Json::array(
+          @dschat.messages(
+            db,
+            user,
+            id(req.params["channel"]),
+            root=cursor(req, "root"),
+            before=cursor(req, "before"),
+          ),
+        )
+      }),
+    )
+    ctx.post(
+      "/api/channels/:channel/messages",
+      signed_in((req, user) => {
+        guard body(req) is { "content": String(content), .. } else {
+          raise @channels.InvalidRequest
+        }
+        let message = @dschat.post(
+          db,
+          queue,
+          user,
+          id(req.params["channel"]),
+          content,
+          root=cursor(req, "root"),
+        )
+        { "id": message.to_string() }
+      }),
+    )
+    ctx.post(
+      "/api/channels/:channel/messages/:message/reactions",
+      signed_in((req, user) => {
+        guard body(req) is { "emoji": String(emoji), .. } else {
+          raise @channels.InvalidRequest
+        }
+        @dschat.react(
+          db,
+          user,
+          id(req.params["channel"]),
+          id(req.params["message"]),
+          emoji,
+        )
+        { "ok": true }
+      }),
+    )
+    ctx.get(
+      "/api/channels/:channel/tickets",
+      in_channel(db, (tx, channel, req) => {
+        Json::array(@tickets.list(tx, channel, before=cursor(req, "before")))
+      }),
+    )
+    ctx.get(
+      "/api/channels/:channel/tickets/:ticket",
+      in_channel(db, (tx, channel, req) => {
+        @tickets.detail(tx, channel, id(req.params["ticket"]))
+      }),
+    )
+  })
+}

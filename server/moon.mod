@@ -31,6 +31,6 @@ repository = "https://github.com/kkkiio/dstag"
 
 license = "Apache-2.0"
 
-keywords = ["agent", "multi-agent", "team", "organization"]
+keywords = [ "agent", "multi-agent", "team", "organization" ]
 
 description = "Agent system for teams."

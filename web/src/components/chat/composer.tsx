@@ -9,7 +9,6 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@/components/ui/tooltip"
-import { shouldHandoffToAgent } from "@/lib/workspace-state"
 import { cn } from "@/lib/utils"
 
 interface ComposerProps {
@@ -17,16 +16,20 @@ interface ComposerProps {
   value: string
   onChange: (value: string) => void
   onSend: (text: string) => void
+  sending?: boolean
+  reply?: boolean
 }
 
 export function Composer({
   channelName,
   value,
   onChange,
-  onSend
+  onSend,
+  sending,
+  reply
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const handoff = shouldHandoffToAgent(value)
+  const handoff = /(^|\s)@ds\b/i.test(value)
 
   function insertDsMention() {
     const textarea = textareaRef.current
@@ -48,7 +51,7 @@ export function Composer({
 
   function submit() {
     const text = value.trim()
-    if (!text) return
+    if (!text || sending) return
     onSend(text)
     textareaRef.current?.focus()
   }
@@ -59,7 +62,11 @@ export function Composer({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
       event.preventDefault()
       submit()
     }
@@ -76,7 +83,9 @@ export function Composer({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={`Message #${channelName}`}
+          placeholder={reply ? "Reply in thread" : `Message #${channelName}`}
+          maxLength={16000}
+          readOnly={sending}
           className="max-h-44 min-h-20 resize-none border-0 px-3 py-2.5 shadow-none focus-visible:ring-0"
         />
         <div className="flex items-center justify-between border-t px-2 py-1.5">
@@ -88,6 +97,7 @@ export function Composer({
                   variant="ghost"
                   size="xs"
                   aria-label="Ask DS"
+                  disabled={sending}
                   aria-pressed={handoff}
                   onClick={insertDsMention}
                   className={cn(
@@ -103,14 +113,14 @@ export function Composer({
             </Tooltip>
             {handoff ? (
               <span className="hidden rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 sm:inline">
-                DS will be asked
+                DS mentioned
               </span>
             ) : null}
           </div>
           <Button
             type="submit"
             size="sm"
-            disabled={!value.trim()}
+            disabled={sending || !value.trim()}
             className="bg-[#007a5a] text-white hover:bg-[#006449]"
           >
             <SendHorizontal className="size-3.5" />

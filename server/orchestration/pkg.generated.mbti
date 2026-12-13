@@ -1,0 +1,85 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/orchestration"
+
+import {
+  "KKKIIO/moondark/database",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn begin_eval(@database.DB, Router, thread_id~ : Int64, policy_version~ : String, limit? : Int32) -> Eval?
+
+pub async fn ensure_router(@database.DB, Int64) -> Router
+
+pub async fn ingest(@database.DB, source_id~ : Int64, thread_key~ : String, event_key~ : String, content~ : String, is_human~ : Bool, actor? : String?, addressed? : Addressed?, occurred_at? : String?, meta? : @json.Json) -> IntakeResult
+
+pub async fn route(@database.DB, Router, eval_id~ : Int64, RouteAction) -> RouteResult
+
+// Errors
+pub(all) suberror OrchestrationError {
+  InvalidInput(String)
+  InactiveThread
+  InactiveRouter
+  InactiveEval
+  InactiveTicket
+  AssessmentRequired
+}
+
+// Types and methods
+pub(all) enum Addressed {
+  Direct
+  Mention
+}
+
+pub(all) struct Eval {
+  id : Int64
+  thread_id : Int64
+  source_id : Int64
+  primary_trigger_id : Int64
+  strength : Strength
+  policy_version : String
+  triggers : Array[Trigger]
+}
+
+pub(all) struct IntakeResult {
+  trigger_id : Int64
+  thread_id : Int64
+  duplicate : Bool
+  inputs_created : Int32
+}
+
+pub(all) enum RouteAction {
+  Accept(title~ : String, acknowledgement~ : String?)
+  Attach(ticket_id~ : Int64)
+  Ignore(reason~ : String)
+  Stop(ticket_id~ : Int64, reason~ : String)
+}
+
+pub(all) struct RouteResult {
+  decision_id : Int64
+  ticket_id : Int64?
+  assignment_id : Int64?
+}
+
+pub struct Router {
+  channel_id : Int64
+  session_id : Int64
+}
+
+pub(all) enum Strength {
+  Explicit
+  Inferred
+}
+
+pub(all) struct Trigger {
+  id : Int64
+  actor : String?
+  is_human : Bool
+  addressed : Addressed?
+  content : String
+  occurred_at : String
+}
+
+// Type aliases
+
+// Traits

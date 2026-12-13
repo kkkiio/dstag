@@ -79,10 +79,65 @@ CREATE TABLE IF NOT EXISTS dschat_channel_members (
     PRIMARY KEY (channel_id, user_id)
 );
 
+CREATE TABLE IF NOT EXISTS credentials (
+    user_id VARCHAR(64) NOT NULL REFERENCES "user"(id),
+    kind VARCHAR(16) NOT NULL,
+    provider VARCHAR(64) NOT NULL DEFAULT '',
+    identifier VARCHAR(255) NOT NULL,
+    secret TEXT NOT NULL,
+    verified BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at BIGINT NOT NULL,
+    last_used_at BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, provider, identifier)
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    session_key VARCHAR(64) PRIMARY KEY,
+    session_data TEXT NOT NULL,
+    expires_at BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS dschat_tasks (
+    id TEXT PRIMARY KEY,
+    task_name TEXT NOT NULL,
+    status TEXT NOT NULL,
+    args JSONB NOT NULL,
+    run_after BIGINT,
+    enqueued_at BIGINT NOT NULL,
+    started_at BIGINT,
+    finished_at BIGINT,
+    attempts INTEGER NOT NULL,
+    max_attempts INTEGER NOT NULL,
+    return_value JSONB,
+    errors JSONB NOT NULL,
+    worker_ids JSONB NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS dschat_tasks_claim_idx ON dschat_tasks(enqueued_at)
+    WHERE status IN ('ready', 'running');
+
+CREATE TABLE IF NOT EXISTS dschat_messages (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    channel_id BIGINT NOT NULL REFERENCES channels(id),
+    thread_root_id BIGINT,
+    author_type TEXT NOT NULL CHECK (author_type IN ('user', 'agent', 'system')),
+    author_id TEXT REFERENCES "user"(id),
+    content TEXT NOT NULL CHECK (length(trim(content)) > 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    edited_at TIMESTAMPTZ,
+    deleted_at TIMESTAMPTZ,
+    UNIQUE (channel_id, id),
+    FOREIGN KEY (channel_id, thread_root_id) REFERENCES dschat_messages(channel_id, id),
+    CHECK ((author_type = 'user') = (author_id IS NOT NULL))
+);
+
+CREATE INDEX IF NOT EXISTS dschat_messages_timeline_idx
+    ON dschat_messages(channel_id, thread_root_id, id DESC);
+
 CREATE TABLE IF NOT EXISTS dschat_read_states (
     user_id TEXT NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,
     channel_id BIGINT NOT NULL REFERENCES channels(id),
-    last_read_trigger_id BIGINT REFERENCES triggers(id),
+    last_read_message_id BIGINT REFERENCES dschat_messages(id),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (user_id, channel_id)
 );
@@ -91,7 +146,7 @@ CREATE TABLE IF NOT EXISTS dschat_drafts (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,
     channel_id BIGINT NOT NULL REFERENCES channels(id),
-    thread_id BIGINT REFERENCES threads(id),
+    thread_root_id BIGINT REFERENCES dschat_messages(id),
     body TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -102,15 +157,10 @@ CREATE INDEX IF NOT EXISTS dschat_drafts_user_channel_idx
 
 CREATE TABLE IF NOT EXISTS dschat_message_reactions (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    item_kind VARCHAR(16) NOT NULL
-        CHECK (item_kind IN ('trigger', 'outbox')),
-    item_id BIGINT NOT NULL,
-    user_id TEXT NOT NULL,
+    message_id BIGINT NOT NULL REFERENCES dschat_messages(id),
+    user_id TEXT NOT NULL REFERENCES "user"(id),
     emoji VARCHAR(64) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT dschat_message_reactions_unique
-        UNIQUE (item_kind, item_id, user_id, emoji)
+        UNIQUE (message_id, user_id, emoji)
 );
-
-CREATE INDEX IF NOT EXISTS dschat_message_reactions_item_idx
-    ON dschat_message_reactions(item_kind, item_id);

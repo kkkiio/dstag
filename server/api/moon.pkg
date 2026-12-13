@@ -1,0 +1,24 @@
+import {
+  "KKKIIO/dstag/channels",
+  "KKKIIO/dstag/dschat",
+  "KKKIIO/dstag/tickets",
+  "KKKIIO/moondark/database",
+  "KKKIIO/moondark/auth",
+  "KKKIIO/moondark/csrf",
+  "KKKIIO/moondark/sessions",
+  "KKKIIO/moondark/tasks",
+  "KKKIIO/moondark_postgresql/sessions" @pg_sessions,
+  "moonbitlang/moonback",
+  "moonbitlang/core/string",
+}
+
+import {
+  "KKKIIO/dstag/orchestration",
+  "KKKIIO/moondark_postgresql/database" @pg,
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/http",
+  "xziheng/testcontainers/postgres",
+} for "test"
+
+supported_targets = "native"

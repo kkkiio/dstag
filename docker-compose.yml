@@ -68,7 +68,7 @@ services:
   dschat:
     build:
       context: .
-      dockerfile: apps/dschat/Dockerfile
+      dockerfile: web/Dockerfile
     depends_on:
       - server
     environment:

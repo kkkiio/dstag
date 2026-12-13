@@ -6,25 +6,28 @@
 
 ```text
 .
-├── apps/
-│   ├── gateway/                  # External platform webhook gateway app
-│   ├── server/                   # Control-plane API + embedded worker scheduler runtime
-│   └── dschat/                   # React + Vite chat app
-├── packages/
-│   ├── control-plane/            # API definitions and control-plane domain logic
-│   ├── devin-acp-worker/         # Devin ACP worker integration package
-│   ├── dschat-source/            # dschat source and workspace projection package
-│   ├── messaging/                # Messaging platform adapter logic
-│   ├── rawlogs-memory/           # SessionLogs memory design notes
-│   ├── router-agent/             # Router/evaluator agent runtime
-│   └── worker-scheduler/         # Worker assignment scheduler domain logic
+├── web/                          # React + Vite; see web/README.md for the product model
+│   └── src/Workspace.tsx          # Current workspace, mounted by src/main.tsx
+├── server/                       # MoonBit native backend
+│   ├── cmd/server/               # API + embedded background workers and setup commands
+│   ├── api/                      # MoonBack routes, MoonDark auth and sessions
+│   ├── channels/                 # Core Channel and Source configuration
+│   ├── dschat/                   # Membership, messages, replies, reactions, transactional events
+│   ├── tickets/                  # Read-only Channel projections
+│   ├── sources/dschat/           # Chat events to Triggers; Outbox to agent replies
+│   ├── orchestration/            # Intake, Eval, Decision and Ticket writes
+│   ├── router_agent/             # Pi Router session factory
+│   └── session_journal/          # PostgreSQL Pi Journal
+├── apps/                         # Gateway and legacy TypeScript server
+├── packages/                     # TypeScript libraries for the original runtime
 ├── migrations/                   # PostgreSQL schema files
-├── e2e/                          # Database-backed end-to-end tests
+├── e2e/                          # Legacy TypeScript end-to-end tests
 ├── deploy/
 │   └── helm/dstag/              # Kubernetes/Helm deployment configuration
 ├── docs/
 │   ├── research/                # Research notes and design exploration
 │   └── featuremap/              # User-facing feature verification map for the dschat MVP
+├── justfile                      # Commands for server/ and web/
 ├── package.json                  # Workspace scripts and shared dev dependencies
 ├── pnpm-workspace.yaml           # pnpm workspace definition
 ├── tsconfig.base.json            # Shared TypeScript compiler options
@@ -32,12 +35,13 @@
 └── vitest.config.ts              # Vitest discovery configuration
 ```
 
-Use `apps/` for deployable processes and `packages/` for libraries imported by those processes. Treat `apps/server` as the runtime owner of scheduling; do not create a separate scheduler deployment unless the architecture decision changes.
+For backend changes, start in `server/`. For Channel views, read [the Web product model](web/README.md) and follow `web/src/main.tsx` to `Workspace.tsx`. The older `App.tsx` targets the legacy API.
+
+For membership and event flow, see [dschat](server/dschat/README.md). For routing and authorization of work, see [orchestration](server/orchestration/README.md).
 
 ## Domain Language
 
-- **Channel** — An isolated configuration boundary with its own model settings, prompts, tools, and source configurations.
-- **Source** — A configured external event-stream instance that can translate platform events into Triggers.
+- **Channel** — The collaboration and authorization scope for people, Sources, model settings, Tickets and Memory, not an external chat room.
 - **Thread** — A source-native, time-ordered consistency boundary grouping related Triggers.
 - **Trigger** — An immutable raw event produced by a Source; _Avoid_: message, delivery.
 - **Input** — A typed piece of context delivered to a Ticket.
@@ -48,10 +52,11 @@ Use `apps/` for deployable processes and `packages/` for libraries imported by t
 - **Assignment** — One binding of a Ticket to a worker AgentSession or execution attempt.
 - **Subscription** — A many-to-many routing relation between Tickets and Threads.
 - **AgentSession** — A concrete agent run session binding one continuous context/journal, with a lifecycle that can start, resume, and end. Crash recovery resumes the same AgentSession; a deliberate ContextReset creates a new one.
-- **SessionLogs** — The append-only sequence of memory, summaries, and raw execution records for an AgentSession.
 - **FilterPolicy** — A source-scoped deterministic rule that filters or admits incoming Triggers before semantic evaluation.
 - **Outbox** — The durable queue for Router-generated replies to external Sources.
 - **OutboxMessage** — A queued outbound reply containing content, delivery status, and a snapshot of its concrete target.
+- **Source** — A configured external event-stream instance that can translate platform events into Triggers.
+- **Chat Message** — A dschat-native conversation item with its own identity, content and reply history, not a Trigger.
 - **Gateway** — The service boundary that receives events from external platforms.
 
 ## Policies & Mandatory Rules
@@ -75,5 +80,3 @@ just fmt
 just test
 just build
 ```
-
-`just test` builds workspace packages first because package imports resolve through `dist`; this keeps e2e tests from exercising stale control-plane code.

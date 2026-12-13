@@ -1,0 +1,46 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/dschat"
+
+import {
+  "KKKIIO/moondark/database",
+  "KKKIIO/moondark/tasks",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn add_member(@database.DB, String, Int64, String) -> Unit
+
+pub async fn authorize(@database.Transaction, String, Int64, write? : Bool) -> String
+
+pub async fn create_channel(@database.DB, String, String) -> Int64
+
+pub let created : @tasks.Task[MessageCreated]
+
+pub async fn list_channels(@database.DB, String) -> Array[@json.Json]
+
+pub async fn messages(@database.DB, String, Int64, root? : Int64?, before? : Int64?) -> Array[@json.Json]
+
+pub async fn post(@database.DB, &@tasks.DBTaskBackend, String, Int64, String, root? : Int64?) -> Int64
+
+pub async fn react(@database.DB, String, Int64, Int64, String) -> Unit
+
+// Errors
+pub(all) suberror MembershipError {
+  Forbidden
+}
+
+// Types and methods
+#derive(@json.FromJson, @json.ToJson)
+pub struct MessageCreated {
+  id : Int64
+  root : Int64
+  source : Int64
+  author : String
+  content : String
+  occurred_at : String
+  mentioned : Bool
+}
+
+// Type aliases
+
+// Traits

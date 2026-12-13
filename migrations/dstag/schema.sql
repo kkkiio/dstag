@@ -25,6 +25,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS sources_one_default_per_channel
     ON sources(channel_id)
     WHERE is_default;
 
+CREATE UNIQUE INDEX IF NOT EXISTS sources_one_dschat_per_channel
+    ON sources(channel_id) WHERE type = 'dschat';
+
 CREATE TABLE IF NOT EXISTS threads (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     source_id BIGINT NOT NULL REFERENCES sources(id),
@@ -204,6 +207,8 @@ CREATE INDEX IF NOT EXISTS tickets_open_idx
     ON tickets(channel_id, updated_at)
     WHERE status = 'open';
 
+CREATE INDEX IF NOT EXISTS tickets_channel_page_idx ON tickets(channel_id, id DESC);
+
 CREATE TABLE IF NOT EXISTS thread_subscriptions (
     thread_id BIGINT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
     ticket_id BIGINT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
@@ -244,6 +249,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS assignments_one_active_per_ticket
 
 CREATE INDEX IF NOT EXISTS assignments_session_idx
     ON assignments(agent_session_id);
+
+CREATE INDEX IF NOT EXISTS assignments_ticket_history_idx ON assignments(ticket_id, id DESC);
 
 CREATE TABLE IF NOT EXISTS inputs (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

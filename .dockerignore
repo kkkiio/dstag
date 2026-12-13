@@ -7,6 +7,8 @@
 !.env.example
 
 **/node_modules
+**/.mooncakes
+**/_build
 **/dist
 **/coverage
 **/.vite

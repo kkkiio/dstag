@@ -1,0 +1,18 @@
+import {
+  "KKKIIO/dstag/dschat" @chat,
+  "KKKIIO/dstag/orchestration",
+  "KKKIIO/moondark/database",
+  "KKKIIO/moondark/tasks",
+}
+
+import {
+  "KKKIIO/dstag/channels",
+  "KKKIIO/dstag/tickets",
+  "KKKIIO/moondark_postgresql/database" @pg,
+  "KKKIIO/moondark_postgresql/tasks" @pg_tasks,
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "xziheng/testcontainers/postgres",
+} for "test"
+
+supported_targets = "native"

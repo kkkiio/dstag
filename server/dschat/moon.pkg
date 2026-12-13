@@ -1,0 +1,7 @@
+import {
+  "KKKIIO/dstag/channels",
+  "KKKIIO/moondark/database",
+  "KKKIIO/moondark/tasks",
+}
+
+supported_targets = "native"

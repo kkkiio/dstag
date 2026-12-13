@@ -1,0 +1,74 @@
+///|
+fn required(key : String) -> String raise {
+  guard @env.get_env_var(key) is Some(s) && !s.trim().is_empty() else {
+    fail("Missing \{key}")
+  }
+  s
+}
+
+///|
+async fn add_user(db : @database.DB, auth : @auth.Auth) -> Unit {
+  let email = required("DS_EMAIL").trim().to_owned().to_lower()
+  let password = required("DS_PASSWORD")
+  guard password.length() >= 12 else {
+    fail("DS_PASSWORD must have at least 12 characters")
+  }
+  let name = @env.get_env_var("DS_NAME").unwrap_or(email)
+  let sql =
+    #|INSERT INTO "user"(id,name,email,"emailVerified")
+    #|VALUES (gen_random_uuid()::text,$1,$2,false) RETURNING id
+  let user : String = db.query_one(sql, params=[name, email]).get(0)
+  auth.set_password(user, identifier=email, password~)
+}
+
+///|
+async fn main {
+  @async.with_task_group(group => {
+    let (db, executor) = @pg.open_db(required("DATABASE_URL"))
+    group.spawn_bg(no_wait=true, () => executor.run())
+    db.ready()
+    defer db.close()
+    let auth = @auth.Auth(@pg_auth.PostgresCredentialStore(db))
+    match @env.args().last() {
+      Some("init") => {
+        db.batch_execute(@fs.read_file("../migrations/dstag/schema.sql").text())
+        db.batch_execute(
+          @fs.read_file("../migrations/dschat/schema.sql").text(),
+        )
+      }
+      Some("add-user") => add_user(db, auth)
+      _ => {
+        let queue = @pg_tasks.PostgresTaskBackend::new(db, table="dschat_tasks")
+        let worker = @tasks.Worker::new(store=queue, tasks=[@dschat.handler(db)])
+        let app = @api.app(
+          db,
+          auth,
+          queue,
+          secure=@env.get_env_var("DS_LOCAL_HTTP") != Some("1"),
+        )
+        defer app.close()
+        let listener = @moonback.listen(host="127.0.0.1", port=3000)
+        group.spawn_bg(no_wait=true, () => worker.run())
+        group.spawn_bg(no_wait=true, () => {
+          while true {
+            @dschat.deliver(db) catch {
+              err => {
+                if @async.is_being_cancelled() {
+                  raise err
+                }
+                @slog.warn(
+                  "Chat delivery failed; retrying",
+                  category="dstag.outbox",
+                )
+                @async.sleep(4000)
+              }
+            }
+            @async.sleep(1000)
+          }
+        })
+        println("DS Chat API: http://127.0.0.1:3000")
+        app.serve(listener)
+      }
+    }
+  })
+}
