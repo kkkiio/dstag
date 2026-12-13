@@ -1,0 +1,16 @@
+import {
+  "KKKIIO/moondark/database",
+  "KKKIIO/pi/sdk/agent_session",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/random",
+}
+
+import {
+  "KKKIIO/moondark_postgresql/database" @pg,
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "xziheng/testcontainers/postgres",
+} for "test"
+
+supported_targets = "native"

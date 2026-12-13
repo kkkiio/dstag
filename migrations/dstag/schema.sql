@@ -270,83 +270,13 @@ CREATE INDEX IF NOT EXISTS inputs_ticket_undelivered_idx
 CREATE INDEX IF NOT EXISTS inputs_trigger_idx
     ON inputs(trigger_id);
 
-CREATE TABLE IF NOT EXISTS session_logs (
+CREATE TABLE IF NOT EXISTS memory_raw_logs (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
-    sequence INTEGER NOT NULL CHECK (sequence > 0),
-    entry_id VARCHAR(255) NOT NULL,
-    parent_entry_id VARCHAR(255),
-    entry_type VARCHAR(32) NOT NULL
-        CHECK (entry_type IN (
-            'message',
-            'custom',
-            'custom_message',
-            'session_info'
-        )),
-    custom_type VARCHAR(255),
-    role VARCHAR(64),
-    content TEXT,
-    raw_data JSONB NOT NULL,
-    truncated BOOLEAN NOT NULL DEFAULT FALSE,
-    truncation JSONB,
-    entry_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT session_logs_session_sequence_unique UNIQUE (session_id, sequence),
-    CONSTRAINT session_logs_session_entry_unique UNIQUE (session_id, entry_id),
-    CONSTRAINT session_logs_custom_type_alignment CHECK (
-        (entry_type IN ('custom', 'custom_message') AND custom_type IS NOT NULL)
-        OR (entry_type NOT IN ('custom', 'custom_message') AND custom_type IS NULL)
-    )
+    role VARCHAR(64) NOT NULL CHECK (role IN ('user', 'assistant', 'toolResult')),
+    content TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
-CREATE INDEX IF NOT EXISTS session_logs_session_entry_at_idx
-    ON session_logs(session_id, entry_at);
-
-CREATE INDEX IF NOT EXISTS session_logs_entry_type_idx
-    ON session_logs(entry_type, custom_type);
-
-CREATE INDEX IF NOT EXISTS session_logs_content_fts_idx
-    ON session_logs USING GIN (to_tsvector('english', COALESCE(content, '')));
-
-CREATE OR REPLACE VIEW session_log_session_summaries AS
-SELECT
-    s.id AS session_id,
-    s.channel_id,
-    s.alias AS session_alias,
-    s.role,
-    s.status,
-    s.summary,
-    s.created_at,
-    s.updated_at,
-    s.ended_at,
-    COUNT(l.id)::integer AS entry_count,
-    MIN(l.entry_at) AS first_entry_at,
-    MAX(l.entry_at) AS last_entry_at,
-    COALESCE(MAX(l.entry_at), s.updated_at) AS activity_at,
-    latest.content AS latest_content,
-    latest.truncated AS latest_truncated
-FROM agent_sessions s
-LEFT JOIN session_logs l ON l.session_id = s.id
-LEFT JOIN LATERAL (
-    SELECT sl.content, sl.truncated
-    FROM session_logs sl
-    WHERE sl.session_id = s.id
-      AND sl.content IS NOT NULL
-    ORDER BY sl.sequence DESC
-    LIMIT 1
-) latest ON TRUE
-GROUP BY
-    s.id,
-    s.channel_id,
-    s.alias,
-    s.role,
-    s.status,
-    s.summary,
-    s.created_at,
-    s.updated_at,
-    s.ended_at,
-    latest.content,
-    latest.truncated;
 
 CREATE TABLE IF NOT EXISTS outbox_messages (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -374,3 +304,19 @@ CREATE INDEX IF NOT EXISTS outbox_messages_pending_idx
 
 CREATE INDEX IF NOT EXISTS outbox_messages_thread_idx
     ON outbox_messages(thread_id, created_at);
+
+CREATE TABLE IF NOT EXISTS session_entries (
+    session_id BIGINT NOT NULL
+        REFERENCES agent_sessions(id) ON DELETE CASCADE,
+    seq BIGINT GENERATED ALWAYS AS IDENTITY,
+    entry_id TEXT NOT NULL,
+    entry_data JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    PRIMARY KEY (session_id, seq),
+    UNIQUE (session_id, entry_id),
+
+    CHECK (jsonb_typeof(entry_data) = 'object'),
+    CHECK ((entry_data->'id' = to_jsonb(entry_id)) IS TRUE),
+    CHECK ((jsonb_typeof(entry_data->'type') = 'string') IS TRUE)
+);

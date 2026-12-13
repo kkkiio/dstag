@@ -1,0 +1,20 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/router_agent"
+
+import {
+  "KKKIIO/pi/sdk/agent_loop",
+  "KKKIIO/pi/sdk/agent_session",
+  "KKKIIO/pi/sdk/codemode",
+  "KKKIIO/pi/sdk/tools",
+}
+
+// Values
+pub fn new_router_session(&@agent_loop.LLM, journal~ : &@agent_session.SessionJournal, vm_launcher~ : async () -> &@codemode.VmChannel, tools~ : ArrayView[@tools.ToolDefinition], instructions? : String) -> @agent_session.AgentSession
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -12,4 +12,4 @@ const workerAgentLayer = devinAcpWorkerAgentNodeLayer({
 
 ## Credentials
 
-The CLI must be installed and authenticated. Cloud session ids are used as worker binding ids. A gated smoke test is available with `DSTAG_DEVIN_ACP_LIVE=1`.
+The CLI must be installed and authenticated.
