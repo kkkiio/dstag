@@ -1,0 +1,80 @@
+import { execFileSync, spawn } from "node:child_process"
+import { randomUUID } from "node:crypto"
+import { once } from "node:events"
+import { createServer } from "node:net"
+import { resolve } from "node:path"
+import { setTimeout as delay } from "node:timers/promises"
+import { PostgreSqlContainer } from "@testcontainers/postgresql"
+import { chromium } from "@playwright/test"
+import { preview } from "vite"
+
+async function freePort() {
+  const socket = createServer().listen(0, "127.0.0.1")
+  await once(socket, "listening")
+  const address = socket.address()
+  socket.close()
+  if (!address || typeof address === "string")
+    throw Error("Missing TCP address")
+  return address.port
+}
+
+export async function start(resources: AsyncDisposableStack) {
+  const db = await new PostgreSqlContainer("postgres:16-alpine")
+    .withPassword(randomUUID())
+    .start()
+  resources.defer(async () => {
+    await db.stop()
+  })
+  const port = await freePort()
+  const target = `http://127.0.0.1:${port}`
+  const env = {
+    ...process.env,
+    DATABASE_URL: db.getConnectionUri() + "?sslmode=disable",
+    DS_LOCAL_HTTP: "1",
+    DS_PORT: String(port)
+  }
+  const cwd = resolve(import.meta.dirname, "../../server")
+  const binary = "./_build/native/debug/build/cmd/server/server.exe"
+  function run(command: string, vars = {}) {
+    execFileSync(binary, [command], {
+      cwd,
+      env: { ...env, ...vars },
+      timeout: 15000
+    })
+  }
+  run("init")
+  const api = spawn(binary, [], { cwd, env, stdio: "inherit" })
+  resources.defer(async () => {
+    if (api.exitCode === null && api.signalCode === null) {
+      const done = once(api, "exit")
+      api.kill()
+      await done
+    }
+  })
+  for (let attempt = 0; ; attempt++) {
+    if (api.exitCode !== null || attempt === 100)
+      throw Error("MoonBit API failed to start")
+    const response = await fetch(target + "/api/me").catch(() => undefined)
+    if (response?.status === 401) break
+    await delay(100)
+  }
+  const web = await preview({
+    root: resolve(import.meta.dirname, "../../web"),
+    configFile: false,
+    preview: { host: "127.0.0.1", port: 0, proxy: { "/api": target } }
+  })
+  resources.defer(() => web.close())
+  const browser = await chromium.launch()
+  resources.defer(() => browser.close())
+  return {
+    db,
+    browser,
+    url: web.resolvedUrls!.local[0],
+    account(name: string) {
+      const email = randomUUID() + "@example.test"
+      const password = randomUUID()
+      run("add-user", { DS_NAME: name, DS_EMAIL: email, DS_PASSWORD: password })
+      return { email, password }
+    }
+  }
+}

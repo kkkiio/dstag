@@ -1,0 +1,32 @@
+Feature: Asking DS for help
+  Background:
+    Given Alice signs in
+    And Alice creates the Channel "operations"
+
+  Scenario: Talking to teammates without asking DS to start work
+    When Alice posts "The deployment failed"
+    Then Alice sees Alice's message "The deployment failed"
+    When Alice opens the thread for "The deployment failed"
+    Then Alice receives no reply
+    When Alice opens Tickets
+    Then Alice sees no Tickets
+
+  Scenario: DS acknowledges a request in its thread
+    When Alice posts "@ds investigate the failed deployment"
+    And Alice opens the thread for "@ds investigate the failed deployment"
+    Then Alice reads a reply from DS in the thread
+    And Alice sees no agent details in the thread
+
+  Scenario: Tracking a request from Chat in Tickets
+    When Alice posts "@ds investigate the failed deployment"
+    And Alice opens Tickets
+    Then Alice sees a Ticket for the deployment
+
+  Scenario: Following a request through to completion
+    Given Alice opens Channel settings
+    And Alice chooses to see progress in threads
+    And Alice saves the settings
+    When Alice posts "@ds summarize this discussion"
+    And Alice opens the thread for "@ds summarize this discussion"
+    Then Alice reads a reply from DS in the thread
+    And Alice sees a completion update in the thread

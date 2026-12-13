@@ -2,3 +2,4 @@ packages:
   - "web"
   - "apps/*"
   - "packages/*"
+  - "e2e"

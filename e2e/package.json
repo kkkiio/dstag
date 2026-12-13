@@ -1,0 +1,17 @@
+{
+  "name": "@dstag/e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bdd": "cucumber-js",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "13.3.0",
+    "@playwright/test": "1.61.1",
+    "@testcontainers/postgresql": "12.2.2",
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vite": "8.4.1"
+  }
+}

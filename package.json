@@ -10,7 +10,7 @@
     "dev": "pnpm --parallel --filter @dstag/server --filter @dstag/dschat run dev",
     "dev:server": "pnpm --filter @dstag/server dev",
     "dev:dschat": "pnpm --filter @dstag/dschat dev",
-    "test": "pnpm build && vitest run",
+    "test": "just test",
     "typecheck": "pnpm typecheck:workspaces && pnpm typecheck:tests",
     "typecheck:tests": "tsc -p tsconfig.test.json --noEmit",
     "typecheck:workspaces": "pnpm -r --if-present typecheck"

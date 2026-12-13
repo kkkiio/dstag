@@ -47,7 +47,11 @@ async fn main {
           secure=@env.get_env_var("DS_LOCAL_HTTP") != Some("1"),
         )
         defer app.close()
-        let listener = @moonback.listen(host="127.0.0.1", port=3000)
+        let port = @string.parse_uint(
+          @env.get_env_var("DS_PORT").unwrap_or("3000"),
+        )
+        guard port <= 65535 else { fail("Invalid DS_PORT") }
+        let listener = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
         group.spawn_bg(no_wait=true, () => worker.run())
         group.spawn_bg(no_wait=true, () => {
           while true {
@@ -66,7 +70,7 @@ async fn main {
             @async.sleep(1000)
           }
         })
-        println("DS Chat API: http://127.0.0.1:3000")
+        println("DS Chat API: http://127.0.0.1:\{listener.addr.port()}")
         app.serve(listener)
       }
     }

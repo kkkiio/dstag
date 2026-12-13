@@ -1,12 +1,25 @@
-Feature: Conversation reactions API
+Feature: Reactions
+  Background:
+    Given Alice signs in
+    And Alice creates the Channel "releases"
+    And Alice posts "Ready to ship"
 
-  @p1
-  Scenario: A user can add and remove one reaction
-    Why: reactions are the only lightweight non-message affordance on a clean timeline.
+  Scenario: Withdrawing a reaction after returning to the conversation
+    When Alice reacts to "Ready to ship" with "✅"
+    Then Alice sees 1 "✅" reaction on "Ready to ship" including her own
+    When Alice reloads the workspace
+    Then Alice sees 1 "✅" reaction on "Ready to ship" including her own
+    When Alice withdraws "✅" from "Ready to ship"
+    Then Alice sees no reactions on "Ready to ship"
 
-    Given a running dstag server
-    And I have sent "plain message without a handoff" to "#general"
-    When I toggle "✅" on that conversation item
-    Then the item shows one active "✅" reaction
-    When I toggle "✅" on that conversation item again
-    Then the item has no reactions
+  Scenario: Each teammate can withdraw only their own reaction
+    Given Bob signs in
+    And Alice adds Bob to the Channel
+    And Bob reloads the workspace
+    When Bob reacts to "Ready to ship" with "👍"
+    Then Alice sees 1 "👍" reaction on "Ready to ship" from others
+    When Alice reacts to "Ready to ship" with "👍"
+    Then Alice sees 2 "👍" reactions on "Ready to ship" including her own
+    When Alice withdraws "👍" from "Ready to ship"
+    Then Alice sees 1 "👍" reaction on "Ready to ship" from others
+    And Bob sees 1 "👍" reaction on "Ready to ship" including his own

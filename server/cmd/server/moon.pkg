@@ -9,6 +9,7 @@ import {
   "KKKIIO/moondark_postgresql/tasks" @pg_tasks,
   "KKKIIO/slog",
   "moonbitlang/core/env",
+  "moonbitlang/core/string",
   "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/moonback",

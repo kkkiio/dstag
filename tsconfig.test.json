@@ -8,7 +8,6 @@
     "web/**/*.test.ts",
     "apps/**/*.test.ts",
     "packages/**/*.test.ts",
-    "e2e/**/*.ts",
     "vitest.config.ts"
   ]
 }

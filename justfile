@@ -4,14 +4,19 @@ default:
 check:
     cd server && moon check --deny-warn && moon fmt --check
     pnpm --dir web typecheck
+    pnpm --dir e2e typecheck
 
 fmt:
     cd server && moon fmt && moon info
-    pnpm exec prettier --write "web/**/*.{ts,tsx,json,css,html,md}" AGENTS.md README.md
+    pnpm exec prettier --write "web/**/*.{ts,tsx,json,css,html,md}" "e2e/**/*.{ts,mjs,json}" AGENTS.md README.md
 
-test:
+test: native-test e2e
+
+native-test:
     cd server && moon test --target native
-    pnpm exec vitest run web/
+
+e2e: build
+    pnpm --dir e2e bdd
 
 build:
     cd server && moon build --target native

@@ -21,7 +21,7 @@
 ├── apps/                         # Gateway and legacy TypeScript server
 ├── packages/                     # TypeScript libraries for the original runtime
 ├── migrations/                   # PostgreSQL schema files
-├── e2e/                          # Legacy TypeScript end-to-end tests
+├── e2e/                          # Cucumber scenarios for the MoonBit server and Web
 ├── deploy/
 │   └── helm/dstag/              # Kubernetes/Helm deployment configuration
 ├── docs/
@@ -80,3 +80,5 @@ just fmt
 just test
 just build
 ```
+
+For browser tests, start Docker and install Chromium once with `pnpm --dir e2e exec playwright install chromium`. Run `just e2e` for only the Gherkin scenarios, or `just test` for native tests and those scenarios. The suite builds both applications and starts its own PostgreSQL container; it does not use the development database.

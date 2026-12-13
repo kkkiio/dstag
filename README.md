@@ -2,11 +2,10 @@
 
 ![DS Chat conversation and thread](docs/chat.png)
 
-dstag is a shared workspace for teams and agents. [DS Chat](web/README.md) is the recommended built-in way to talk to your team and inspect agent work in a Channel.
+dstag is a shared workspace for teams and agents. 
+[DS Chat](web/README.md) is the recommended built-in way to talk to your team and inspect agent work in a Channel.
 
 ## Installation
-
-Use MoonBit with the native toolchain, Node.js 24, pnpm 10, `just` and a **fresh PostgreSQL 16 database**. This version does not upgrade the previous TypeScript schema. The old Docker Compose stack does not serve this Web API.
 
 From the repository root, set `DATABASE_URL` to the fresh database. For example, to use a temporary local database:
 
