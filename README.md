@@ -43,7 +43,19 @@ Start the local API in the same shell:
 
 In a second terminal at the repository root, run `pnpm --dir web preview`. Open the displayed URL, sign in and create a Channel. Use the member button to add an existing account by email.
 
-Post a message, open its thread to reply, or react with an emoji. To ask DS for help, [configure the Router](server/router_agent/README.md) with `DS_ROUTER_API_KEY` before starting the server, then mention `@ds` in Chat. Accepted requests appear in Tickets. Enable [Devin Cloud](server/workers/devin_cloud/README.md) to run accepted work and receive results in the thread.
+Post a message, open its thread to reply, or react with an emoji. To ask DS for help, [configure the Router](server/router_agent/README.md) with `DS_ROUTER_API_KEY` before starting the server, then mention `@ds` in Chat. Follow up in the same thread. For diagnostics, enable Inspect in Channel settings to show Tickets. Enable [Devin Cloud](server/workers/devin_cloud/README.md) to run accepted work and receive results in the thread.
+
+## Live browser tests
+
+With Docker running, install Chromium once using `pnpm --dir e2e exec playwright install chromium`. Set `DS_ROUTER_API_KEY` or `DEEPSEEK_API_KEY` in the shell or the root `.env`. For cloud work, sign in to a [Devin Cloud](server/workers/devin_cloud/README.md) account suitable for testing.
+
+| Command                    | What it checks                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `just live --tags @router` | Two teammates get an answer grounded in the thread without creating a Ticket.                                             |
+| `just live --tags @cloud`  | Teammates investigate MySQL support on MoonDark main, discuss a C FFI plan in the same thread and stop the investigation. |
+| `just live`                | Both scenarios.                                                                                                           |
+
+The cloud scenario needs Git and read access to [MoonDark](https://github.com/kkkiio/moondark). It uses the same revision for both questions. Live runs send synthetic requests to external services and may incur charges, including retries. If interrupted, check Devin for active sessions. The regular `just test` suite runs separately without live calls.
 
 ## Inspiration
 

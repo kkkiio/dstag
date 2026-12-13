@@ -5,8 +5,11 @@ import {
   setDefaultTimeout,
   setWorldConstructor,
   world,
+  Status,
   World
 } from "@cucumber/cucumber"
+import { moonDarkMain } from "../infrastructure/moondark.ts"
+import { finishLive } from "../infrastructure/live.ts"
 import { start } from "../infrastructure/environment.ts"
 import { Member } from "../drivers/member.ts"
 
@@ -16,9 +19,17 @@ type Environment = Awaited<ReturnType<typeof start>>
 const environments = new Map<string, Environment>()
 
 Before({ timeout: 120000 }, async function (this: Workspace, { pickle }) {
-  const command = pickle.tags.some((tag) => tag.name === "@agents")
-    ? "bdd"
-    : "server"
+  const tags = new Set(pickle.tags.map((tag) => tag.name))
+  if (tags.has("@live") !== (this.parameters.live === true))
+    throw Error("Run live scenarios only with the live profile")
+  if (tags.has("@live") && tags.has("@cloud")) this.revision = moonDarkMain()
+  const command = tags.has("@live")
+    ? tags.has("@cloud")
+      ? "cloud"
+      : "router"
+    : tags.has("@agents")
+      ? "bdd"
+      : "server"
   let environment = environments.get(command)
   if (!environment) {
     environment = await start(resources, command)
@@ -30,6 +41,9 @@ AfterAll({ timeout: 30000 }, () => resources.disposeAsync())
 
 export class Workspace extends World {
   environment!: Environment
+  revision!: ReturnType<typeof moonDarkMain>
+  report = ""
+  request = ""
   members = new Map<string, Member>()
   get db() {
     return this.environment.db
@@ -61,3 +75,15 @@ After(async function (this: Workspace) {
 
 export const workspace = world as Workspace
 export const actor = (name: string) => workspace.member(name)
+
+After(
+  { tags: "@live", timeout: 90000 },
+  async function (this: Workspace, { result }) {
+    if (this.environment)
+      await finishLive(
+        this.db,
+        result?.status === Status.PASSED,
+        !!this.revision
+      )
+  }
+)

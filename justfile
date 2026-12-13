@@ -24,3 +24,6 @@ build:
 
 dev:
     pnpm dev
+
+live *args: build
+    cd e2e && node --env-file-if-exists=../.env node_modules/@cucumber/cucumber/bin/cucumber.js --profile live {{args}}

@@ -20,8 +20,21 @@ async function freePort() {
 
 export async function start(
   resources: AsyncDisposableStack,
-  command: "server" | "bdd"
+  mode: "server" | "bdd" | "router" | "cloud"
 ) {
+  const live = mode === "router" || mode === "cloud"
+  const key = process.env.DS_ROUTER_API_KEY || process.env.DEEPSEEK_API_KEY
+  if (live && !key?.trim())
+    throw Error("Set DS_ROUTER_API_KEY or DEEPSEEK_API_KEY for live tests")
+  if (mode === "cloud") {
+    const help = execFileSync("devin", ["acp", "--help"], {
+      encoding: "utf8",
+      timeout: 10000
+    })
+    if (!help.includes("--cloud"))
+      throw Error("Devin CLI must support acp --cloud")
+  }
+  const command = mode === "bdd" ? "bdd" : "server"
   const db = await new PostgreSqlContainer("postgres:16-alpine")
     .withPassword(randomUUID())
     .start()
@@ -34,8 +47,8 @@ export async function start(
     ...process.env,
     DATABASE_URL: db.getConnectionUri() + "?sslmode=disable",
     DS_LOCAL_HTTP: "1",
-    DS_ROUTER_API_KEY: "",
-    DS_DEVIN_CLOUD: "0",
+    DS_ROUTER_API_KEY: live ? key : "",
+    DS_DEVIN_CLOUD: mode === "cloud" ? "1" : "0",
     DS_PORT: String(port)
   }
   const cwd = resolve(import.meta.dirname, "../../server")
