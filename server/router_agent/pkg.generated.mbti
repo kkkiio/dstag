@@ -2,6 +2,9 @@
 package "KKKIIO/dstag/router_agent"
 
 import {
+  "KKKIIO/dstag/jobs",
+  "KKKIIO/moondark/database",
+  "KKKIIO/moondark/tasks",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/codemode",
@@ -9,6 +12,8 @@ import {
 }
 
 // Values
+pub fn handler(@database.DB, @jobs.Queues, &@agent_loop.LLM) -> @tasks.TaskHandler
+
 pub fn new_router_session(&@agent_loop.LLM, journal~ : &@agent_session.SessionJournal, vm_launcher~ : async () -> &@codemode.VmChannel, tools~ : ArrayView[@tools.ToolDefinition], instructions? : String) -> @agent_session.AgentSession
 
 // Errors

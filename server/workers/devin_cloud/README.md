@@ -1,15 +1,19 @@
-# Devin ACP Worker
+# Devin Cloud
 
-Devin Cloud worker adapter using `devin acp --cloud`. This is the supported worker backend for **free** SWE-2.1 models.
+Devin Cloud runs accepted work in a hosted environment and sends results back to the Channel.
 
-```ts
-import { devinAcpWorkerAgentNodeLayer } from "@dstag/devin-acp-worker"
+## Setup
 
-const workerAgentLayer = devinAcpWorkerAgentNodeLayer({
-  model: "swe-2-1-high"
-})
-```
+Install the Devin CLI for the account that runs the server and sign in using `devin auth login`. Verify that `devin acp --help` lists `--cloud`. Enable [routing](../../router_agent/README.md) and set `DS_DEVIN_CLOUD=1` before starting the server.
 
-## Credentials
+The default model is `devin-swe21-high` (SWE 2.1 High). Use the following optional settings to select resources available to your Devin account.
 
-The CLI must be installed and authenticated.
+| Variable            | Value                    |
+| ------------------- | ------------------------ |
+| `DS_DEVIN_MODEL`    | Devin version identifier |
+| `DS_DEVIN_ORG`      | Organization ID          |
+| `DS_DEVIN_REPO`     | Repository selection     |
+| `DS_DEVIN_PERSONA`  | Persona slug             |
+| `DS_DEVIN_PLATFORM` | Platform identifier      |
+
+Check the selected account's permissions and pricing. Enabling cloud execution can send queued requests and conversation context to Devin.

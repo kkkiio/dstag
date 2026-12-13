@@ -1,4 +1,5 @@
 import {
+  "KKKIIO/dstag/jobs",
   "KKKIIO/moondark/database",
 }
 

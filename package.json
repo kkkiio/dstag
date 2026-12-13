@@ -36,5 +36,8 @@
     "semi": false,
     "singleQuote": false,
     "trailingComma": "none"
+  },
+  "dependencies": {
+    "@earendil-works/pi-codemode": "1.4.0"
   }
 }

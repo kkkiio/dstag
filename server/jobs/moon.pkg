@@ -1,0 +1,8 @@
+import {
+  "KKKIIO/moondark/database",
+  "KKKIIO/moondark/tasks",
+  "moonbitlang/async",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "native"

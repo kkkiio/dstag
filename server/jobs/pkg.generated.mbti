@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/jobs"
+
+import {
+  "KKKIIO/moondark/database",
+  "KKKIIO/moondark/tasks",
+}
+
+// Values
+pub let dispatch : @tasks.Task[Int64]
+
+pub let evaluate : @tasks.Task[Int64]
+
+pub async fn serialized(@database.DB, Int64, &@tasks.DBTaskBackend, @tasks.Task[Int64], Int64, async () -> Unit) -> Unit
+
+// Errors
+
+// Types and methods
+pub(all) struct Queues {
+  router : &@tasks.DBTaskBackend
+  worker : &@tasks.DBTaskBackend
+}
+
+// Type aliases
+
+// Traits

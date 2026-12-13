@@ -1,3 +1,4 @@
+@agents
 Feature: Choosing how DS participates in a Channel
   Background:
     Given Alice signs in

@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/json_process"
+
+import {
+  "moonbitlang/async",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn[X] spawn(@async.TaskGroup[X], String, Array[String]) -> Child
+
+// Errors
+
+// Types and methods
+pub struct Child {
+  // private fields
+}
+pub fn Child::close(Self) -> Unit
+pub async fn Child::recv(Self) -> @json.Json
+pub async fn Child::send(Self, @json.Json) -> Unit
+
+// Type aliases
+
+// Traits

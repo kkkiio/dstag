@@ -165,3 +165,6 @@ CREATE TABLE IF NOT EXISTS dschat_message_reactions (
     CONSTRAINT dschat_message_reactions_unique
         UNIQUE (message_id, user_id, emoji)
 );
+
+CREATE TABLE IF NOT EXISTS router_tasks (LIKE dschat_tasks INCLUDING ALL);
+CREATE TABLE IF NOT EXISTS worker_tasks (LIKE dschat_tasks INCLUDING ALL);

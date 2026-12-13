@@ -1,0 +1,9 @@
+import {
+  "KKKIIO/dstag/orchestration",
+  "KKKIIO/dstag/jobs",
+  "KKKIIO/moondark/database",
+  "KKKIIO/pi/sdk/tools",
+  "moonbitlang/core/string",
+}
+
+supported_targets = "native"

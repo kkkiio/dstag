@@ -1,4 +1,5 @@
 import {
+  "KKKIIO/dstag/jobs",
   "KKKIIO/dstag/dschat" @chat,
   "KKKIIO/dstag/orchestration",
   "KKKIIO/moondark/database",

@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/worker_scheduler"
+
+import {
+  "KKKIIO/dstag/jobs",
+  "KKKIIO/moondark/database",
+  "KKKIIO/moondark/tasks",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn handler(@database.DB, @jobs.Queues, &Agent) -> @tasks.TaskHandler
+
+// Errors
+
+// Types and methods
+pub struct Turn {
+  assignment : Int64
+  title : String
+  scope : String
+  inputs : Array[@json.Json]
+  ids : Array[Int64]
+  remote : String?
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait Agent {
+  async fn run(Self, Turn, bind~ : async (String) -> Unit) -> String
+  async fn terminate(Self, String) -> Unit
+}

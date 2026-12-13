@@ -18,7 +18,10 @@ async function freePort() {
   return address.port
 }
 
-export async function start(resources: AsyncDisposableStack) {
+export async function start(
+  resources: AsyncDisposableStack,
+  command: "server" | "bdd"
+) {
   const db = await new PostgreSqlContainer("postgres:16-alpine")
     .withPassword(randomUUID())
     .start()
@@ -31,6 +34,8 @@ export async function start(resources: AsyncDisposableStack) {
     ...process.env,
     DATABASE_URL: db.getConnectionUri() + "?sslmode=disable",
     DS_LOCAL_HTTP: "1",
+    DS_ROUTER_API_KEY: "",
+    DS_DEVIN_CLOUD: "0",
     DS_PORT: String(port)
   }
   const cwd = resolve(import.meta.dirname, "../../server")
@@ -39,7 +44,7 @@ export async function start(resources: AsyncDisposableStack) {
   } = JSON.parse(
     execFileSync(
       "moon",
-      ["run", "cmd/server", "--build-only", "--target", "native"],
+      ["run", `cmd/${command}`, "--build-only", "--target", "native"],
       {
         cwd,
         encoding: "utf8"

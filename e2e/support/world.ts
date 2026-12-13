@@ -1,7 +1,7 @@
 import {
   After,
   AfterAll,
-  BeforeAll,
+  Before,
   setDefaultTimeout,
   setWorldConstructor,
   world,
@@ -12,20 +12,31 @@ import { Member } from "../drivers/member.ts"
 
 setDefaultTimeout(20000)
 const resources = new AsyncDisposableStack()
-let environment: Awaited<ReturnType<typeof start>>
+type Environment = Awaited<ReturnType<typeof start>>
+const environments = new Map<string, Environment>()
 
-BeforeAll({ timeout: 120000 }, async function () {
-  environment = await start(resources)
+Before({ timeout: 120000 }, async function (this: Workspace, { pickle }) {
+  const command = pickle.tags.some((tag) => tag.name === "@agents")
+    ? "bdd"
+    : "server"
+  let environment = environments.get(command)
+  if (!environment) {
+    environment = await start(resources, command)
+    environments.set(command, environment)
+  }
+  this.environment = environment
 })
 AfterAll({ timeout: 30000 }, () => resources.disposeAsync())
 
 export class Workspace extends World {
+  environment!: Environment
   members = new Map<string, Member>()
   get db() {
-    return environment.db
+    return this.environment.db
   }
 
   async visit(name: string) {
+    const { environment } = this
     const account = environment.account(name)
     const page = await environment.browser.newPage()
     page.setDefaultTimeout(6000)

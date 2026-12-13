@@ -9,14 +9,19 @@
 ├── web/                          # React + Vite; see web/README.md for the product model
 │   └── src/Workspace.tsx          # Current workspace, mounted by src/main.tsx
 ├── server/                       # MoonBit native backend
-│   ├── cmd/server/               # API + embedded background workers and setup commands
+│   ├── cmd/server/               # Production model and worker configuration
+│   ├── application/              # API, background workers and setup commands
 │   ├── api/                      # MoonBack routes, MoonDark auth and sessions
 │   ├── channels/                 # Core Channel and Source configuration
 │   ├── dschat/                   # Membership, messages, replies, reactions, transactional events
 │   ├── tickets/                  # Read-only Channel projections
 │   ├── sources/dschat/           # Chat events to Triggers; Outbox to agent replies
 │   ├── orchestration/            # Intake, Eval, Decision and Ticket writes
-│   ├── router_agent/             # Pi Router session factory
+│   ├── jobs/                     # Router and worker queues
+│   ├── orchestrator_tools/       # Eval-scoped Pi CodeMode tools
+│   ├── router_agent/             # Eval scheduling and Pi Router sessions
+│   ├── worker_scheduler/         # Assignment execution and Input delivery
+│   ├── workers/devin_cloud/      # Hosted Devin sessions
 │   └── session_journal/          # PostgreSQL Pi Journal
 ├── apps/                         # Gateway and legacy TypeScript server
 ├── packages/                     # TypeScript libraries for the original runtime

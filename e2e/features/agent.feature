@@ -1,3 +1,4 @@
+@agents
 Feature: Asking DS for help
   Background:
     Given Alice signs in

@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/workers/devin_cloud"
+
+import {
+  "KKKIIO/dstag/worker_scheduler",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct DevinCloud {
+  // private fields
+}
+pub fn DevinCloud::new(command? : String, args? : Array[String], model? : String, options? : Map[String, String]) -> Self
+pub impl @worker_scheduler.Agent for DevinCloud
+
+// Type aliases
+
+// Traits

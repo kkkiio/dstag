@@ -19,7 +19,7 @@ e2e: build
     pnpm --dir e2e bdd
 
 build:
-    cd server && moon build --target native
+    cd server && moon build cmd/server --target native
     pnpm --dir web build
 
 dev:

@@ -1,9 +1,13 @@
 ///|
 /// Binds the committed event snapshot to a stable Source-local Trigger key.
-pub fn handler(db : @database.DB) -> @tasks.TaskHandler {
+pub fn handler(
+  db : @database.DB,
+  queues~ : @jobs.Queues? = None,
+) -> @tasks.TaskHandler {
   @chat.created.bind((_, event) => {
     let result = @orchestration.ingest(
       db,
+      queues~,
       source_id=event.source,
       thread_key=event.root.to_string(),
       event_key="message:\{event.id}:created",

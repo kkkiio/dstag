@@ -2,6 +2,7 @@
 package "KKKIIO/dstag/orchestration"
 
 import {
+  "KKKIIO/dstag/jobs",
   "KKKIIO/moondark/database",
   "moonbitlang/core/json",
 }
@@ -11,9 +12,9 @@ pub async fn begin_eval(@database.DB, Router, thread_id~ : Int64, policy_version
 
 pub async fn ensure_router(@database.DB, Int64) -> Router
 
-pub async fn ingest(@database.DB, source_id~ : Int64, thread_key~ : String, event_key~ : String, content~ : String, is_human~ : Bool, actor? : String?, addressed? : Addressed?, occurred_at? : String?, meta? : @json.Json) -> IntakeResult
+pub async fn ingest(@database.DB, source_id~ : Int64, thread_key~ : String, event_key~ : String, content~ : String, is_human~ : Bool, actor? : String?, addressed? : Addressed?, occurred_at? : String?, meta? : @json.Json, queues? : @jobs.Queues?) -> IntakeResult
 
-pub async fn route(@database.DB, Router, eval_id~ : Int64, RouteAction) -> RouteResult
+pub async fn route(@database.DB, Router, eval_id~ : Int64, RouteAction, queues? : @jobs.Queues?) -> RouteResult
 
 // Errors
 pub(all) suberror OrchestrationError {
@@ -53,6 +54,7 @@ pub(all) enum RouteAction {
   Attach(ticket_id~ : Int64)
   Ignore(reason~ : String)
   Stop(ticket_id~ : Int64, reason~ : String)
+  Reply(text~ : String)
 }
 
 pub(all) struct RouteResult {

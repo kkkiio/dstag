@@ -4,6 +4,7 @@ pub(all) enum RouteAction {
   Attach(ticket_id~ : Int64)
   Ignore(reason~ : String)
   Stop(ticket_id~ : Int64, reason~ : String)
+  Reply(text~ : String)
 }
 
 ///|
@@ -27,6 +28,10 @@ fn validate_action(
       }
       ("accept", None, None)
     }
+    Reply(text~) => {
+      require_text(text, "reply")
+      ("reply", None, None)
+    }
     Attach(ticket_id~) => ("attach", None, Some(ticket_id))
     Ignore(reason~) => {
       require_text(reason, "reason")
@@ -48,6 +53,7 @@ pub async fn route(
   router : Router,
   eval_id~ : Int64,
   action : RouteAction,
+  queues~ : @jobs.Queues? = None,
 ) -> RouteResult {
   db.with_transaction(tx => {
     lock_router(tx, router)
@@ -76,20 +82,17 @@ pub async fn route(
     let decision_id : Int64 = tx
       .query_one(record, params=[eval_id, kind, reason, target])
       .get(0)
-    match action {
+    let result : RouteResult = match action {
       Ignore(_) => { decision_id, ticket_id: None, assignment_id: None, }
+      Reply(text~) => {
+        enqueue_reply(tx, eval_id, None, "reply", text)
+        { decision_id, ticket_id: None, assignment_id: None, }
+      }
       Accept(title~, acknowledgement~) => {
         let (ticket_id, assignment_id) = accept(tx, router, decision_id, title)
         subscribe(tx, thread_id, ticket_id, eval_id)
         if acknowledgement is Some(text) {
-          let enqueue =
-            #|INSERT INTO outbox_messages (thread_id, ticket_id, agent_session_id,
-            #|  in_reply_to_trigger_id, kind, content, target)
-            #|SELECT th.id, $2, e.router_session_id, e.primary_trigger_id, 'acknowledgement', $3,
-            #|  jsonb_build_object('source_id', s.id, 'transport', s.type, 'thread_key', th.external_key)
-            #|FROM evals e JOIN threads th ON th.id = e.thread_id
-            #|JOIN sources s ON s.id = th.source_id WHERE e.id = $1
-          ignore(tx.execute(enqueue, params=[eval_id, ticket_id, text]))
+          enqueue_reply(tx, eval_id, Some(ticket_id), "acknowledgement", text)
         }
         {
           decision_id,
@@ -122,5 +125,26 @@ pub async fn route(
         { decision_id, ticket_id: Some(ticket_id), assignment_id: None, }
       }
     }
+    if queues is Some(q) && result.ticket_id is Some(ticket) {
+      ignore(@jobs.dispatch.enqueue(q.worker, tx, args=ticket))
+    }
+    result
   })
+}
+
+///|
+async fn enqueue_reply(
+  tx : @database.Transaction,
+  eval_id : Int64,
+  ticket : Int64?,
+  kind : String,
+  text : String,
+) -> Unit {
+  let sql =
+    #|INSERT INTO outbox_messages(thread_id,ticket_id,agent_session_id,in_reply_to_trigger_id,kind,content,target)
+    #|SELECT th.id,$2,e.router_session_id,e.primary_trigger_id,$3,$4,
+    #| jsonb_build_object('source_id',s.id,'transport',s.type,'thread_key',th.external_key)
+    #|FROM evals e JOIN threads th ON th.id=e.thread_id JOIN sources s ON s.id=th.source_id
+    #|WHERE e.id=$1
+  ignore(tx.execute(sql, params=[eval_id, ticket, kind, text]))
 }

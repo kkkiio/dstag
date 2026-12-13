@@ -23,6 +23,7 @@ pub fn new_router_session(
     @codemode_tool.new_codemode_tool_definition(
       vm_launcher,
       tools=tools.to_owned(),
+      timeout_ms=60_000,
       journal=Some(journal),
     ),
   )

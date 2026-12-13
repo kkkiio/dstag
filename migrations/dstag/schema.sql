@@ -159,7 +159,7 @@ CREATE TABLE IF NOT EXISTS decisions (
     eval_id BIGINT NOT NULL UNIQUE REFERENCES evals(id),
     thread_id BIGINT NOT NULL REFERENCES threads(id),
     kind VARCHAR(32) NOT NULL
-        CHECK (kind IN ('accept', 'attach', 'reopen', 'stop', 'ignore', 'unavailable')),
+        CHECK (kind IN ('accept', 'attach', 'reopen', 'stop', 'ignore', 'reply', 'unavailable')),
     strength VARCHAR(32) NOT NULL
         CHECK (strength IN ('explicit', 'inferred')),
     policy_version VARCHAR(255) NOT NULL,

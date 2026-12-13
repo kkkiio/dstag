@@ -1,0 +1,20 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/orchestrator_tools"
+
+import {
+  "KKKIIO/dstag/jobs",
+  "KKKIIO/dstag/orchestration",
+  "KKKIIO/moondark/database",
+  "KKKIIO/pi/sdk/tools",
+}
+
+// Values
+pub fn for_eval(@database.DB, @jobs.Queues, @orchestration.Router, @orchestration.Eval) -> Array[@tools.ToolDefinition]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

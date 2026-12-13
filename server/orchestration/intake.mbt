@@ -27,6 +27,7 @@ pub async fn ingest(
   addressed~ : Addressed? = None,
   occurred_at~ : String? = None,
   meta~ : Json = {},
+  queues~ : @jobs.Queues? = None,
 ) -> IntakeResult {
   require_text(thread_key, "thread key")
   require_text(event_key, "event key")
@@ -84,7 +85,13 @@ pub async fn ingest(
         params=[trigger_id, thread_id],
       ),
     )
-    let inputs_created = fanout(tx, thread_id, Some(trigger_id))
+    let inputs_created = fanout(tx, thread_id, Some(trigger_id), queues~)
+    if queues is Some(q) &&
+      inputs_created == 0 &&
+      is_human &&
+      addressed is Some(_) {
+      ignore(@jobs.evaluate.enqueue(q.router, tx, args=thread_id))
+    }
     { trigger_id, thread_id, duplicate: false, inputs_created, }
   })
 }
@@ -94,6 +101,7 @@ async fn fanout(
   tx : @database.Transaction,
   thread_id : Int64,
   trigger_id : Int64?,
+  queues~ : @jobs.Queues? = None,
 ) -> Int32 {
   let sql =
     #|WITH subscribers AS (
@@ -112,6 +120,16 @@ async fn fanout(
     #|  AND ($2::bigint IS NULL OR tr.id = $2)
     #|  AND NOT EXISTS (SELECT 1 FROM eval_triggers et WHERE et.trigger_id = tr.id AND et.requeued_at IS NULL)
     #|  AND NOT EXISTS (SELECT 1 FROM inputs i WHERE i.trigger_id = tr.id AND i.kind = 'trigger')
-    #|ORDER BY tr.occurred_at, tr.id, sub.id RETURNING id
-  tx.query_all(sql, params=[thread_id, trigger_id]).length()
+    #|ORDER BY tr.occurred_at, tr.id, sub.id RETURNING ticket_id
+  let rows = tx.query_all(sql, params=[thread_id, trigger_id])
+  if queues is Some(q) {
+    let tickets : Set[Int64] = Set([])
+    for row in rows {
+      tickets.insert(row.get(0))
+    }
+    for ticket in tickets {
+      ignore(@jobs.dispatch.enqueue(q.worker, tx, args=ticket))
+    }
+  }
+  rows.length()
 }

@@ -2,10 +2,16 @@
 
 ![DS Chat conversation and thread](docs/chat.png)
 
-dstag is a shared workspace for teams and agents. 
+dstag is a shared workspace for teams and agents.
 [DS Chat](web/README.md) is the recommended built-in way to talk to your team and inspect agent work in a Channel.
 
 ## Installation
+
+For local development, check out MoonDark next to dstag and create `server/moon.work` with the following contents until the next MoonDark release.
+
+```toml
+members = [".", "../../moondark/core", "../../moondark/postgresql"]
+```
 
 From the repository root, set `DATABASE_URL` to the fresh database. For example, to use a temporary local database:
 
@@ -37,7 +43,7 @@ Start the local API in the same shell:
 
 In a second terminal at the repository root, run `pnpm --dir web preview`. Open the displayed URL, sign in and create a Channel. Use the member button to add an existing account by email.
 
-Post a message, open its thread to reply, or react with an emoji. `@ds` marks a request for routing. The server converts messages into Triggers asynchronously and delivers queued agent replies. It does not yet run model evaluations or start external workers automatically. Tickets displays existing work, including the mandate and assignment history, and is empty until work is accepted.
+Post a message, open its thread to reply, or react with an emoji. To ask DS for help, [configure the Router](server/router_agent/README.md) with `DS_ROUTER_API_KEY` before starting the server, then mention `@ds` in Chat. Accepted requests appear in Tickets. Enable [Devin Cloud](server/workers/devin_cloud/README.md) to run accepted work and receive results in the thread.
 
 ## Inspiration
 
