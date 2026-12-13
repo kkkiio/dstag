@@ -34,7 +34,18 @@ export async function start(resources: AsyncDisposableStack) {
     DS_PORT: String(port)
   }
   const cwd = resolve(import.meta.dirname, "../../server")
-  const binary = "./_build/native/debug/build/cmd/server/server.exe"
+  const {
+    artifacts_path: [binary]
+  } = JSON.parse(
+    execFileSync(
+      "moon",
+      ["run", "cmd/server", "--build-only", "--target", "native"],
+      {
+        cwd,
+        encoding: "utf8"
+      }
+    )
+  )
   function run(command: string, vars = {}) {
     execFileSync(binary, [command], {
       cwd,

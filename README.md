@@ -32,7 +32,7 @@ unset DS_PASSWORD
 Start the local API in the same shell:
 
 ```bash
-(cd server && DS_LOCAL_HTTP=1 ./_build/native/debug/build/cmd/server/server.exe)
+(cd server && DS_LOCAL_HTTP=1 moon run cmd/server)
 ```
 
 In a second terminal at the repository root, run `pnpm --dir web preview`. Open the displayed URL, sign in and create a Channel. Use the member button to add an existing account by email.

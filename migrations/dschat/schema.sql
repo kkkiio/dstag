@@ -105,6 +105,7 @@ CREATE TABLE IF NOT EXISTS dschat_tasks (
     run_after BIGINT,
     enqueued_at BIGINT NOT NULL,
     started_at BIGINT,
+    lease_expires_at BIGINT,
     finished_at BIGINT,
     attempts INTEGER NOT NULL,
     max_attempts INTEGER NOT NULL,
