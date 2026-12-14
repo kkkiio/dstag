@@ -138,6 +138,7 @@ pub fn for_eval(
           "tickets": open,
           "thread": messages,
           "trigger_id": event.id.to_string(),
+          "kind": event.kind,
           "text": event.content,
         }
       },

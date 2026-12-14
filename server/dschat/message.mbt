@@ -78,13 +78,28 @@ pub async fn messages(
     let sql =
       #|SELECT json_build_object('id',m.id::text,'author',COALESCE(u.name,'DS'),
       #| 'kind',m.author_type,'content',m.content,'time',m.created_at,
+      #| 'progress',CASE WHEN m.thread_root_id IS NULL AND (c.config->>'show_progress')::boolean THEN (
+      #|   SELECT CASE WHEN d.kind='stop' OR k.outcome='stopped' THEN 'stopped'
+      #|     WHEN d.kind='unavailable' OR result.kind='unavailable' OR i.failed_at IS NOT NULL THEN 'failed'
+      #|     WHEN d.kind='reply' OR result.kind IN ('reply','ignore') THEN 'complete'
+      #|     ELSE 'working' END
+      #|   FROM sources s JOIN threads th ON th.source_id=s.id
+      #|   JOIN decisions d ON d.thread_id=th.id JOIN triggers t ON t.id=d.primary_trigger_id
+      #|   LEFT JOIN inputs i ON i.trigger_id=t.id AND i.decision_id=d.id
+      #|   LEFT JOIN tickets k ON k.id=i.ticket_id
+      #|   LEFT JOIN triggers outcome ON outcome.assignment_id=i.delivered_to_assignment_id AND outcome.request_trigger_id=i.trigger_id
+      #|   LEFT JOIN decisions result ON result.primary_trigger_id=outcome.id
+      #|   WHERE s.channel_id=m.channel_id AND s.type='dschat' AND th.external_key=m.id::text
+      #|     AND t.is_human AND d.kind IN ('accept','attach','stop','reply','unavailable')
+      #|   ORDER BY d.decided_at DESC,d.id DESC LIMIT 1
+      #| ) END,
       #| 'replies',(SELECT count(*) FROM dschat_messages r
       #|   WHERE r.channel_id=m.channel_id AND r.thread_root_id=m.id AND r.deleted_at IS NULL),
       #| 'reactions',COALESCE((SELECT json_agg(r ORDER BY emoji) FROM (
       #|   SELECT emoji,count(*) AS count,bool_or(user_id=$4) AS active
       #|   FROM dschat_message_reactions WHERE message_id=m.id GROUP BY emoji
       #| ) r),'[]'::json))
-      #|FROM dschat_messages m LEFT JOIN "user" u ON u.id=m.author_id
+      #|FROM dschat_messages m JOIN channels c ON c.id=m.channel_id LEFT JOIN "user" u ON u.id=m.author_id
       #|WHERE m.channel_id=$1 AND m.thread_root_id IS NOT DISTINCT FROM $2::bigint
       #|AND ($3::bigint IS NULL OR m.id<$3) AND m.deleted_at IS NULL
       #|ORDER BY m.id DESC LIMIT 50

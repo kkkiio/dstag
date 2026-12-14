@@ -1,9 +1,42 @@
 import { useLayoutEffect, useRef, useState } from "react"
-import { Bot, Hash, MessageSquare, SmilePlus, X } from "lucide-react"
+import {
+  CircleCheck,
+  CircleAlert,
+  CircleStop,
+  Clock,
+  Bot,
+  Hash,
+  MessageSquare,
+  SmilePlus,
+  X
+} from "lucide-react"
 import { request, useFeed, type Channel } from "@/lib/channel-api"
 import { Composer } from "./composer"
 
+const progressStates = {
+  working: [Clock, "Working on the request"],
+  complete: [CircleCheck, "DS finished this turn"],
+  failed: [CircleAlert, "Couldn’t complete the request"],
+  stopped: [CircleStop, "Request stopped"]
+} as const
+
+function AgentDetails({ state }: { state: keyof typeof progressStates }) {
+  const [Icon, label] = progressStates[state]
+  return (
+    <div
+      className="ds-progress"
+      data-state={state}
+      role="status"
+      aria-label="Agent details"
+    >
+      <Icon size={15} aria-hidden="true" />
+      {label}
+    </div>
+  )
+}
+
 type Message = {
+  progress: keyof typeof progressStates | null
   id: string
   author: string
   kind: "user" | "agent" | "system"
@@ -169,6 +202,9 @@ function Timeline({
           {root ? (
             <div className="ds-root">
               <Entry item={root} />
+              {channel.showProgress && root.progress && (
+                <AgentDetails state={root.progress} />
+              )}
             </div>
           ) : (
             !feed.more &&

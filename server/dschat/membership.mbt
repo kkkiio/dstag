@@ -39,6 +39,9 @@ pub async fn create_channel(
 pub async fn list_channels(db : @database.DB, user : String) -> Array[Json] {
   let sql =
     #|SELECT json_build_object('id',c.id::text,'name',c.name,'role',m.role,
+    #|  'routerEnabled',COALESCE((c.config->>'router_enabled')::boolean,true),
+    #|  'routerPrompt',CASE WHEN m.role IN ('owner','admin') THEN COALESCE(c.config->>'router_prompt','') END,
+    #|  'showProgress',COALESCE((c.config->>'show_progress')::boolean,false),
     #|  'inspect',COALESCE((c.config->>'inspect')::boolean,false),
     #|  'members',(SELECT count(*) FROM dschat_channel_members a WHERE a.channel_id=c.id AND a.dropped_at IS NULL))
     #|FROM channels c JOIN dschat_channel_members m ON m.channel_id=c.id
@@ -89,20 +92,37 @@ pub async fn add_member(
 }
 
 ///|
-/// Sets visibility of the Tickets tab for every member of the Channel.
-/// Only active owners and admins may change this setting.
-pub async fn set_inspect(
+/// Updates selected Channel preferences for an active owner or admin.
+/// Unknown keys, invalid values and prompts over 8000 characters reject the entire change.
+pub async fn update_settings(
   db : @database.DB,
   user : String,
   channel : Int64,
-  inspect : Bool,
+  settings : Json,
 ) -> Unit {
   db.with_transaction(tx => {
     let role = authorize(tx, user, channel)
     guard role == "owner" || role == "admin" else { raise Forbidden }
-    let sql =
-      #|UPDATE channels SET config=config || jsonb_build_object('inspect',$2::boolean)
-      #|WHERE id=$1
-    ignore(tx.execute(sql, params=[channel, inspect]))
+    guard settings is Object(fields) && !fields.is_empty() else {
+      raise @channels.InvalidRequest
+    }
+    let patch : Map[String, Json] = Map([])
+    for key, value in fields {
+      let column = match (key, value) {
+        ("inspect", True | False) => "inspect"
+        ("routerEnabled", True | False) => "router_enabled"
+        ("showProgress", True | False) => "show_progress"
+        ("routerPrompt", String(text)) if text.length() <= 8000 =>
+          "router_prompt"
+        _ => raise @channels.InvalidRequest
+      }
+      patch[column] = value
+    }
+    ignore(
+      tx.execute(
+        "UPDATE channels SET config=config || $2::text::jsonb WHERE id=$1",
+        params=[channel, Json::object(patch).stringify()],
+      ),
+    )
   })
 }

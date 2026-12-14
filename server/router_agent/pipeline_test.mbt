@@ -81,7 +81,17 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       @chat.messages(db, "a", channel, root=Some(root))
       is [{ "content": "On it", .. }],
     )
+    assert_true(
+      @chat.messages(db, "a", channel) is [{ "progress": Null, .. }, ..],
+    )
+    @chat.update_settings(db, "a", channel, { "showProgress": true })
+    assert_true(
+      @chat.messages(db, "a", channel) is [{ "progress": "working", .. }, ..],
+    )
     run_job(dispatch, db, "worker_tasks")
+    assert_true(
+      @chat.messages(db, "a", channel) is [{ "progress": "working", .. }, ..],
+    )
     assert_eq(
       (
         db
@@ -96,6 +106,9 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     assert_true(
       @chat.messages(db, "a", channel, root=Some(root))
       is [{ "content": "DS: Redirect checked", .. }, _],
+    )
+    assert_true(
+      @chat.messages(db, "a", channel) is [{ "progress": "complete", .. }, ..],
     )
     ignore(
       @chat.post(db, queue, "a", channel, "Also check Safari", root=Some(root)),
@@ -164,6 +177,9 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
         .get(0) : Int64),
       4,
     )
+    assert_true(
+      @chat.messages(db, "a", channel) is [{ "progress": "stopped", .. }, ..],
+    )
     let question = @chat.post(db, queue, "a", channel, "@ds hello")
     run_job(ingest, db, "dschat_tasks")
     run_job(route, db, "router_tasks")
@@ -205,6 +221,9 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       db.execute("UPDATE worker_tasks SET max_attempts=1 WHERE status='ready'"),
     )
     assert_true(dispatch.run_once())
+    assert_true(
+      @chat.messages(db, "a", channel) is [{ "progress": "failed", .. }, ..],
+    )
     assert_eq(
       (
         db

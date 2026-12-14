@@ -415,7 +415,7 @@
   font-weight: 550;
 }
 .ds-login input,
-.ds-shell dialog input:not([type="checkbox"]) {
+.ds-shell dialog input:is([type="text"], [type="email"]) {
   display: block;
   font-weight: 400;
   width: 100%;
@@ -436,22 +436,101 @@
 form .ds-primary {
   width: 100%;
 }
-.ds-shell dialog label.ds-inspect {
+.ds-shell dialog.ds-settings {
+  width: min(420px, 100vw);
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border-radius: 0;
+  color: var(--ink);
+}
+.ds-settings form {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.ds-settings form > .ds-row {
+  padding: 14px 20px;
+}
+.ds-settings form > .ds-row:first-child {
+  border-bottom: 1px solid var(--line);
+}
+.ds-settings form > .ds-row:last-child {
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
+.ds-preferences {
+  padding: 0 20px;
+  overflow-y: auto;
+  flex: 1;
+}
+.ds-preferences .ds-option:has(input[type="checkbox"]) {
+  justify-content: space-between;
+  flex-direction: row-reverse;
+}
+.ds-option input[type="checkbox"] {
+  appearance: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 99px;
+  background: #928c97;
+  cursor: pointer;
+  padding: 3px;
+}
+.ds-option input[type="checkbox"]::before {
+  content: "";
+  display: block;
+  height: 14px;
+  width: 14px;
+  border-radius: 50%;
+  background: white;
+}
+.ds-option input[type="checkbox"]:checked {
+  background: var(--pine);
+}
+.ds-option input[type="checkbox"]:checked::before {
+  transform: translateX(14px);
+}
+.ds-preferences fieldset {
+  padding: 16px 0;
+  border-block: 1px solid var(--line);
+}
+.ds-preferences legend {
+  float: left;
+  width: 100%;
+  font-weight: 550;
+  font-size: 14px;
+}
+.ds-shell dialog label.ds-option {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 24px 0;
+  margin: 20px 0;
+  cursor: pointer;
+}
+.ds-shell dialog fieldset label.ds-option {
+  clear: both;
+  font-weight: 400;
+  margin: 0;
+  padding-top: 10px;
 }
 .ds-shell dialog .ds-row .ds-primary {
   width: auto;
   margin: 0;
 }
-.ds-inspect input {
-  width: 18px;
-  height: 18px;
+.ds-option input {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
   accent-color: var(--pine);
 }
-.ds-inspect small {
+.ds-option small {
+  font-size: 13px;
+  margin-top: 3px;
   display: block;
   color: var(--quiet);
   font-weight: 400;
@@ -522,4 +601,19 @@ form .ds-primary {
   .ds-login input {
     font-size: 16px;
   }
+}
+
+.ds-progress {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 18px 12px;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.ds-progress[data-state="complete"] {
+  color: var(--pine);
+}
+.ds-progress[data-state="failed"] {
+  color: #a42c41;
 }

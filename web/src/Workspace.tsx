@@ -11,11 +11,73 @@ import {
   Users,
   X
 } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { request, type Viewer } from "@/lib/channel-api"
+import { request, type Channel, type Viewer } from "@/lib/channel-api"
 import { Chat } from "@/components/chat/chat"
 import { Tickets } from "@/components/tickets"
 import "./workspace.css"
+
+function ChannelSettings({ channel }: { channel: Channel }) {
+  return (
+    <div className="ds-preferences">
+      <label className="ds-option">
+        <input
+          type="checkbox"
+          name="routerEnabled"
+          defaultChecked={channel.routerEnabled}
+        />
+        <span>
+          Enable DS router
+          <small>Let DS respond when someone mentions @ds.</small>
+        </span>
+      </label>
+      <label>
+        Channel prompt
+        <Textarea
+          className="mt-2 min-h-28 max-h-64 resize-y font-normal"
+          name="routerPrompt"
+          rows={3}
+          maxLength={8000}
+          defaultValue={channel.routerPrompt ?? ""}
+          placeholder="How should DS respond in this channel?"
+        />
+      </label>
+      <fieldset>
+        <legend>Progress details</legend>
+        <label className="ds-option">
+          <input
+            type="radio"
+            name="progress"
+            value="hidden"
+            defaultChecked={!channel.showProgress}
+          />
+          Hidden
+        </label>
+        <label className="ds-option">
+          <input
+            type="radio"
+            name="progress"
+            value="threads"
+            defaultChecked={channel.showProgress}
+          />
+          Show concise details in threads
+        </label>
+      </fieldset>
+      <label className="ds-option">
+        <input
+          type="checkbox"
+          name="inspect"
+          defaultChecked={channel.inspect}
+        />
+        <span>
+          Inspect<small>Show the Tickets tab to channel members.</small>
+        </span>
+      </label>
+    </div>
+  )
+}
 
 function Brand() {
   return (
@@ -130,7 +192,20 @@ export function App() {
       const data = new FormData(e.currentTarget)
       if (settings) {
         const inspect = data.has("inspect")
-        await request(`channels/${channel.id}/settings`, { inspect })
+        const values = {
+          inspect,
+          routerEnabled: data.has("routerEnabled"),
+          routerPrompt: String(data.get("routerPrompt") ?? ""),
+          showProgress: data.get("progress") === "threads"
+        }
+        const changes = Object.entries(values).filter(
+          ([key, value]) => channel[key as keyof typeof values] !== value
+        )
+        if (changes.length)
+          await request(
+            `channels/${channel.id}/settings`,
+            Object.fromEntries(changes)
+          )
         if (!inspect && showTickets) select(channel.id)
         await reload()
       } else {
@@ -308,6 +383,8 @@ export function App() {
         </section>
         {modal && (adding || channel) && (
           <dialog
+            aria-labelledby="dialog-title"
+            className={settings ? "ds-settings" : undefined}
             ref={(node) => {
               if (node && !node.open) node.showModal()
             }}
@@ -318,36 +395,36 @@ export function App() {
           >
             <form onSubmit={submit}>
               <div className="ds-row">
-                <h2>
-                  {settings
-                    ? "Channel settings"
-                    : adding
-                      ? "New channel"
-                      : `Add to #${channel.name}`}
-                </h2>
-                <button
+                <div className="min-w-0">
+                  <h2 id="dialog-title">
+                    {settings
+                      ? "Channel settings"
+                      : adding
+                        ? "New channel"
+                        : `Add to #${channel.name}`}
+                  </h2>
+                  {settings && (
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <Hash size={13} />
+                      <span className="truncate">{channel.name}</span>
+                    </div>
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
                   type="button"
-                  title="Close"
+                  aria-label="Close"
                   onClick={() => {
                     setModal(null)
                     setIssue("")
                   }}
                 >
-                  <X size={18} />
-                </button>
+                  <X />
+                </Button>
               </div>
               {settings ? (
-                <label className="ds-inspect">
-                  <input
-                    type="checkbox"
-                    name="inspect"
-                    defaultChecked={channel.inspect}
-                  />
-                  <span>
-                    Inspect
-                    <small>Show Tickets to members of #{channel.name}</small>
-                  </span>
-                </label>
+                <ChannelSettings channel={channel} />
               ) : (
                 <label>
                   {adding ? "Channel name" : "Existing account email"}
@@ -361,24 +438,31 @@ export function App() {
               )}
               {issue && <p role="alert">{issue}</p>}
               <div className="ds-row">
-                {settings && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModal(null)
-                      setIssue("")
-                    }}
-                  >
-                    Cancel
+                {settings ? (
+                  <>
+                    <Button
+                      variant="outline"
+                      type="button"
+                      onClick={() => {
+                        setModal(null)
+                        setIssue("")
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      className="bg-[#007a5a] text-white hover:bg-[#006449]"
+                      disabled={pending}
+                    >
+                      {pending ? "Saving…" : "Save settings"}
+                    </Button>
+                  </>
+                ) : (
+                  <button className="ds-primary" disabled={pending}>
+                    {adding ? "Create channel" : "Add member"}
                   </button>
                 )}
-                <button className="ds-primary" disabled={pending}>
-                  {settings
-                    ? "Save settings"
-                    : adding
-                      ? "Create channel"
-                      : "Add member"}
-                </button>
               </div>
             </form>
           </dialog>

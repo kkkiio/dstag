@@ -1,4 +1,5 @@
 import {
+  "KKKIIO/dstag/worker_scheduler",
   "KKKIIO/dstag/application",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/providers/faux",

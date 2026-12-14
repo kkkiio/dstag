@@ -24,7 +24,7 @@ pub async fn post(@database.DB, &@tasks.DBTaskBackend, String, Int64, String, ro
 
 pub async fn react(@database.DB, String, Int64, Int64, String) -> Unit
 
-pub async fn set_inspect(@database.DB, String, Int64, Bool) -> Unit
+pub async fn update_settings(@database.DB, String, Int64, @json.Json) -> Unit
 
 // Errors
 pub(all) suberror MembershipError {

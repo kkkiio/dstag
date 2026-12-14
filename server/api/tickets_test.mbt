@@ -69,7 +69,38 @@ async test "Web Ticket reads require current dschat membership on both routes" {
     )
     assert_eq(forbidden.code, 403)
     assert_true(@dschat.list_channels(db, "b") is [{ "inspect": False, .. }])
-    @dschat.set_inspect(db, "a", channel, true)
+    @dschat.update_settings(db, "a", channel, {
+      "routerPrompt": "Be concise",
+      "showProgress": true,
+    })
+    @dschat.update_settings(db, "a", channel, { "inspect": true })
+    try
+      @dschat.update_settings(db, "a", channel, {
+        "routerEnabled": false,
+        "showProgress": "yes",
+      })
+    catch {
+      @channels.InvalidRequest => ()
+      e => raise e
+    } noraise {
+      _ => fail("invalid settings accepted")
+    }
+    assert_true(
+      @dschat.list_channels(db, "a")
+      is [
+        {
+          "routerEnabled": True,
+          "routerPrompt": "Be concise",
+          "showProgress": True,
+          "inspect": True,
+          ..
+        },
+      ],
+    )
+    assert_true(
+      @dschat.list_channels(db, "b")
+      is [{ "routerPrompt": Null, "showProgress": True, .. }],
+    )
     assert_true(@dschat.list_channels(db, "b") is [{ "inspect": True, .. }])
     let (allowed, body) = @http.get(url, headers~)
     assert_eq(allowed.code, 200)

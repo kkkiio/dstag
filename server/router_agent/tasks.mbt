@@ -77,14 +77,17 @@ async fn evaluate(
 ) -> Unit {
   let settings =
     #|SELECT COALESCE((config->>'router_enabled')::boolean,true),
-    #| COALESCE(config->>'router_prompt',''),md5((config - 'inspect')::text)
+    #| COALESCE(config->>'router_prompt',''),md5((config - 'inspect' - 'show_progress')::text)
     #|FROM channels WHERE id=$1
-  let row = db.query_one(settings, params=[channel])
-  guard (row.get(0) : Bool) else { return }
-  let instructions : String = row.get(1)
-  let policy_version : String = row.get(2)
   let router = @orchestration.ensure_router(db, channel)
-  while @orchestration.begin_eval(db, router, policy_version~) is Some(batch) {
+  while true {
+    let row = db.query_one(settings, params=[channel])
+    guard (row.get(0) : Bool) else { return }
+    let instructions : String = row.get(1)
+    let policy_version : String = row.get(2)
+    guard @orchestration.begin_eval(db, router, policy_version~) is Some(batch) else {
+      return
+    }
     if !batch.triggers.is_empty() {
       let outcome : Result[Unit, Error] = try {
         prompt(db, queues, llm, router, batch, instructions)
