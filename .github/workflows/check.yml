@@ -36,7 +36,7 @@ jobs:
         run: |
           pnpm --dir web build
           pnpm --dir e2e typecheck
-          pnpm --dir e2e bdd --parallel 3
+          pnpm --dir e2e bdd --parallel 2
       - name: Check deployment
         run: |
           docker compose config -q

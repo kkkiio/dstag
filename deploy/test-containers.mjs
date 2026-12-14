@@ -13,13 +13,19 @@ const env = {
   DS_DEVIN_CLOUD: "0"
 }
 function compose(...args) {
+  return runCompose(args)
+}
+
+function runCompose(args, input) {
   return execFileSync(
     "docker",
     ["compose", "--env-file", "/dev/null", "-p", project, ...args],
     {
       env,
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "inherit"]
+      input,
+      timeout: 150000,
+      stdio: ["pipe", "pipe", "inherit"]
     }
   ).trim()
 }
@@ -30,15 +36,20 @@ try {
   assert.match(await (await fetch(base)).text(), /<div id="root"/)
   compose("exec", "-T", "server", "dstag", "init")
   compose("exec", "-T", "server", "devin", "--version")
-  compose(
-    "exec",
-    "-T",
-    "server",
-    "node",
-    "--input-type=module",
-    "-e",
-    'import {loadQuickJSWasm} from "@earendil-works/pi-codemode"; await loadQuickJSWasm()'
+  const data = {
+    code: 'store("answer", 6 * 7)',
+    tools: [],
+    globals: [],
+    store: {}
+  }
+  const output = runCompose(
+    ["exec", "-T", "server", "node", "router_agent/sandbox.mjs"],
+    JSON.stringify({ data }) + "\n"
   )
+  const [result] = JSON.parse(output)
+  assert.equal(result.type, "done")
+  assert.equal(result.ok, true)
+  assert.deepEqual(JSON.parse(result.writes), [["answer", "42"]])
   const email = "alice@example.test"
   compose(
     "exec",

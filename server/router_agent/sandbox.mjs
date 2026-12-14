@@ -8,7 +8,7 @@ const lines = createInterface({ input: process.stdin })
 const pending = new Map()
 const wasm = loadQuickJSWasm()
 
-function exchange(messages) {
+async function exchange(messages) {
   const call = messages.find((message) => message.type === "call")
   process.stdout.write(JSON.stringify(messages) + "\n")
   return call ? new Promise((resolve) => pending.set(call.id, resolve)) : null
