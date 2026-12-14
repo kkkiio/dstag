@@ -86,6 +86,8 @@ just test
 just build
 ```
 
+With Docker running, use `just dev` to open a development workspace at http://127.0.0.1:5173. Sign in with `alice@example.test` and `dstag-local-dev`. Ctrl+C stops the API and Vite. The isolated PostgreSQL service keeps its data between runs.
+
 For browser tests, start Docker and install Chromium once with `pnpm --dir e2e exec playwright install chromium`. Run `just e2e` for only the Gherkin scenarios, or `just test` for native tests and those scenarios. The suite builds both applications and starts its own PostgreSQL container; it does not use the development database.
 
 ### Container releases

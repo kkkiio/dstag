@@ -7,7 +7,7 @@
     "check": "pnpm typecheck && pnpm build",
     "fmt": "prettier --write \"**/*.{ts,tsx,json,jsonc,css,html,md,yaml,yml}\"",
     "build": "pnpm -r --if-present build",
-    "dev": "pnpm --parallel --filter @dstag/server --filter @dstag/dschat run dev",
+    "dev": "bash deploy/dev.sh",
     "dev:server": "pnpm --filter @dstag/server dev",
     "dev:dschat": "pnpm --filter @dstag/dschat dev",
     "test": "just test",
