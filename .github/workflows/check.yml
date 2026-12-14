@@ -11,17 +11,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: 24
       - name: Install toolchains
         run: |
           corepack enable
           pnpm install --frozen-lockfile
-          pnpm --dir e2e exec playwright install --with-deps chromium
+          pnpm --dir e2e exec playwright install chromium
           curl -fsSL --retry 3 https://cli.moonbitlang.com/install/unix.sh | bash -s "$(cat .moon-version)"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
       - name: Test native server
