@@ -24,11 +24,18 @@ Then(
     await expect(post.getByText(text, { exact: true })).toBeVisible()
   }
 )
-When("{word} filters messages by {string}", (name: string, text: string) =>
-  actor(name).page.getByRole("searchbox").fill(text)
+When("{word} searches for {string}", async (name: string, text: string) => {
+  const input = actor(name).page.getByRole("searchbox")
+  await input.fill(text)
+  await input.press("Enter")
+})
+Then("{word} sees search results", (name: string) =>
+  expect(
+    actor(name).page.getByRole("region", { name: "Search results" })
+  ).toBeVisible()
 )
-When("{word} clears the filter", (name: string) =>
-  actor(name).page.getByRole("searchbox").clear()
+When("{word} closes the search results", (name: string) =>
+  actor(name).button("Close search").click()
 )
 Then("{word} does not see {string} in Chat", (name: string, text: string) =>
   expect(actor(name).post(text)).toHaveCount(0)
@@ -66,8 +73,13 @@ Then(
     await expect(messages.locator("p")).toHaveJSProperty("textContent", text)
   }
 )
-When("{word} chooses Ask DS", (name: string) =>
-  actor(name).button("Ask DS").click()
+When("{word} accepts the suggested mention", (name: string) =>
+  actor(name).composer.press("Enter")
+)
+When(
+  "{word} picks {string} from the mentions",
+  (name: string, mention: string) =>
+    actor(name).page.getByRole("option", { name: mention, exact: true }).click()
 )
 When("{word} continues typing {string}", (name: string, text: string) =>
   actor(name).composer.pressSequentially(text)

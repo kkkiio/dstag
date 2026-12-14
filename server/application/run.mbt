@@ -85,6 +85,7 @@ pub async fn run(
           db,
           auth,
           queue,
+          team_name=@env.get_env_var("DS_TEAM_NAME").unwrap_or("DS Chat"),
           secure=@env.get_env_var("DS_LOCAL_HTTP") != Some("1"),
         )
         defer app.close()

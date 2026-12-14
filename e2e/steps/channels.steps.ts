@@ -18,12 +18,13 @@ When(
   "{word} adds {word} to the Channel",
   async (name: string, other: string) => {
     const { page } = actor(name)
-    await page.getByTitle("Channel members").click()
+    await page.getByTitle("Channel settings").click()
     await page
       .getByLabel("Existing account email")
       .fill(actor(other).account.email)
     await actor(name).button("Add member").click()
-    await expect(page.getByRole("dialog")).toBeHidden()
+    await expect(page.getByText(other, { exact: true })).toBeVisible()
+    await page.getByRole("button", { name: /^Back to #/ }).click()
   }
 )
 When("{word} switches to {string}", async (name: string, channel: string) => {

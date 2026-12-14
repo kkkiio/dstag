@@ -4,13 +4,14 @@ export type Channel = {
   id: string
   name: string
   role: string
-  members: number
+  members: string[]
   routerEnabled: boolean
   routerPrompt: string | null
   showProgress: boolean
   inspect: boolean
 }
 export type Viewer = {
+  teamName: string
   id: string
   name: string
   email: string

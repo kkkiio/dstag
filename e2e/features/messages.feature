@@ -15,10 +15,11 @@ Feature: Conversations
   Scenario: Finding a message and returning to the conversation
     Given Alice posts "Safari sign-in fails"
     And Alice posts "Firefox works"
-    When Alice filters messages by "safari"
-    Then Alice sees Alice's message "Safari sign-in fails"
+    When Alice searches for "safari"
+    Then Alice sees search results
+    And Alice sees Alice's message "Safari sign-in fails"
     And Alice does not see "Firefox works" in Chat
-    When Alice clears the filter
+    When Alice closes the search results
     Then Alice sees Alice's message "Firefox works"
 
   Scenario: Replies stay in their original thread after a new visit
@@ -45,8 +46,28 @@ Feature: Conversations
     And Alice's draft is ""
 
   Scenario: Addressing DS before sending a request
-    When Alice chooses Ask DS
+    When Alice drafts "@d"
+    And Alice accepts the suggested mention
     And Alice continues typing "check the redirect"
     Then Alice's draft is "@ds check the redirect"
     And Alice sees that DS is mentioned
     And Alice sees an empty conversation
+
+  Scenario: Mentioning a teammate in a draft
+    Given Bob signs in
+    When Alice adds Bob to the Channel
+    And Alice drafts "Hello @b"
+    And Alice picks "@Bob" from the mentions
+    And Alice continues typing "welcome"
+    Then Alice's draft is "Hello @Bob welcome"
+
+  Scenario: Finding a reply from the Channel history
+    Given Alice posts "Login problem"
+    And Alice opens the thread for "Login problem"
+    And Alice replies "Clear the Safari cache"
+    When Alice searches for "safari cache"
+    Then Alice sees search results
+    And Alice sees Alice's message "Clear the Safari cache"
+    When Alice opens the thread for "Clear the Safari cache"
+    Then Alice reads "Login problem" in the thread
+    And Alice reads "Clear the Safari cache" in the thread

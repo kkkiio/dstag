@@ -65,19 +65,22 @@ pub async fn post(
 
 ///|
 /// Lists the newest 50 messages before an exclusive ID cursor. Omit `root`
-/// for the Channel timeline; replies and reactions are scoped to the viewer.
+/// for the Channel timeline. A search includes replies across the Channel.
+/// Pass `message` to retrieve an individual visible message.
 pub async fn messages(
   db : @database.DB,
   user : String,
   channel : Int64,
   root~ : Int64? = None,
   before~ : Int64? = None,
+  search~ : String = "",
+  message~ : Int64? = None,
 ) -> Array[Json] {
   db.with_transaction(tx => {
     ignore(authorize(tx, user, channel))
     let sql =
       #|SELECT json_build_object('id',m.id::text,'author',COALESCE(u.name,'DS'),
-      #| 'kind',m.author_type,'content',m.content,'time',m.created_at,
+      #| 'root',m.thread_root_id::text,'kind',m.author_type,'content',m.content,'time',m.created_at,
       #| 'progress',CASE WHEN m.thread_root_id IS NULL AND (c.config->>'show_progress')::boolean THEN (
       #|   SELECT CASE WHEN d.kind='stop' OR k.outcome='stopped' THEN 'stopped'
       #|     WHEN d.kind='unavailable' OR result.kind='unavailable' OR i.failed_at IS NOT NULL THEN 'failed'
@@ -100,11 +103,14 @@ pub async fn messages(
       #|   FROM dschat_message_reactions WHERE message_id=m.id GROUP BY emoji
       #| ) r),'[]'::json))
       #|FROM dschat_messages m JOIN channels c ON c.id=m.channel_id LEFT JOIN "user" u ON u.id=m.author_id
-      #|WHERE m.channel_id=$1 AND m.thread_root_id IS NOT DISTINCT FROM $2::bigint
+      #|WHERE m.channel_id=$1
+      #|AND ($6::bigint IS NULL OR m.id=$6)
+      #|AND ($5::text<>'' OR m.thread_root_id IS NOT DISTINCT FROM $2::bigint)
+      #|AND ($5='' OR strpos(lower(COALESCE(u.name,'DS') || ' ' || m.content), lower($5))>0)
       #|AND ($3::bigint IS NULL OR m.id<$3) AND m.deleted_at IS NULL
       #|ORDER BY m.id DESC LIMIT 50
     tx
-    .query_all(sql, params=[channel, root, before, user])
+    .query_all(sql, params=[channel, root, before, user, search, message])
     .map(row => row.get(0))
   })
 }

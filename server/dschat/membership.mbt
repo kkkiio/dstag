@@ -43,7 +43,9 @@ pub async fn list_channels(db : @database.DB, user : String) -> Array[Json] {
     #|  'routerPrompt',CASE WHEN m.role IN ('owner','admin') THEN COALESCE(c.config->>'router_prompt','') END,
     #|  'showProgress',COALESCE((c.config->>'show_progress')::boolean,false),
     #|  'inspect',COALESCE((c.config->>'inspect')::boolean,false),
-    #|  'members',(SELECT count(*) FROM dschat_channel_members a WHERE a.channel_id=c.id AND a.dropped_at IS NULL))
+    #|  'members',(SELECT json_agg(u.name ORDER BY u.name,u.id)
+    #|    FROM dschat_channel_members a JOIN "user" u ON u.id=a.user_id
+    #|    WHERE a.channel_id=c.id AND a.dropped_at IS NULL))
     #|FROM channels c JOIN dschat_channel_members m ON m.channel_id=c.id
     #|WHERE m.user_id=$1 AND m.dropped_at IS NULL ORDER BY c.name,c.id
   db.query_all(sql, params=[user]).map(row => row.get(0))

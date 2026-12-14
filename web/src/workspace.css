@@ -40,6 +40,7 @@
   min-width: 0;
   min-height: 0;
 }
+.ds-settings button:not(:disabled),
 .ds-shell button:not(:disabled),
 .ds-login button {
   cursor: pointer;
@@ -48,6 +49,7 @@
   outline: 2px solid #399fdb;
   outline-offset: 2px;
 }
+.ds-settings [role="alert"],
 .ds-shell [role="alert"],
 .ds-login [role="alert"] {
   padding: 10px 16px;
@@ -146,6 +148,11 @@
   background: #037f6a;
   border: 1px solid #ffffff38;
 }
+.ds-conversation:not([hidden]) {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
 .ds-top {
   padding: 0 24px;
   height: 60px;
@@ -154,8 +161,7 @@
 .ds-top h1 {
   flex: 1;
 }
-.ds-search,
-.ds-members {
+.ds-search {
   font-size: 13px;
   color: var(--quiet);
   padding: 6px 10px;
@@ -408,6 +414,7 @@
   font-size: 24px;
 }
 .ds-login label,
+.ds-settings label,
 .ds-shell dialog label {
   display: block;
   margin: 18px 0;
@@ -436,36 +443,19 @@
 form .ds-primary {
   width: 100%;
 }
-.ds-shell dialog.ds-settings {
-  width: min(420px, 100vw);
+.ds-settings {
   height: 100dvh;
-  max-width: 100vw;
-  max-height: 100dvh;
-  margin: 0 0 0 auto;
-  padding: 0;
-  border-radius: 0;
+  overflow-y: auto;
   color: var(--ink);
 }
-.ds-settings form {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-.ds-settings form > .ds-row {
-  padding: 14px 20px;
-}
-.ds-settings form > .ds-row:first-child {
-  border-bottom: 1px solid var(--line);
-}
-.ds-settings form > .ds-row:last-child {
-  justify-content: flex-end;
-  border-top: 1px solid var(--line);
-  padding-bottom: max(14px, env(safe-area-inset-bottom));
+.ds-settings-content {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: clamp(22px, 6vh, 64px) 24px;
 }
 .ds-preferences {
-  padding: 0 20px;
-  overflow-y: auto;
-  flex: 1;
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
 }
 .ds-preferences .ds-option:has(input[type="checkbox"]) {
   justify-content: space-between;
@@ -504,14 +494,14 @@ form .ds-primary {
   font-weight: 550;
   font-size: 14px;
 }
-.ds-shell dialog label.ds-option {
+.ds-settings label.ds-option {
   display: flex;
   align-items: center;
   gap: 12px;
   margin: 20px 0;
   cursor: pointer;
 }
-.ds-shell dialog fieldset label.ds-option {
+.ds-settings fieldset label.ds-option {
   clear: both;
   font-weight: 400;
   margin: 0;
@@ -571,8 +561,8 @@ form .ds-primary {
   .ds-nav.shown {
     display: flex;
   }
-  .ds-search {
-    display: none;
+  .ds-search input {
+    width: 90px;
   }
   .ds-top,
   .ds-tabs {

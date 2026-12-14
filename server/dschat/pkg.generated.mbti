@@ -18,7 +18,7 @@ pub let created : @tasks.Task[MessageCreated]
 
 pub async fn list_channels(@database.DB, String) -> Array[@json.Json]
 
-pub async fn messages(@database.DB, String, Int64, root? : Int64?, before? : Int64?) -> Array[@json.Json]
+pub async fn messages(@database.DB, String, Int64, root? : Int64?, before? : Int64?, search? : String, message? : Int64?) -> Array[@json.Json]
 
 pub async fn post(@database.DB, &@tasks.DBTaskBackend, String, Int64, String, root? : Int64?) -> Int64
 

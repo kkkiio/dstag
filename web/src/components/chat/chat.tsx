@@ -36,6 +36,7 @@ function AgentDetails({ state }: { state: keyof typeof progressStates }) {
 }
 
 type Message = {
+  root: string | null
   progress: keyof typeof progressStates | null
   id: string
   author: string
@@ -45,7 +46,7 @@ type Message = {
   replies: number
   reactions: { emoji: string; count: number; active: boolean }[]
 }
-type Props = { user: string; channel: Channel; filter: string }
+type Props = { user: string; channel: Channel }
 
 function Entry({
   item,
@@ -136,7 +137,6 @@ function Entry({
 function Timeline({
   channel,
   user,
-  filter,
   root,
   onChange
 }: { root?: Message; onChange?: () => void } & Props) {
@@ -153,21 +153,15 @@ function Timeline({
   const stick = useRef(true)
   const previousHeight = useRef(0)
   const guest = channel.role === "guest"
-  const rows = feed.items
-    .filter((m) =>
-      `${m.author} ${m.content}`
-        .toLowerCase()
-        .includes(filter.trim().toLowerCase())
-    )
-    .reverse()
+  const rows = [...feed.items].reverse()
   useLayoutEffect(() => {
     const view = viewport.current
     if (!view) return
     if (previousHeight.current) {
       view.scrollTop += view.scrollHeight - previousHeight.current
       previousHeight.current = 0
-    } else if (stick.current && !filter) view.scrollTop = view.scrollHeight
-  }, [feed.items, filter])
+    } else if (stick.current) view.scrollTop = view.scrollHeight
+  }, [feed.items])
   function edit(text: string) {
     setDraft(text)
     if (text) sessionStorage.setItem(key, text)
@@ -207,8 +201,7 @@ function Timeline({
               )}
             </div>
           ) : (
-            !feed.more &&
-            !filter && (
+            !feed.more && (
               <div className="ds-start">
                 <Hash />
                 <h2>{channel.name}</h2>
@@ -234,11 +227,7 @@ function Timeline({
           ) : (
             !rows.length && (
               <p className="ds-hint">
-                {filter
-                  ? "No matches in loaded messages."
-                  : root
-                    ? "No replies yet."
-                    : "Start the conversation."}
+                {root ? "No replies yet." : "Start the conversation."}
               </p>
             )
           )}
@@ -283,6 +272,7 @@ function Timeline({
         {!guest && !feed.error && (
           <Composer
             channelName={channel.name}
+            members={channel.members}
             reply={!!root}
             value={draft}
             onChange={edit}
@@ -304,7 +294,7 @@ function Timeline({
             root={parent}
             user={user}
             channel={channel}
-            filter=""
+
             onChange={feed.refresh}
           />
         </aside>
@@ -317,6 +307,84 @@ export function Chat(props: Props) {
   return (
     <div className="ds-body">
       <Timeline {...props} />
+    </div>
+  )
+}
+
+export function SearchResults({
+  channel,
+  user,
+  query,
+  close
+}: Props & { query: string; close: () => void }) {
+  const base = `channels/${channel.id}/messages`
+  const feed = useFeed<Message>(`${base}?q=${encodeURIComponent(query)}`)
+  const [root, setRoot] = useState<Message>()
+  const [issue, setIssue] = useState("")
+  async function open(item: Message) {
+    try {
+      const parent = item.root
+        ? (await request<Message[]>(`${base}?message=${item.root}`))[0]
+        : item
+      if (!parent) throw new Error("Thread unavailable")
+      setRoot(parent)
+      setIssue("")
+    } catch (e) {
+      setIssue((e as Error).message)
+    }
+  }
+  return (
+    <div className="ds-body">
+      <section className="ds-timeline" aria-label="Search results">
+        <div className="ds-row ds-panel-title">
+          <h2 className="truncate">Results for “{query}”</h2>
+          <button aria-label="Close search" onClick={close}>
+            <X size={18} />
+          </button>
+        </div>
+        <div className="ds-scroll">
+          {(issue || feed.error) && <p role="alert">{issue || feed.error}</p>}
+          {feed.loading ? (
+            <p className="ds-hint">Searching…</p>
+          ) : (
+            !feed.items.length &&
+            !feed.error && <p className="ds-hint">No matching messages.</p>
+          )}
+          {feed.items.map((m) => (
+            <div className="border-b py-3" key={m.id}>
+              <div className="flex items-center justify-between px-6 text-xs text-muted-foreground">
+                {new Date(m.time).toLocaleDateString()}
+                <button className="ds-link" onClick={() => open(m)}>
+                  View thread
+                </button>
+              </div>
+              <Entry item={m} open={() => open(m)} />
+            </div>
+          ))}
+          {feed.more && (
+            <button className="ds-link mx-auto" onClick={feed.loadMore}>
+              More results
+            </button>
+          )}
+        </div>
+      </section>
+      {root && (
+        <aside className="ds-panel">
+          <div className="ds-row ds-panel-title">
+            <h2>Thread</h2>
+            <button title="Close thread" onClick={() => setRoot(undefined)}>
+              <X size={19} />
+            </button>
+          </div>
+          <Timeline
+            key={root.id}
+            root={root}
+            user={user}
+            channel={channel}
+            onChange={feed.refresh}
+          />
+        </aside>
+      )}
     </div>
   )
 }

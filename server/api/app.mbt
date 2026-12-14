@@ -67,6 +67,7 @@ pub async fn app(
   auth : @auth.Auth,
   queue : &@tasks.DBTaskBackend,
   secure~ : Bool,
+  team_name~ : String = "DS Chat",
 ) -> @moonback.App {
   @moonback.App(ctx => {
     ctx.add_middleware(@csrf.middleware())
@@ -125,6 +126,7 @@ pub async fn app(
           "id": user,
           "name": name,
           "email": email,
+          "teamName": team_name,
           "channels": @dschat.list_channels(db, user),
         }
       }),
@@ -169,6 +171,8 @@ pub async fn app(
             user,
             id(req.params["channel"]),
             root=cursor(req, "root"),
+            search=req.query().get("q").unwrap_or("").trim().to_owned(),
+            message=cursor(req, "message"),
             before=cursor(req, "before"),
           ),
         )

@@ -29,7 +29,9 @@ When("{word} chooses to see progress in threads", (name: string) =>
 )
 async function saveSettings(name: string) {
   await actor(name).button("Save settings").click()
-  await expect(actor(name).page.getByRole("dialog")).toBeHidden()
+  await expect(
+    actor(name).page.getByRole("heading", { name: "Channel settings" })
+  ).toBeHidden()
 }
 When("{word} saves the settings", saveSettings)
 const inspect = (name: string) =>
@@ -49,7 +51,9 @@ Then("{word} sees no Tickets tab", async (name: string) => {
 })
 When("{word} cancels the changes", async (name: string) => {
   await actor(name).button("Cancel").click()
-  await expect(actor(name).page.getByRole("dialog")).toBeHidden()
+  await expect(
+    actor(name).page.getByRole("heading", { name: "Channel settings" })
+  ).toBeHidden()
 })
 Then("{word} sees that DS accepts requests", (name: string) =>
   expect(requests(name)).toBeChecked()
