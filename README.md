@@ -22,17 +22,17 @@ Open [DS Chat](http://localhost:8080) and sign in. Set `WEB_PORT` to change the 
 
 ### Use published images
 
-Choose the same [release](https://github.com/kkkiio/dstag/releases) for both images. Sign in to GHCR if the packages are private.
+Use `snapshot` for the latest tested build of main or `sha-<full commit SHA>` to pin both images to one revision. Sign in to GHCR if the packages are private.
 
 ```bash
-export VERSION=v0.1.0
+export VERSION=snapshot
 export SERVER_IMAGE=ghcr.io/kkkiio/dstag/server:$VERSION
 export WEB_IMAGE=ghcr.io/kkkiio/dstag/web:$VERSION
 docker compose pull server web postgres
 docker compose up -d --no-build
 ```
 
-For Kubernetes, install [the Helm chart](deploy/helm/dstag) with a pre-created PostgreSQL password Secret. Use a URL-safe password and a fresh database. Set `global.imagePullSecrets[0]` to your registry Secret for private images. Serve Web through HTTPS and configure `server.secrets.existingSecret` for optional agent credentials.
+For Kubernetes, set `imageTag` to pin a revision or keep the default `snapshot`. Install [the Helm chart](deploy/helm/dstag) with a pre-created PostgreSQL password Secret. Use a URL-safe password and a fresh database. Set `global.imagePullSecrets[0]` to your registry Secret for private images. Serve Web through HTTPS and configure `server.secrets.existingSecret` for optional agent credentials.
 
 ```bash
 helm upgrade --install dstag deploy/helm/dstag --wait \

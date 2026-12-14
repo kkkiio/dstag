@@ -7,7 +7,7 @@ global:
 # Default tag for server/dschat images when their own image.tag is empty.
 # Empty falls back to the chart appVersion.
 imageTag: ""
-imagePullPolicy: IfNotPresent
+imagePullPolicy: Always
 
 nameOverride: ""
 fullnameOverride: ""

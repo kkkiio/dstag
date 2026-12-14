@@ -1,7 +1,7 @@
 name: Check
 on:
   push:
-    branches: [main, mbt-rewrite, "codex/**"]
+    branches: [mbt-rewrite, "codex/**"]
   pull_request:
   workflow_call:
 permissions:
