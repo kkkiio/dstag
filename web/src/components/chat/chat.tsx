@@ -5,7 +5,6 @@ import {
   CircleStop,
   Clock,
   Bot,
-  Hash,
   MessageSquare,
   SmilePlus,
   X
@@ -206,15 +205,7 @@ function Timeline({
                 <AgentDetails state={root.progress} />
               )}
             </div>
-          ) : (
-            !feed.more && (
-              <div className="ds-start">
-                <Hash />
-                <h2>{channel.name}</h2>
-                <p>This is the beginning of #{channel.name}.</p>
-              </div>
-            )
-          )}
+          ) : null}
           {feed.more && (
             <button
               className="ds-link mx-auto"

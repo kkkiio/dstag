@@ -89,3 +89,9 @@ Then("{word} sees that DS is mentioned", (name: string) =>
     actor(name).page.getByText("DS mentioned", { exact: true })
   ).toBeVisible()
 )
+When("{word} taps the {string} shortcut", (name: string, label: string) =>
+  actor(name).button(label).click()
+)
+Then("{word} is ready to dictate", (name: string) =>
+  expect(actor(name).composer).toBeFocused()
+)

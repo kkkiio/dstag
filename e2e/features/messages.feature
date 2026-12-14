@@ -71,3 +71,10 @@ Feature: Conversations
     When Alice opens the thread for "Clear the Safari cache"
     Then Alice reads "Login problem" in the thread
     And Alice reads "Clear the Safari cache" in the thread
+
+  Scenario: Addressing DS without typing a mention
+    When Alice taps the "@ds" shortcut
+    Then Alice is ready to dictate
+    When Alice continues typing "check the redirect"
+    And Alice taps the "@ds" shortcut
+    Then Alice's draft is "@ds check the redirect"

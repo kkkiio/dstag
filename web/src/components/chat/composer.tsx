@@ -77,6 +77,16 @@ export function Composer({
     setCursor(null)
   }
 
+  function addressRouter() {
+    textareaRef.current?.focus()
+    if (handoff || sending) return
+    const draft = `@${router.handle} ${value}`
+    if (draft.length > 16000) return
+    selection.current = draft.length
+    onChange(draft)
+    setCursor(null)
+  }
+
   function submit() {
     const text = value.trim()
     if (!text || sending) return
@@ -182,6 +192,21 @@ export function Composer({
         />
         <div className="flex items-center justify-between border-t px-2 py-1.5">
           <div className="flex min-w-0 items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-pressed={handoff}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={addressRouter}
+              disabled={
+                sending ||
+                (!handoff && value.length + router.handle.length + 2 > 16000)
+              }
+              className="min-h-9 px-3 font-semibold text-[#3f0e40] hover:bg-violet-50 aria-pressed:bg-violet-50"
+            >
+              @{router.handle}
+            </Button>
             {handoff ? (
               <span className="hidden rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 sm:inline">
                 {router.label} mentioned

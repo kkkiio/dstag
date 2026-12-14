@@ -6,10 +6,7 @@ export type Channel = {
   role: string
   members: string[]
   purpose: string
-  serverGranted: boolean
-  serverAgent: boolean
-  devinCloud: boolean
-  customKey: boolean
+  workers: { id: string; description: string; enabled: boolean }[]
   routerEnabled: boolean
   routerPrompt: string | null
   showProgress: boolean
@@ -20,8 +17,6 @@ export const RouterContext = createContext({ handle: "ds", label: "DS" })
 export type Viewer = {
   router: { handle: string; label: string }
   passkeys: boolean
-  serverAvailable: boolean
-  devinAvailable: boolean
   teamName: string
   id: string
   name: string

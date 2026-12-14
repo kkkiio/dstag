@@ -1,3 +1,12 @@
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator
+} from "@/components/ui/dropdown-menu"
+import { EmailField } from "@/components/email-field"
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import {
   ArrowLeft,
@@ -187,6 +196,7 @@ function Login({ reload }: { reload: () => Promise<void> }) {
   }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (pending) return
     if (token || confirm)
       return void run(() =>
         request(token ? "activate" : "email/confirm", {
@@ -199,7 +209,13 @@ function Login({ reload }: { reload: () => Promise<void> }) {
   }
   return (
     <main className="ds-login">
-      <form onSubmit={submit}>
+      <form
+        onSubmit={submit}
+        onInput={() => {
+          setIssue("")
+          setSent(false)
+        }}
+      >
         <Brand />
         <h1>Sign in to your workspace</h1>
         {options &&
@@ -221,15 +237,7 @@ function Login({ reload }: { reload: () => Promise<void> }) {
               )}
               {(options.password || options.email) && (
                 <>
-                  <label>
-                    Email
-                    <input
-                      type="email"
-                      autoComplete="username"
-                      required
-                      name="email"
-                    />
-                  </label>
+                  <EmailField />
                   {options.password && (
                     <label>
                       Password
@@ -263,11 +271,12 @@ function PasskeyButton() {
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState("")
   return (
-    <div className="px-3 pb-2 text-sm">
-      <button
-        className="flex items-center gap-2"
+    <>
+      <DropdownMenuItem
         disabled={pending}
-        onClick={async () => {
+        onSelect={async (event) => {
+          event.preventDefault()
+          setMessage("")
           setPending(true)
           try {
             await passkey("register")
@@ -281,13 +290,13 @@ function PasskeyButton() {
       >
         <KeyRound size={16} />
         Add passkey
-      </button>
+      </DropdownMenuItem>
       {message && (
-        <p role="status" className="mt-2 text-xs">
+        <p role="status" className="px-2 py-1 text-xs">
           {message}
         </p>
       )}
-    </div>
+    </>
   )
 }
 
@@ -381,13 +390,6 @@ export function App() {
         const inspect = data.has("inspect")
         const values = {
           inspect,
-          devinCloud: viewer?.devinAvailable
-            ? data.has("devinCloud")
-            : channel.devinCloud,
-          serverAgent:
-            viewer?.serverAvailable && channel.serverGranted
-              ? data.has("serverAgent")
-              : channel.serverAgent,
           purpose: String(data.get("purpose") ?? "").trim(),
           routerEnabled: data.has("routerEnabled"),
           routerPrompt: String(data.get("routerPrompt") ?? ""),
@@ -396,13 +398,16 @@ export function App() {
         const changes = Object.entries(values).filter(
           ([key, value]) => channel[key as keyof typeof values] !== value
         )
-        const key = String(data.get("openCodeKey") ?? "").trim()
-        if (key || data.has("clearKey")) changes.push(["openCodeKey", key])
-        if (changes.length)
-          await request(
-            `channels/${channel.id}/settings`,
-            Object.fromEntries(changes)
-          )
+        const workers = Object.fromEntries(
+          channel.workers.flatMap(({ id, enabled }) => {
+            const checked = data.has("worker:" + id)
+            return checked === enabled ? [] : [[id, checked]]
+          })
+        )
+        const patch: Record<string, unknown> = Object.fromEntries(changes)
+        if (Object.keys(workers).length) patch.workers = workers
+        if (Object.keys(patch).length)
+          await request(`channels/${channel.id}/settings`, patch)
         await reload()
         if (!inspect) setTickets(false)
         closeSettings()
@@ -423,7 +428,9 @@ export function App() {
   }
   async function invite(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (pending) return
     const form = e.currentTarget
+    setIssue("")
     setPending(true)
     try {
       await request(
@@ -476,15 +483,7 @@ export function App() {
             ))}
           </ul>
           <form className="flex flex-wrap gap-2" onSubmit={invite}>
-            <input
-              className="flex-1 min-w-0 rounded-md border text-sm px-3 py-2"
-              type="email"
-              name="email"
-              required
-              maxLength={255}
-              aria-label="Existing account email"
-              placeholder="Existing account email"
-            />
+            <EmailField invite />
             <Button type="submit" variant="outline" disabled={pending}>
               <Plus size={15} />
               Add member
@@ -493,56 +492,22 @@ export function App() {
         </section>
         <form onSubmit={submit}>
           <ChannelSettings channel={channel} router={viewer.router} />
-          {(viewer.devinAvailable ||
-            (viewer.serverAvailable && channel.serverGranted)) && (
+          {channel.workers.length > 0 && (
             <section className="ds-preferences">
               <h2 className="pt-5">Workers</h2>
-              {viewer.devinAvailable && (
-                <label className="ds-option">
+              {channel.workers.map(({ id, description, enabled }) => (
+                <label className="ds-option" key={id}>
                   <input
                     type="checkbox"
-                    name="devinCloud"
-                    defaultChecked={channel.devinCloud}
+                    name={"worker:" + id}
+                    defaultChecked={enabled}
                   />
-                  <span>Devin Cloud</span>
+                  <span>
+                    {id}
+                    <small>{description}</small>
+                  </span>
                 </label>
-              )}
-              {viewer.serverAvailable && channel.serverGranted && (
-                <>
-                  <label className="ds-option">
-                    <input
-                      type="checkbox"
-                      name="serverAgent"
-                      defaultChecked={channel.serverAgent}
-                    />
-                    <span>
-                      Server Agent
-                      <small>Pi · OpenCode Go · GLM-5.3 · High</small>
-                    </span>
-                  </label>
-                  <label>
-                    OpenCode API key
-                    <input
-                      className="block w-full mt-2 rounded-md border px-3 py-2 font-normal"
-                      name="openCodeKey"
-                      maxLength={4096}
-                      type="password"
-                      autoComplete="new-password"
-                      placeholder={
-                        channel.customKey
-                          ? "Channel key configured"
-                          : "Use deployment key"
-                      }
-                    />
-                  </label>
-                  {channel.customKey && (
-                    <label className="ds-option">
-                      <input type="checkbox" name="clearKey" />
-                      <span>Use deployment key</span>
-                    </label>
-                  )}
-                </>
-              )}
+              ))}
             </section>
           )}
           {issue && <p role="alert">{issue}</p>}
@@ -600,24 +565,50 @@ export function App() {
               Add channel
             </button>
           </nav>
-          {viewer.passkeys && <PasskeyButton />}
-          <div className="ds-row ds-account">
-            <span className="ds-avatar">
-              {viewer.name.slice(0, 2).toUpperCase()}
-            </span>
-            <div className="min-w-0 flex-1 truncate">{viewer.name}</div>
-            <button
-              title="Sign out"
-              onClick={() =>
-                request("logout", {})
-                  .then(() => select(""))
-                  .then(() => window.dispatchEvent(new Event("signed-out")))
-                  .catch((e) => setIssue(e.message))
-              }
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label="Account menu"
+                className="ds-row ds-account w-full text-left hover:bg-white/10 data-[state=open]:bg-white/10"
+              >
+                <span className="ds-avatar">
+                  {viewer.name.slice(0, 2).toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{viewer.name}</span>
+                <ChevronDown size={17} />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              side="top"
+              align="start"
+              sideOffset={5}
+              alignOffset={8}
+              className="w-[calc(var(--radix-dropdown-menu-trigger-width)-16px)]"
             >
-              <LogOut size={17} />
-            </button>
-          </div>
+              <DropdownMenuLabel>
+                <div className="truncate">{viewer.name}</div>
+                <div
+                  className="truncate text-xs font-normal text-muted-foreground"
+                  title={viewer.email}
+                >
+                  {viewer.email}
+                </div>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {viewer.passkeys && <PasskeyButton />}
+              <DropdownMenuItem
+                onSelect={() => {
+                  void request("logout", {})
+                    .then(() => select(""))
+                    .then(() => window.dispatchEvent(new Event("signed-out")))
+                    .catch((e) => setIssue(e.message))
+                }}
+              >
+                <LogOut size={17} /> Sign out
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </aside>
         {settingsPage || (
           <section className="ds-main">

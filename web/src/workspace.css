@@ -190,11 +190,6 @@
   color: var(--ink);
   font-weight: 650;
 }
-.ds-start {
-  padding: 32px 24px 16px;
-  overflow-wrap: anywhere;
-}
-.ds-start svg,
 .ds-empty > svg {
   background: #edf6f2;
   border-radius: 12px;
@@ -203,11 +198,6 @@
   width: 44px;
   height: 44px;
 }
-.ds-start h2 {
-  margin-top: 12px;
-  font-size: 23px;
-}
-.ds-start p,
 .ds-empty p,
 .ds-hint,
 .ds-shell small,
