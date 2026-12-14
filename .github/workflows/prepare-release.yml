@@ -1,0 +1,102 @@
+name: Prepare release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+concurrency:
+  group: prepare-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  REGISTRY: ghcr.io/kkkiio/dstag
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+  images:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: bash deploy/check-version.sh
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: server/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          tags: dstag-server:dev
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+          cache-from: type=gha,scope=server-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=server-${{ matrix.arch }}
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: web/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          tags: dstag-web:dev
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+          cache-from: type=gha,scope=web-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=web-${{ matrix.arch }}
+      - run: node deploy/test-containers.mjs
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Push tested candidates
+        run: |
+          for component in server web; do
+            ref="$REGISTRY/$component:candidate-$GITHUB_SHA-$ARCH"
+            docker tag "dstag-$component:dev" "$ref"
+            docker push "$ref"
+          done
+  publish:
+    needs: [check, images]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+      contents: read
+    steps:
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish tested manifests
+        run: |
+          for component in server web; do
+            repo="$REGISTRY/$component"
+            docker buildx imagetools create -t "$repo:$GITHUB_REF_NAME" -t "$repo:sha-$GITHUB_SHA" \
+              "$repo:candidate-$GITHUB_SHA-amd64" "$repo:candidate-$GITHUB_SHA-arm64"
+            digest=$(docker buildx imagetools inspect "$repo:$GITHUB_REF_NAME" --format '{{.Manifest.Digest}}')
+            test -n "$digest"
+            echo "$repo@$digest" >> "$GITHUB_STEP_SUMMARY"
+          done

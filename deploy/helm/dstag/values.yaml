@@ -1,6 +1,6 @@
 global:
   # Optional registry prefix applied to every image, e.g. ghcr.io/kkkiio
-  imageRegistry: ""
+  imageRegistry: ghcr.io/kkkiio
   # Names of existing Secrets containing registry credentials
   imagePullSecrets: []
 

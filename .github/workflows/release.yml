@@ -1,0 +1,41 @@
+name: Promote published images
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: promote-latest
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: bash deploy/check-version.sh
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Promote the tested digests
+        run: |
+          set -euo pipefail
+          declare -A digests
+          for component in server web; do
+            repo="ghcr.io/kkkiio/dstag/$component"
+            digest=$(docker buildx imagetools inspect "$repo:$GITHUB_REF_NAME" --format '{{.Manifest.Digest}}')
+            test -n "$digest"
+            test "$digest" = "$(docker buildx imagetools inspect "$repo:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}')"
+            digests[$component]=$digest
+          done
+          for component in server web; do
+            repo="ghcr.io/kkkiio/dstag/$component"
+            docker buildx imagetools create -t "$repo:latest" "$repo@${digests[$component]}"
+          done

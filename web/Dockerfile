@@ -16,7 +16,8 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile
 
 FROM deps AS build
-COPY . .
+COPY tsconfig.base.json ./
+COPY web/ web/
 RUN pnpm -r --filter "@dstag/dschat..." --if-present build
 
 FROM docker.io/nginxinc/nginx-unprivileged:1.27-alpine AS runtime
