@@ -1,0 +1,18 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/workers/pi_worker"
+
+import {
+  "KKKIIO/dstag/worker_scheduler",
+  "KKKIIO/moondark/database",
+}
+
+// Values
+pub async fn configure(@database.DB, Map[String, &@worker_scheduler.Agent], String?) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

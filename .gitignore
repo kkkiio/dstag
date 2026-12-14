@@ -9,3 +9,5 @@ _build/
 !.env.example
 *.log
 .local/
+server/moon.work
+server/.pi/

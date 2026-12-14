@@ -22,6 +22,7 @@
 │   ├── router_agent/             # Eval scheduling and Pi Router sessions
 │   ├── worker_scheduler/         # Assignment execution and Input delivery
 │   ├── workers/devin_cloud/      # Hosted Devin sessions
+│   ├── workers/pi_worker/        # Deployment-defined Pi workers with SSH Bash
 │   └── session_journal/          # PostgreSQL Pi Journal
 ├── apps/                         # Gateway and legacy TypeScript server
 ├── packages/                     # TypeScript libraries for the original runtime

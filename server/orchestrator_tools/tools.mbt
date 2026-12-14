@@ -103,8 +103,8 @@ pub fn for_eval(
       eval_id=batch.id,
       trigger_id=trigger.id,
       choice,
-      worker_type=match args {
-        { "worker_type": String(name), .. } => Some(name)
+      worker_id=match args {
+        { "worker_id": String(name), .. } => Some(name)
         _ => None
       },
       evidence~,
@@ -117,25 +117,19 @@ pub fn for_eval(
   }
   let ids : Json = { "type": "array", "items": string }
   let capabilities : Array[String] = []
-  if workers is Array(names) {
-    for name in names {
-      match name {
-        String("server_agent") =>
-          capabilities.push(
-            "server_agent reads live Kubernetes workload status and node resources",
-          )
-        String("devin_cloud") =>
-          capabilities.push(
-            "devin_cloud works on remote repositories in a hosted development environment",
-          )
-        _ => ()
+  let ids_available : Array[String] = []
+  if workers is Object(descriptions) {
+    for id, description in descriptions {
+      if description is String(text) {
+        ids_available.push(id)
+        capabilities.push(id + " — " + text)
       }
     }
   }
   let delegation = if capabilities.is_empty() {
     "No worker is enabled for new work."
   } else {
-    "Accept delegates work with title, acknowledgement and worker_type. Available workers: " +
+    "Accept delegates work with title, acknowledgement and worker_id. Available workers: " +
     capabilities.join("; ") +
     "."
   }
@@ -155,7 +149,7 @@ pub fn for_eval(
     "seconds": { "type": "integer" },
   }
   if !capabilities.is_empty() && properties is Object(fields) {
-    fields["worker_type"] = { "type": "string", "enum": workers }
+    fields["worker_id"] = { "type": "string", "enum": ids_available }
   }
   [
     tool(

@@ -1,5 +1,5 @@
 import {
-  "KKKIIO/dstag/workers/server_agent",
+  "KKKIIO/dstag/workers/pi_worker",
   "KKKIIO/dstag/channels",
   "KKKIIO/dstag/jobs",
   "KKKIIO/dstag/router_agent",

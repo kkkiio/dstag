@@ -1,11 +1,5 @@
 FROM node:24-bookworm-slim AS base
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
-
-FROM base AS pi
-WORKDIR /opt/server-agent
-COPY server/workers/server_agent/package*.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-COPY server/workers/server_agent/*.mjs ./
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl openssh-client && rm -rf /var/lib/apt/lists/*
 
 FROM base AS native
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential libssl-dev git && rm -rf /var/lib/apt/lists/*
@@ -13,10 +7,10 @@ COPY .moon-version /tmp/moon-version
 ENV PATH="/root/.moon/bin:${PATH}"
 RUN curl -fsSL --retry 3 https://cli.moonbitlang.com/install/unix.sh -o /tmp/install.sh && bash /tmp/install.sh "$(cat /tmp/moon-version)" && moon version --all
 WORKDIR /src/dstag/server
-COPY server/moon.mod ./
-RUN moon update && moon tree
+COPY server/moon.mod server/pi-revision server/prepare-pi.sh ./
+RUN sh prepare-pi.sh && moon update && moon tree
 COPY server/ ./
-RUN moon build cmd/server --target native --release && cp _build/native/release/build/cmd/server/server.exe /dstag
+RUN moon build cmd/server --target native --release && cp _build/native/release/build/KKKIIO/dstag/cmd/server/server.exe /dstag
 
 FROM base AS sandbox
 WORKDIR /app
@@ -37,7 +31,6 @@ RUN case "$TARGETARCH" in \
 FROM base
 ENV DS_HOST=0.0.0.0 DS_PORT=3000 PATH="/opt/devin/bin:${PATH}"
 WORKDIR /app/server
-COPY --from=pi /opt/server-agent /opt/server-agent
 COPY --from=devin /opt/devin /opt/devin
 COPY --from=sandbox /app/node_modules /app/node_modules
 COPY --from=native /dstag /usr/local/bin/dstag

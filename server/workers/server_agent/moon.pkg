@@ -1,7 +1,0 @@
-import {
-  "KKKIIO/dstag/worker_scheduler",
-  "KKKIIO/moondark/database",
-  "moonbitlang/async/http",
-}
-
-supported_targets = "native"

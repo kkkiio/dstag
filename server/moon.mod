@@ -15,7 +15,7 @@ import {
   "KKKIIO/slog@0.1.0",
   "KKKIIO/moondark@0.5.0",
   "KKKIIO/moondark_postgresql@0.5.0",
-  "KKKIIO/pi@0.5.1",
+  "KKKIIO/pi@0.6.0",
   "xziheng/testcontainers@0.2.0",
 }
 

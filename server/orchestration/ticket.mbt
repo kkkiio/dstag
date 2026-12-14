@@ -4,7 +4,7 @@ async fn accept(
   router : Router,
   decision_id : Int64,
   title : String,
-  worker_type : String?,
+  worker_id : String?,
 ) -> (Int64, Int64) {
   let create =
     #|WITH authorization_row AS (
@@ -17,15 +17,16 @@ async fn accept(
     #| SELECT $2,d.id,m.id,d.thread_id,d.primary_trigger_id,'ticket-'||d.id,$3
     #| FROM decisions d CROSS JOIN authorization_row m WHERE d.id=$1 RETURNING id
     #|)
-    #|INSERT INTO assignments(ticket_id,alias,worker_type)
-    #|SELECT id,'assignment-'||id||'-1',COALESCE($4::text,enabled[1])
+    #|INSERT INTO assignments(ticket_id,alias,worker_id,worker_snapshot)
+    #|SELECT id,'assignment-'||id||'-1',g.worker_id,g.snapshot
     #|FROM ticket JOIN channel_workers w ON w.channel_id=$2
-    #|WHERE COALESCE($4::text,enabled[1])=ANY(enabled) RETURNING ticket_id,id
+    #|JOIN channel_worker_grants g ON g.channel_id=$2 AND g.enabled
+    #|AND g.worker_id=COALESCE($4::text,CASE WHEN cardinality(w.enabled)=1 THEN w.enabled[1] END) RETURNING ticket_id,id
   guard tx.query_opt(create, params=[
       decision_id,
       router.channel_id,
       title,
-      worker_type,
+      worker_id,
     ])
     is Some(row) else {
     raise InvalidInput("Worker not enabled in this Channel")

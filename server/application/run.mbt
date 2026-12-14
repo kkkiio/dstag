@@ -40,9 +40,6 @@ pub async fn run(
         let chat = @fs.read_file("../migrations/dschat/schema.sql").text()
         db.with_transaction(tx => {
           tx.batch_execute("SELECT pg_advisory_xact_lock(0)")
-          if @env.get_env_var("DS_CREDENTIAL_KEY") is Some(_) {
-            tx.batch_execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")
-          }
           tx.batch_execute(core)
           tx.batch_execute(chat)
         })
@@ -94,21 +91,7 @@ pub async fn run(
         if cloud is Some(agent) {
           agents["devin_cloud"] = agent
         }
-        let key_secret = if @env.get_env_var("DS_SERVER_AGENT_URL") is Some(url) {
-          let secret = required("DS_CREDENTIAL_KEY")
-          guard secret.length() >= 32 else {
-            fail("DS_CREDENTIAL_KEY is too short")
-          }
-          agents["server_agent"] = @server_agent.ServerAgent::{
-            db,
-            url,
-            token: required("DS_SERVER_AGENT_TOKEN"),
-            key_secret: secret,
-          }
-          Some(secret)
-        } else {
-          None
-        }
+        @pi_worker.configure(db, agents, @env.get_env_var("DS_WORKERS_FILE"))
         let worker = @tasks.Worker::new(store=queue, tasks=[
           @dschat.handler(
             db,
@@ -136,7 +119,6 @@ pub async fn run(
           auth,
           queue,
           devin=cloud is Some(_),
-          key_secret~,
           identity~,
           team_name=@env.get_env_var("DS_TEAM_NAME").unwrap_or("DS Chat"),
           secure=@env.get_env_var("DS_LOCAL_HTTP") != Some("1"),

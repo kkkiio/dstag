@@ -2,8 +2,9 @@
 /// One authorized turn with the exact Input IDs used for delivery and recovery.
 pub struct Turn {
   channel : Int64
-  worker_type : String
+  worker_id : String
   enabled : Bool
+  session : Int64
   assignment : Int64
   title : String
   purpose : String
@@ -26,10 +27,9 @@ async fn prepare(db : @database.DB, ticket : Int64) -> Turn? {
   db.with_transaction(tx => {
     let lookup =
       #|SELECT a.id,t.title,m.scope,s.state_snapshot->>'remote_id',a.agent_session_id,t.channel_id,
-      #| COALESCE(c.config->>'purpose',''),a.worker_type,a.worker_type=ANY(w.enabled)
+      #| COALESCE(c.config->>'purpose',''),a.worker_id,EXISTS(SELECT FROM channel_worker_grants g WHERE g.channel_id=t.channel_id AND g.worker_id=a.worker_id AND g.enabled AND g.snapshot=a.worker_snapshot)
       #|FROM tickets t JOIN mandates m ON m.id=t.mandate_id
       #|JOIN channels c ON c.id=t.channel_id
-      #|JOIN channel_workers w ON w.channel_id=t.channel_id
       #|JOIN assignments a ON a.ticket_id=t.id
       #|LEFT JOIN agent_sessions s ON s.id=a.agent_session_id
       #|WHERE t.id=$1 AND t.status='open' AND a.state IN ('pending','running')
@@ -66,9 +66,10 @@ async fn prepare(db : @database.DB, ticket : Int64) -> Turn? {
       ),
     )
     Some({
+      session,
       assignment,
       channel: row.get(5),
-      worker_type: row.get(7),
+      worker_id: row.get(7),
       enabled: row.get(8),
       title: row.get(1),
       purpose: row.get(6),
@@ -155,7 +156,7 @@ async fn terminate_stopped(
   agents : Map[String, &Agent],
 ) -> Unit {
   let sql =
-    #|SELECT s.id,s.state_snapshot->>'remote_id',a.worker_type FROM assignments a
+    #|SELECT s.id,s.state_snapshot->>'remote_id',a.worker_id FROM assignments a
     #|JOIN agent_sessions s ON s.id=a.agent_session_id
     #|WHERE a.ticket_id=$1 AND a.state='ended' AND a.ended_reason='ticket_stopped'
     #|AND s.status <> 'ended'
@@ -206,7 +207,7 @@ pub fn handler(
     @jobs.serialized(db, -ticket, queues.worker, @jobs.dispatch, ticket, () => {
       terminate_stopped(db, ticket, agents)
       guard prepare(db, ticket) is Some(turn) else { return }
-      guard turn.enabled && agents.get(turn.worker_type) is Some(agent) else {
+      guard turn.enabled && agents.get(turn.worker_id) is Some(agent) else {
         finish_turn(
           db,
           queues,

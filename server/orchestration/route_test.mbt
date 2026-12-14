@@ -17,6 +17,12 @@ async fn with_channel(
       channel_alias="team",
       name="Team",
     )
+    ignore(
+      db.execute(
+        "INSERT INTO channel_worker_grants(channel_id,worker_id,description) VALUES($1,'devin_cloud','Hosted repository work')",
+        params=[channel_id],
+      ),
+    )
     let source_id = @channels.create_source(
       db,
       channel_id~,
