@@ -17,6 +17,7 @@ pub fn handler(@database.DB, @jobs.Queues, &Agent) -> @tasks.TaskHandler
 pub struct Turn {
   assignment : Int64
   title : String
+  purpose : String
   scope : String
   inputs : Array[@json.Json]
   ids : Array[Int64]

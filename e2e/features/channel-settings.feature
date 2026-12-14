@@ -48,3 +48,25 @@ Feature: Choosing how DS participates in a Channel
     When Alice posts "@ds summarize this discussion"
     And Alice opens the thread for "@ds summarize this discussion"
     Then Alice reads a reply from DS starting with "Ops:"
+
+  Scenario: Sharing the Channel purpose with teammates
+    Given Bob signs in
+    And Alice sets the Channel purpose to "Plan releases and coordinate deployments. Share the rollout schedule, who is on call, and the checks needed before each change goes live."
+    And Alice saves the settings
+    And Alice adds Bob to the Channel
+    When Bob reloads the workspace
+    Then Bob sees the Channel purpose "Plan releases and coordinate deployments. Share the rollout schedule, who is on call, and the checks needed before each change goes live."
+    When Bob expands the Channel purpose
+    Then Bob can read the full Channel purpose
+
+  Scenario: Clearing the purpose keeps the Channel instruction
+    Given Alice sets the Channel purpose to "Prepare the launch"
+    And Alice sets the Channel instruction to "Keep replies brief"
+    And Alice saves the settings
+    When Alice opens Channel settings
+    And Alice sets the Channel purpose to ""
+    And Alice saves the settings
+    And Alice reloads the workspace
+    Then Alice sees no Channel purpose
+    When Alice opens Channel settings
+    Then Alice sees the Channel instruction "Keep replies brief"

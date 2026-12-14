@@ -71,3 +71,35 @@ Then("{word} sees that progress details are hidden", (name: string) =>
 Then("{word} sees that progress details are enabled", (name: string) =>
   expect(progress(name)).toBeChecked()
 )
+When(
+  "{word} sets the Channel purpose to {string}",
+  (name: string, text: string) =>
+    actor(name).page.getByLabel("Channel purpose").fill(text)
+)
+const purpose = (name: string) =>
+  actor(name).page.locator("header button[aria-expanded]")
+Then(
+  "{word} sees the Channel purpose {string}",
+  async (name: string, text: string) => {
+    await expect(purpose(name)).toHaveText(text)
+    await expect(purpose(name)).toBeVisible()
+  }
+)
+When("{word} expands the Channel purpose", (name: string) =>
+  purpose(name).click()
+)
+Then("{word} can read the full Channel purpose", async (name: string) => {
+  await expect(purpose(name)).toHaveAttribute("aria-expanded", "true")
+  const text = purpose(name).locator("span")
+  expect(
+    await text.evaluate(
+      (node) =>
+        node.scrollWidth <= node.clientWidth &&
+        node.scrollHeight <= node.clientHeight
+    )
+  ).toBe(true)
+})
+Then("{word} sees no Channel purpose", async (name: string) => {
+  await expect(actor(name).composer).toBeVisible()
+  await expect(purpose(name)).toHaveCount(0)
+})

@@ -3,6 +3,7 @@
 pub struct Turn {
   assignment : Int64
   title : String
+  purpose : String
   scope : String
   inputs : Array[Json]
   ids : Array[Int64]
@@ -21,8 +22,10 @@ pub(open) trait Agent {
 async fn prepare(db : @database.DB, ticket : Int64) -> Turn? {
   db.with_transaction(tx => {
     let lookup =
-      #|SELECT a.id,t.title,m.scope,s.state_snapshot->>'remote_id',a.agent_session_id,t.channel_id
+      #|SELECT a.id,t.title,m.scope,s.state_snapshot->>'remote_id',a.agent_session_id,t.channel_id,
+      #| COALESCE(c.config->>'purpose','')
       #|FROM tickets t JOIN mandates m ON m.id=t.mandate_id
+      #|JOIN channels c ON c.id=t.channel_id
       #|JOIN assignments a ON a.ticket_id=t.id
       #|LEFT JOIN agent_sessions s ON s.id=a.agent_session_id
       #|WHERE t.id=$1 AND t.status='open' AND a.state IN ('pending','running')
@@ -61,6 +64,7 @@ async fn prepare(db : @database.DB, ticket : Int64) -> Turn? {
     Some({
       assignment,
       title: row.get(1),
+      purpose: row.get(6),
       scope: row.get(2),
       remote: row.get(3),
       ids: rows.map(r => r.get(0)),

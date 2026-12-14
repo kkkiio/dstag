@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import {
   ArrowLeft,
+  ChevronDown,
   Hash,
   LogOut,
   Menu,
@@ -25,6 +26,32 @@ import { Chat, SearchResults } from "@/components/chat/chat"
 import { Tickets } from "@/components/tickets"
 import "./workspace.css"
 
+function ChannelPurpose({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <button
+      type="button"
+      className="flex max-w-full items-start gap-1 text-left text-xs leading-5 text-muted-foreground hover:text-foreground"
+      aria-expanded={expanded}
+      onClick={() => setExpanded(!expanded)}
+    >
+      <span
+        className={
+          expanded
+            ? "max-h-[30dvh] overflow-y-auto whitespace-pre-wrap break-words min-w-0"
+            : "truncate"
+        }
+      >
+        {text}
+      </span>
+      <ChevronDown
+        size={14}
+        className={`mt-0.5 shrink-0 ${expanded ? "rotate-180" : ""}`}
+      />
+    </button>
+  )
+}
+
 function ChannelSettings({
   channel,
   router
@@ -34,6 +61,20 @@ function ChannelSettings({
 }) {
   return (
     <div className="ds-preferences">
+      <label>
+        Channel purpose
+        <Textarea
+          className="mt-2 min-h-16 max-h-48 resize-y font-normal"
+          name="purpose"
+          rows={2}
+          maxLength={1000}
+          defaultValue={channel.purpose}
+          placeholder="What is this channel for?"
+        />
+        <small className="block mt-1 font-normal text-muted-foreground">
+          Shared with channel members and agents.
+        </small>
+      </label>
       <label className="ds-option">
         <input
           type="checkbox"
@@ -238,6 +279,7 @@ export function App() {
         const inspect = data.has("inspect")
         const values = {
           inspect,
+          purpose: String(data.get("purpose") ?? "").trim(),
           routerEnabled: data.has("routerEnabled"),
           routerPrompt: String(data.get("routerPrompt") ?? ""),
           showProgress: data.get("progress") === "threads"
@@ -416,9 +458,14 @@ export function App() {
             >
               <Menu />
             </button>
-            <h1 className="truncate">
-              {channel ? `# ${channel.name}` : "Welcome"}
-            </h1>
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate">
+                {channel ? `# ${channel.name}` : "Welcome"}
+              </h1>
+              {channel?.purpose && (
+                <ChannelPurpose key={channel.id} text={channel.purpose} />
+              )}
+            </div>
             {channel && (
               <>
                 <form

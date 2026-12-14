@@ -64,12 +64,16 @@ async test "Web Ticket reads require current dschat membership on both routes" {
     @dschat.add_member(db, "a", channel, "bob@example.test")
     let (forbidden, _) = @http.post(
       "\{base}/channels/\{channel}/settings",
-      "{\"inspect\":true}",
+      "{\"inspect\":true,\"purpose\":\"Private\"}",
       headers~,
     )
     assert_eq(forbidden.code, 403)
-    assert_true(@dschat.list_channels(db, "b") is [{ "inspect": False, .. }])
+    assert_true(
+      @dschat.list_channels(db, "b")
+      is [{ "inspect": False, "purpose": "", .. }],
+    )
     @dschat.update_settings(db, "a", channel, {
+      "purpose": "  Release coordination  ",
       "routerPrompt": "Be concise",
       "showProgress": true,
     })
@@ -99,7 +103,14 @@ async test "Web Ticket reads require current dschat membership on both routes" {
     )
     assert_true(
       @dschat.list_channels(db, "b")
-      is [{ "routerPrompt": Null, "showProgress": True, .. }],
+      is [
+        {
+          "purpose": "Release coordination",
+          "routerPrompt": Null,
+          "showProgress": True,
+          ..
+        },
+      ],
     )
     assert_true(@dschat.list_channels(db, "b") is [{ "inspect": True, .. }])
     let (allowed, body) = @http.get(url, headers~)

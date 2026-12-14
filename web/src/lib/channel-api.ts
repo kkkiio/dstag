@@ -5,6 +5,7 @@ export type Channel = {
   name: string
   role: string
   members: string[]
+  purpose: string
   routerEnabled: boolean
   routerPrompt: string | null
   showProgress: boolean

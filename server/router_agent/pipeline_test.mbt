@@ -28,6 +28,9 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       #|INSERT INTO "user"(id,name,email,"emailVerified") VALUES ('a','Alice','alice@example.test',true)
     ignore(db.execute(users))
     let channel = @chat.create_channel(db, "a", "team")
+    @chat.update_settings(db, "a", channel, {
+      "purpose": "Browser compatibility",
+    })
     let queue = @pg_tasks.PostgresTaskBackend::new(db, table="dschat_tasks")
     let router = @pg_tasks.PostgresTaskBackend::new(db, table="router_tasks")
     let worker = @pg_tasks.PostgresTaskBackend::new(db, table="worker_tasks")
@@ -76,6 +79,14 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     let root = @chat.post(db, queue, "a", channel, "@ds fix the redirect")
     run_job(ingest, db, "dschat_tasks")
     run_job(route, db, "router_tasks")
+    assert_true(
+      (
+        db
+        .query_one(
+          "SELECT EXISTS (SELECT 1 FROM session_entries WHERE entry_data::text LIKE '%Browser compatibility%')",
+        )
+        .get(0) : Bool),
+    )
     @source.deliver(db)
     assert_true(
       @chat.messages(db, "a", channel, root=Some(root))

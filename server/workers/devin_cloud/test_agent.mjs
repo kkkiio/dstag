@@ -35,6 +35,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         send({ id, error: { code: -32000, message: "Private diagnostic" } })
         continue
       }
+      assert.equal(job.channel_purpose, "Browser compatibility")
       assert.equal(job.mandate, "@ds fix the redirect")
       assert.equal(job.inputs.length, 1)
       assert.equal(

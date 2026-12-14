@@ -39,6 +39,7 @@ pub async fn create_channel(
 pub async fn list_channels(db : @database.DB, user : String) -> Array[Json] {
   let sql =
     #|SELECT json_build_object('id',c.id::text,'name',c.name,'role',m.role,
+    #|  'purpose',COALESCE(c.config->>'purpose',''),
     #|  'routerEnabled',COALESCE((c.config->>'router_enabled')::boolean,true),
     #|  'routerPrompt',CASE WHEN m.role IN ('owner','admin') THEN COALESCE(c.config->>'router_prompt','') END,
     #|  'showProgress',COALESCE((c.config->>'show_progress')::boolean,false),
@@ -95,7 +96,7 @@ pub async fn add_member(
 
 ///|
 /// Updates selected Channel preferences for an active owner or admin.
-/// Unknown keys, invalid values and prompts over 8000 characters reject the entire change.
+/// Invalid fields reject the whole change. Purpose allows 1000 characters and prompt allows 8000.
 pub async fn update_settings(
   db : @database.DB,
   user : String,
@@ -110,6 +111,13 @@ pub async fn update_settings(
     }
     let patch : Map[String, Json] = Map([])
     for key, value in fields {
+      if key == "purpose" {
+        guard value is String(text) && text.length() <= 1000 else {
+          raise @channels.InvalidRequest
+        }
+        patch[key] = Json::string(text.trim().to_owned())
+        continue
+      }
       let column = match (key, value) {
         ("inspect", True | False) => "inspect"
         ("routerEnabled", True | False) => "router_enabled"
