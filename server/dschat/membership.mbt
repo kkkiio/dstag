@@ -9,12 +9,15 @@ pub async fn create_channel(
   db : @database.DB,
   user : String,
   name : String,
+  devin~ : Bool = true,
 ) -> Int64 {
   let name = name.trim().to_owned()
   guard name.length() <= 80 else { raise @channels.InvalidRequest }
   db.with_transaction(tx => {
     let key : String = tx.query_one("SELECT gen_random_uuid()::text").get(0)
-    let channel_id = @channels.create_channel(tx, channel_alias=key, name~)
+    let channel_id = @channels.create_channel(tx, channel_alias=key, name~, config={
+      "devin_cloud": devin,
+    })
     ignore(
       @channels.create_source(
         tx,
@@ -39,6 +42,10 @@ pub async fn create_channel(
 pub async fn list_channels(db : @database.DB, user : String) -> Array[Json] {
   let sql =
     #|SELECT json_build_object('id',c.id::text,'name',c.name,'role',m.role,
+    #|  'devinCloud',COALESCE((c.config->>'devin_cloud')::boolean,true),
+    #|  'serverAgent',COALESCE((c.config->>'server_agent')::boolean,false) AND g.channel_id IS NOT NULL,
+    #|  'serverGranted',g.channel_id IS NOT NULL AND m.role IN ('owner','admin'),
+    #|  'customKey',g.encrypted_key IS NOT NULL AND m.role IN ('owner','admin'),
     #|  'purpose',COALESCE(c.config->>'purpose',''),
     #|  'routerEnabled',COALESCE((c.config->>'router_enabled')::boolean,true),
     #|  'routerPrompt',CASE WHEN m.role IN ('owner','admin') THEN COALESCE(c.config->>'router_prompt','') END,
@@ -48,6 +55,7 @@ pub async fn list_channels(db : @database.DB, user : String) -> Array[Json] {
     #|    FROM dschat_channel_members a JOIN "user" u ON u.id=a.user_id
     #|    WHERE a.channel_id=c.id AND a.dropped_at IS NULL))
     #|FROM channels c JOIN dschat_channel_members m ON m.channel_id=c.id
+    #|LEFT JOIN server_agent_grants g ON g.channel_id=c.id
     #|WHERE m.user_id=$1 AND m.dropped_at IS NULL ORDER BY c.name,c.id
   db.query_all(sql, params=[user]).map(row => row.get(0))
 }
@@ -102,6 +110,8 @@ pub async fn update_settings(
   user : String,
   channel : Int64,
   settings : Json,
+  devin~ : Bool = false,
+  key_secret~ : String? = None,
 ) -> Unit {
   db.with_transaction(tx => {
     let role = authorize(tx, user, channel)
@@ -118,7 +128,31 @@ pub async fn update_settings(
         patch[key] = Json::string(text.trim().to_owned())
         continue
       }
+      if key == "serverAgent" || key == "openCodeKey" {
+        guard key_secret is Some(secret) &&
+          tx.query_opt(
+            "SELECT channel_id FROM server_agent_grants WHERE channel_id=$1 FOR UPDATE",
+            params=[channel],
+          )
+          is Some(_) else {
+          raise Forbidden
+        }
+        if key == "openCodeKey" {
+          guard value is String(token) && token.length() <= 4096 else {
+            raise @channels.InvalidRequest
+          }
+          let sql =
+            #|UPDATE server_agent_grants SET encrypted_key=pgp_sym_encrypt(NULLIF($2::text,''),$3::text,'cipher-algo=aes256') WHERE channel_id=$1
+          ignore(
+            tx.execute(sql, params=[channel, token.trim().to_owned(), secret]),
+          )
+          continue
+        }
+      }
       let column = match (key, value) {
+        ("serverAgent", True | False) => "server_agent"
+        ("devinCloud", False) => "devin_cloud"
+        ("devinCloud", True) if devin => "devin_cloud"
         ("inspect", True | False) => "inspect"
         ("routerEnabled", True | False) => "router_enabled"
         ("showProgress", True | False) => "show_progress"

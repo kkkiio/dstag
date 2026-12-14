@@ -9,12 +9,15 @@ import {
 }
 
 // Values
-pub fn handler(@database.DB, @jobs.Queues, &Agent) -> @tasks.TaskHandler
+pub fn handler(@database.DB, @jobs.Queues, Map[String, &Agent]) -> @tasks.TaskHandler
 
 // Errors
 
 // Types and methods
 pub struct Turn {
+  channel : Int64
+  worker_type : String
+  enabled : Bool
   assignment : Int64
   title : String
   purpose : String

@@ -82,6 +82,7 @@ pub fn for_eval(
   queues : @jobs.Queues,
   router : @orchestration.Router,
   batch : @orchestration.Eval,
+  workers : Json,
 ) -> Array[@tools.ToolDefinition] {
   let string : Json = { "type": "string" }
   let commit = async fn(
@@ -102,6 +103,10 @@ pub fn for_eval(
       eval_id=batch.id,
       trigger_id=trigger.id,
       choice,
+      worker_type=match args {
+        { "worker_type": String(name), .. } => Some(name)
+        _ => None
+      },
       evidence~,
       queues=Some(queues),
     )
@@ -111,6 +116,47 @@ pub fn for_eval(
     }
   }
   let ids : Json = { "type": "array", "items": string }
+  let capabilities : Array[String] = []
+  if workers is Array(names) {
+    for name in names {
+      match name {
+        String("server_agent") =>
+          capabilities.push(
+            "server_agent reads live Kubernetes workload status and node resources",
+          )
+        String("devin_cloud") =>
+          capabilities.push(
+            "devin_cloud works on remote repositories in a hosted development environment",
+          )
+        _ => ()
+      }
+    }
+  }
+  let delegation = if capabilities.is_empty() {
+    "No worker is enabled for new work."
+  } else {
+    "Accept delegates work with title, acknowledgement and worker_type. Available workers: " +
+    capabilities.join("; ") +
+    "."
+  }
+  let actions : Json = if capabilities.is_empty() {
+    ["attach", "ignore", "stop", "mute"]
+  } else {
+    ["accept", "attach", "ignore", "stop", "mute"]
+  }
+  let properties : Json = {
+    "action": { "type": "string", "enum": actions },
+    "trigger_id": string,
+    "evidence": ids,
+    "title": string,
+    "acknowledgement": string,
+    "reason": string,
+    "ticket_id": string,
+    "seconds": { "type": "integer" },
+  }
+  if !capabilities.is_empty() && properties is Object(fields) {
+    fields["worker_type"] = { "type": "string", "enum": workers }
+  }
   [
     tool(
       "orchestrator_read",
@@ -145,20 +191,8 @@ pub fn for_eval(
     ),
     tool(
       "orchestrator_route",
-      "Decide one trigger_id. Accept needs title and acknowledgement. Attach continues an existing ticket_id. Stop needs ticket_id and a user-facing confirmation in reason. Ignore needs reason. Mute ordinary discussion for 1-86400 seconds. Optional evidence IDs cite other events without deciding them.",
-      {
-        "action": {
-          "type": "string",
-          "enum": ["accept", "attach", "ignore", "stop", "mute"],
-        },
-        "trigger_id": string,
-        "evidence": ids,
-        "title": string,
-        "acknowledgement": string,
-        "reason": string,
-        "ticket_id": string,
-        "seconds": { "type": "integer" },
-      },
+      "Decide one trigger_id. \{delegation} Attach continues an existing ticket_id. Stop needs ticket_id and a user-facing confirmation in reason. Ignore needs reason. Mute ordinary discussion for 1-86400 seconds. Optional evidence IDs cite other events without deciding them.",
+      properties,
       ["action"],
       args => commit(args, action(args)),
     ),

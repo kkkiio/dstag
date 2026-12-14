@@ -6,6 +6,10 @@ export type Channel = {
   role: string
   members: string[]
   purpose: string
+  serverGranted: boolean
+  serverAgent: boolean
+  devinCloud: boolean
+  customKey: boolean
   routerEnabled: boolean
   routerPrompt: string | null
   showProgress: boolean
@@ -15,6 +19,9 @@ export const RouterContext = createContext({ handle: "ds", label: "DS" })
 
 export type Viewer = {
   router: { handle: string; label: string }
+  passkeys: boolean
+  serverAvailable: boolean
+  devinAvailable: boolean
   teamName: string
   id: string
   name: string
@@ -33,7 +40,7 @@ export async function request<T>(path: string, data?: unknown): Promise<T> {
           body: JSON.stringify(data)
         }
   )
-  const value = await res.json().catch(() => null)
+  const value = res.status === 202 ? {} : await res.json().catch(() => null)
   if (res.status === 401 && path !== "login")
     window.dispatchEvent(new Event("signed-out"))
   if (!res.ok || !value)

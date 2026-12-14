@@ -32,6 +32,7 @@ async fn prompt(
   identity : @channels.RouterName,
   instructions : String,
   purpose : String,
+  workers : Json,
 ) -> Unit {
   let journal = @session_journal.PostgresSessionJournal::open(
     db,
@@ -43,7 +44,7 @@ async fn prompt(
       journal~,
       identity~,
       instructions~,
-      tools=@orchestrator_tools.for_eval(db, queues, router, batch),
+      tools=@orchestrator_tools.for_eval(db, queues, router, batch, workers),
       vm_launcher=async fn() -> &@codemode.VmChannel {
         Sandbox(
           @json_process.spawn(group, "node", ["router_agent/sandbox.mjs"]),
@@ -86,8 +87,8 @@ async fn evaluate(
   let settings =
     #|SELECT COALESCE((config->>'router_enabled')::boolean,true),
     #| COALESCE(config->>'router_prompt',''),md5((config - 'inspect' - 'show_progress' - 'purpose')::text),
-    #| COALESCE(config->>'purpose','')
-    #|FROM channels WHERE id=$1
+    #| COALESCE(config->>'purpose',''),to_json(w.enabled)
+    #|FROM channels c JOIN channel_workers w ON w.channel_id=c.id WHERE c.id=$1
   let router = @orchestration.ensure_router(db, channel)
   while true {
     let row = db.query_one(settings, params=[channel])
@@ -100,7 +101,17 @@ async fn evaluate(
     }
     if !batch.triggers.is_empty() {
       let outcome : Result[Unit, Error] = try {
-        prompt(db, queues, llm, router, batch, identity, instructions, purpose)
+        prompt(
+          db,
+          queues,
+          llm,
+          router,
+          batch,
+          identity,
+          instructions,
+          purpose,
+          row.get(4),
+        )
         Ok(())
       } catch {
         e => Err(e)

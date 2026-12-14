@@ -1,6 +1,12 @@
 FROM node:24-bookworm-slim AS base
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 
+FROM base AS pi
+WORKDIR /opt/server-agent
+COPY server/workers/server_agent/package*.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+COPY server/workers/server_agent/*.mjs ./
+
 FROM base AS native
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential libssl-dev git && rm -rf /var/lib/apt/lists/*
 COPY .moon-version /tmp/moon-version
@@ -31,6 +37,7 @@ RUN case "$TARGETARCH" in \
 FROM base
 ENV DS_HOST=0.0.0.0 DS_PORT=3000 PATH="/opt/devin/bin:${PATH}"
 WORKDIR /app/server
+COPY --from=pi /opt/server-agent /opt/server-agent
 COPY --from=devin /opt/devin /opt/devin
 COPY --from=sandbox /app/node_modules /app/node_modules
 COPY --from=native /dstag /usr/local/bin/dstag

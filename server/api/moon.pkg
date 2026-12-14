@@ -1,4 +1,7 @@
 import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/async/http",
   "KKKIIO/dstag/channels",
   "KKKIIO/dstag/dschat",
   "KKKIIO/dstag/tickets",

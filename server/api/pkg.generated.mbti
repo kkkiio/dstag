@@ -10,7 +10,7 @@ import {
 }
 
 // Values
-pub async fn app(@database.DB, @auth.Auth, &@tasks.DBTaskBackend, secure~ : Bool, identity? : @channels.RouterName, team_name? : String) -> @moonback.App
+pub async fn app(@database.DB, @auth.Auth, &@tasks.DBTaskBackend, secure~ : Bool, devin? : Bool, key_secret? : String?, identity? : @channels.RouterName, team_name? : String) -> @moonback.App
 
 // Errors
 

@@ -27,10 +27,10 @@ fn signed_in(
   f : async (@moonback.Request, String) -> Json,
 ) -> async (@moonback.Request, @moonback.Responder) -> Unit {
   async fn(req, res) {
-    guard @sessions.get_session(req).unwrap()["user"] is Some(String(user)) else {
+    guard req.ctx.get_userdata(account_key) is Some(Some(account)) else {
       return res.send_json({ "error": "Sign in required" }, status=401)
     }
-    let data = f(req, user) catch {
+    let data = f(req, account.id) catch {
       @channels.NotFound =>
         return res.send_json(
           { "error": "Not found or no longer available" },
@@ -67,9 +67,18 @@ pub async fn app(
   auth : @auth.Auth,
   queue : &@tasks.DBTaskBackend,
   secure~ : Bool,
+  devin~ : Bool = false,
+  key_secret~ : String? = None,
   identity~ : @channels.RouterName = @channels.default_router,
   team_name~ : String = "DS Chat",
 ) -> @moonback.App {
+  let session_auth = @auth.SessionAuth(key=account_key, load_user=id => {
+    db
+    .query_opt("SELECT email FROM \"user\" WHERE id=$1", params=[id])
+    .map(row => Account::{ id, email: row.get(0), })
+  })
+  let origin = @env.get_env_var("DS_PUBLIC_ORIGIN")
+  let sender = email_sender()
   @moonback.App(ctx => {
     ctx.add_middleware(@csrf.middleware())
     ctx.add_middleware(
@@ -79,6 +88,14 @@ pub async fn app(
         session_cookie_name="dstag",
       ),
     )
+    ctx.add_middleware(session_auth.middleware())
+    ctx.get("/api/auth-options", (_, res) => {
+      res.send_json({
+        "password": origin is None,
+        "passkey": origin is Some(_),
+        "email": origin is Some(_) && sender is Some(_),
+      })
+    })
     ctx.get("/health", (_, res) => res.send_json({ "ok": true }))
     ctx.get("/ready", (_, res) => {
       ignore(
@@ -88,28 +105,45 @@ pub async fn app(
       )
       res.send_json({ "ok": true })
     })
-    ctx.post("/api/login", (req, res) => {
-      let data = req.body.json() catch { _ => return res.send_void(status=400) }
-      guard data is { "email": String(email), "password": String(password), .. } else {
-        return res.send_void(status=400)
-      }
-      guard auth.authenticate_password(
-          identifier=email.trim().to_owned().to_lower(),
-          password~,
-        )
-        is Some(user) else {
-        return res.send_json(
-          { "error": "Incorrect email or password" },
-          status=401,
-        )
-      }
-      let session = @sessions.get_session(req).unwrap()
-      session.cycle_key()
-      session["user"] = Json::string(user)
-      res.send_json({ "ok": true })
-    })
+    if origin is Some(url) {
+      ctx.use_(
+        passwordless(
+          db,
+          auth,
+          session_auth,
+          url,
+          team_name,
+          sender,
+          @env.get_env_var("DS_PASSKEY_SECRET").unwrap_or(""),
+        ),
+      )
+    } else {
+      ctx.post("/api/login", (req, res) => {
+        let data = req.body.json() catch {
+          _ => return res.send_void(status=400)
+        }
+        guard data
+          is { "email": String(email), "password": String(password), .. } else {
+          return res.send_void(status=400)
+        }
+        guard auth.authenticate_password(
+            identifier=email.trim().to_owned().to_lower(),
+            password~,
+          )
+          is Some(user) else {
+          return res.send_json(
+            { "error": "Incorrect email or password" },
+            status=401,
+          )
+        }
+        guard session_auth.login_by_id(req, user) else {
+          return res.send_void(status=401)
+        }
+        res.send_json({ "ok": true })
+      })
+    }
     ctx.post("/api/logout", (req, res) => {
-      @sessions.get_session(req).unwrap().flush()
+      session_auth.logout(req)
       res.send_json({ "ok": true })
     })
     ctx.get(
@@ -127,6 +161,9 @@ pub async fn app(
           "id": user,
           "name": name,
           "email": email,
+          "passkeys": origin is Some(_),
+          "devinAvailable": devin,
+          "serverAvailable": key_secret is Some(_),
           "teamName": team_name,
           "router": { "handle": identity.handle, "label": identity.label },
           "channels": @dschat.list_channels(db, user),
@@ -139,13 +176,20 @@ pub async fn app(
         guard body(req) is { "name": String(name), .. } else {
           raise @channels.InvalidRequest
         }
-        { "id": @dschat.create_channel(db, user, name).to_string() }
+        { "id": @dschat.create_channel(db, user, name, devin~).to_string() }
       }),
     )
     ctx.post(
       "/api/channels/:channel/settings",
       signed_in((req, user) => {
-        @dschat.update_settings(db, user, id(req.params["channel"]), body(req))
+        @dschat.update_settings(
+          db,
+          user,
+          id(req.params["channel"]),
+          body(req),
+          devin~,
+          key_secret~,
+        )
         { "ok": true }
       }),
     )

@@ -70,3 +70,10 @@ Feature: Choosing how DS participates in a Channel
     Then Alice sees no Channel purpose
     When Alice opens Channel settings
     Then Alice sees the Channel instruction "Keep replies brief"
+
+  Scenario: Switching Channels from settings
+    Given Alice cancels the changes
+    And Alice creates the Channel "general"
+    When Alice opens Channel settings
+    And Alice switches to "operations"
+    Then Alice is in Chat in "operations"

@@ -130,3 +130,64 @@ async test "Web Ticket reads require current dschat membership on both routes" {
     assert_eq(removed.code, 404)
   })
 }
+
+///|
+async test "Server Agent access needs an explicit grant and keeps credentials out of Channel reads" {
+  let container = @postgres.run(image="postgres:16-alpine")
+  defer @async.protect_from_cancel(() => container.cleanup())
+  @async.with_task_group(group => {
+    let (db, executor) = @pg.open_db(
+      container.connection_string(ssl_mode="disable"),
+    )
+    group.spawn_bg(no_wait=true, () => executor.run())
+    db.ready()
+    defer db.close()
+    db.batch_execute(@fs.read_file("../migrations/dstag/schema.sql").text())
+    db.batch_execute(@fs.read_file("../migrations/dschat/schema.sql").text())
+    db.batch_execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")
+    db.batch_execute(
+      (
+        #|INSERT INTO "user"(id,name,email,"emailVerified") VALUES('a','Alice','alice@example.test',true)
+      ),
+    )
+    let channel = @dschat.create_channel(db, "a", "ops", devin=false)
+    let key_secret = Some("local-test-encryption-key")
+    let patch : Json = { "serverAgent": true, "openCodeKey": "test-token" }
+    try @dschat.update_settings(db, "a", channel, patch, key_secret~) catch {
+      @dschat.Forbidden => ()
+      e => raise e
+    } noraise {
+      _ => fail("unauthorized worker")
+    }
+    ignore(
+      db.execute("INSERT INTO server_agent_grants(channel_id) VALUES($1)", params=[
+        channel,
+      ]),
+    )
+    @dschat.update_settings(db, "a", channel, patch, key_secret~)
+    let channels = @dschat.list_channels(db, "a")
+    assert_true(channels is [{ "serverAgent": True, "customKey": True, .. }])
+    assert_false(Json::array(channels).stringify().contains("test-token"))
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT enabled[1] FROM channel_workers WHERE channel_id=$1",
+          params=[channel],
+        )
+        .get(0) : String),
+      "server_agent",
+    )
+    @dschat.update_settings(
+      db,
+      "a",
+      channel,
+      { "openCodeKey": "", "serverAgent": false },
+      key_secret~,
+    )
+    assert_true(
+      @dschat.list_channels(db, "a")
+      is [{ "serverAgent": False, "customKey": False, .. }],
+    )
+  })
+}

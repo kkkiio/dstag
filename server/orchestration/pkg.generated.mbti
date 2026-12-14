@@ -16,7 +16,7 @@ pub async fn finish_eval(@database.DB, Router, Int64, failed? : Bool) -> Unit
 
 pub async fn ingest(@database.DB, source_id~ : Int64, thread_key~ : String, event_key~ : String, content~ : String, is_human~ : Bool, actor? : String?, addressed? : Addressed?, occurred_at? : String?, meta? : @json.Json, queues? : @jobs.Queues?) -> IntakeResult
 
-pub async fn route(@database.DB, Router, eval_id~ : Int64, trigger_id~ : Int64, RouteAction, evidence? : Array[Int64], queues? : @jobs.Queues?) -> RouteResult
+pub async fn route(@database.DB, Router, eval_id~ : Int64, trigger_id~ : Int64, RouteAction, worker_type? : String?, evidence? : Array[Int64], queues? : @jobs.Queues?) -> RouteResult
 
 // Errors
 pub(all) suberror OrchestrationError {

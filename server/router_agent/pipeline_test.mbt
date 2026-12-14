@@ -71,7 +71,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       "workers/devin_cloud/test_agent.mjs",
     ])
     let dispatch = @tasks.Worker::new(store=worker, tasks=[
-      @worker_scheduler.handler(db, queues, agent),
+      @worker_scheduler.handler(db, queues, { "devin_cloud": agent }),
     ])
     ignore(@chat.post(db, queue, "a", channel, "ordinary conversation"))
     run_job(ingest, db, "dschat_tasks")

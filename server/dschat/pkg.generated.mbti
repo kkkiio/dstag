@@ -13,7 +13,7 @@ pub async fn add_member(@database.DB, String, Int64, String) -> Unit
 
 pub async fn authorize(@database.Transaction, String, Int64, write? : Bool) -> String
 
-pub async fn create_channel(@database.DB, String, String) -> Int64
+pub async fn create_channel(@database.DB, String, String, devin? : Bool) -> Int64
 
 pub let created : @tasks.Task[MessageCreated]
 
@@ -25,7 +25,7 @@ pub async fn post(@database.DB, &@tasks.DBTaskBackend, String, Int64, String, id
 
 pub async fn react(@database.DB, String, Int64, Int64, String) -> Unit
 
-pub async fn update_settings(@database.DB, String, Int64, @json.Json) -> Unit
+pub async fn update_settings(@database.DB, String, Int64, @json.Json, devin? : Bool, key_secret? : String?) -> Unit
 
 // Errors
 pub(all) suberror MembershipError {

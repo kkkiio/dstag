@@ -6,10 +6,11 @@ import {
   "KKKIIO/dstag/orchestration",
   "KKKIIO/moondark/database",
   "KKKIIO/pi/sdk/tools",
+  "moonbitlang/core/json",
 }
 
 // Values
-pub fn for_eval(@database.DB, @jobs.Queues, @orchestration.Router, @orchestration.Eval) -> Array[@tools.ToolDefinition]
+pub fn for_eval(@database.DB, @jobs.Queues, @orchestration.Router, @orchestration.Eval, @json.Json) -> Array[@tools.ToolDefinition]
 
 // Errors
 

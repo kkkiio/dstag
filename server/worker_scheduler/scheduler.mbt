@@ -1,6 +1,9 @@
 ///|
 /// One authorized turn with the exact Input IDs used for delivery and recovery.
 pub struct Turn {
+  channel : Int64
+  worker_type : String
+  enabled : Bool
   assignment : Int64
   title : String
   purpose : String
@@ -23,9 +26,10 @@ async fn prepare(db : @database.DB, ticket : Int64) -> Turn? {
   db.with_transaction(tx => {
     let lookup =
       #|SELECT a.id,t.title,m.scope,s.state_snapshot->>'remote_id',a.agent_session_id,t.channel_id,
-      #| COALESCE(c.config->>'purpose','')
+      #| COALESCE(c.config->>'purpose',''),a.worker_type,a.worker_type=ANY(w.enabled)
       #|FROM tickets t JOIN mandates m ON m.id=t.mandate_id
       #|JOIN channels c ON c.id=t.channel_id
+      #|JOIN channel_workers w ON w.channel_id=t.channel_id
       #|JOIN assignments a ON a.ticket_id=t.id
       #|LEFT JOIN agent_sessions s ON s.id=a.agent_session_id
       #|WHERE t.id=$1 AND t.status='open' AND a.state IN ('pending','running')
@@ -63,6 +67,9 @@ async fn prepare(db : @database.DB, ticket : Int64) -> Turn? {
     )
     Some({
       assignment,
+      channel: row.get(5),
+      worker_type: row.get(7),
+      enabled: row.get(8),
       title: row.get(1),
       purpose: row.get(6),
       scope: row.get(2),
@@ -145,15 +152,16 @@ async fn finish_turn(
 async fn terminate_stopped(
   db : @database.DB,
   ticket : Int64,
-  agent : &Agent,
+  agents : Map[String, &Agent],
 ) -> Unit {
   let sql =
-    #|SELECT s.id,s.state_snapshot->>'remote_id' FROM assignments a
+    #|SELECT s.id,s.state_snapshot->>'remote_id',a.worker_type FROM assignments a
     #|JOIN agent_sessions s ON s.id=a.agent_session_id
     #|WHERE a.ticket_id=$1 AND a.state='ended' AND a.ended_reason='ticket_stopped'
     #|AND s.status <> 'ended'
   for row in db.query_all(sql, params=[ticket]) {
     if (row.get(1) : String?) is Some(remote) {
+      guard agents.get(row.get(2)) is Some(agent) else { continue }
       agent.terminate(remote)
     }
     ignore(
@@ -192,17 +200,27 @@ async fn execute(db : @database.DB, turn : Turn, agent : &Agent) -> String? {
 pub fn handler(
   db : @database.DB,
   queues : @jobs.Queues,
-  agent : &Agent,
+  agents : Map[String, &Agent],
 ) -> @tasks.TaskHandler {
   @jobs.dispatch.bind((ctx, ticket) => {
     @jobs.serialized(db, -ticket, queues.worker, @jobs.dispatch, ticket, () => {
-      terminate_stopped(db, ticket, agent)
+      terminate_stopped(db, ticket, agents)
       guard prepare(db, ticket) is Some(turn) else { return }
+      guard turn.enabled && agents.get(turn.worker_type) is Some(agent) else {
+        finish_turn(
+          db,
+          queues,
+          turn,
+          "Worker is unavailable for this Channel",
+          failed=true,
+        )
+        return
+      }
       let outcome : Result[Unit, Error] = try {
         if execute(db, turn, agent) is Some(text) {
           finish_turn(db, queues, turn, text)
         } else {
-          terminate_stopped(db, ticket, agent)
+          terminate_stopped(db, ticket, agents)
         }
         Ok(())
       } catch {
