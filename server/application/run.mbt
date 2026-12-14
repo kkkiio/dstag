@@ -36,10 +36,13 @@ pub async fn run(
     let auth = @auth.Auth(@pg_auth.PostgresCredentialStore(db))
     match @env.args().last() {
       Some("init") => {
-        db.batch_execute(@fs.read_file("../migrations/dstag/schema.sql").text())
-        db.batch_execute(
-          @fs.read_file("../migrations/dschat/schema.sql").text(),
-        )
+        let core = @fs.read_file("../migrations/dstag/schema.sql").text()
+        let chat = @fs.read_file("../migrations/dschat/schema.sql").text()
+        db.with_transaction(tx => {
+          tx.batch_execute("SELECT pg_advisory_xact_lock(0)")
+          tx.batch_execute(core)
+          tx.batch_execute(chat)
+        })
       }
       Some("add-user") => add_user(db, auth)
       _ => {
@@ -89,7 +92,8 @@ pub async fn run(
           @env.get_env_var("DS_PORT").unwrap_or("3000"),
         )
         guard port <= 65535 else { fail("Invalid DS_PORT") }
-        let listener = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
+        let host = @env.get_env_var("DS_HOST").unwrap_or("127.0.0.1")
+        let listener = @moonback.listen(host~, port=port.to_uint16())
         group.spawn_bg(no_wait=true, () => worker.run())
         group.spawn_bg(no_wait=true, () => {
           while true {
@@ -108,7 +112,7 @@ pub async fn run(
             @async.sleep(1000)
           }
         })
-        println("DS Chat API: http://127.0.0.1:\{listener.addr.port()}")
+        println("DS Chat API: http://\{host}:\{listener.addr.port()}")
         app.serve(listener)
       }
     }

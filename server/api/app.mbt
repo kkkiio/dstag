@@ -77,6 +77,15 @@ pub async fn app(
         session_cookie_name="dstag",
       ),
     )
+    ctx.get("/health", (_, res) => res.send_json({ "ok": true }))
+    ctx.get("/ready", (_, res) => {
+      ignore(
+        db.query_one(
+          "SELECT 'channels'::regclass::text, 'dschat_messages'::regclass::text",
+        ),
+      )
+      res.send_json({ "ok": true })
+    })
     ctx.post("/api/login", (req, res) => {
       let data = req.body.json() catch { _ => return res.send_void(status=400) }
       guard data is { "email": String(email), "password": String(password), .. } else {

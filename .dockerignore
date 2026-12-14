@@ -35,3 +35,7 @@ Dockerfile
 *.crt
 *secret*
 !**/testdata/**
+
+.local
+**/moon.work
+**/moon.work.sum

@@ -1,5 +1,5 @@
 global:
-  # Optional registry prefix applied to every image, e.g. ghcr.io/xieziheng
+  # Optional registry prefix applied to every image, e.g. ghcr.io/kkkiio
   imageRegistry: ""
   # Names of existing Secrets containing registry credentials
   imagePullSecrets: []
@@ -23,31 +23,16 @@ server:
     digest: ""
     pullPolicy: ""
   port: 3000
-  # Mounted PVC path read via ROUTER_JOURNAL_DIR env.
-  journalDir: /var/lib/dstag/journals
-  # Existing Secret with credentials.toml and config.json for the Devin CLI.
-  # Required when WORKER_BACKEND=devin-acp. Never commit the secret contents.
   devinCliSecret: ""
-  # Optional DSTAG_PGLITE_DIR override for the embedded PGlite fallback used
-  # when no DATABASE_URL is configured. Point inside journalDir (e.g.
-  # /var/lib/dstag/journals/pglite) to persist it on the PVC.
-  pgliteDir: ""
   env: {}
   secrets:
     # Name of a pre-created Secret holding app env vars
-    # (DEEPSEEK_API_KEY, DEVIN_ORG_ID, ...).
+    # (DS_ROUTER_API_KEY, DS_DEVIN_ORG, ...).
     existingSecret: ""
     # Alternatively let the chart create the Secret from stringData below.
     # Supply stringData via a local-only values file or --set; never commit it.
     create: false
     stringData: {}
-  persistence:
-    enabled: true
-    existingClaim: ""
-    storageClass: ""
-    size: 1Gi
-    accessModes:
-      - ReadWriteOnce
   resources:
     requests:
       cpu: 100m
@@ -63,7 +48,7 @@ server:
     periodSeconds: 30
   readinessProbe:
     httpGet:
-      path: /health
+      path: /ready
       port: http
     initialDelaySeconds: 5
     periodSeconds: 10
@@ -76,7 +61,7 @@ dschat:
   replicaCount: 1
   image:
     registry: ""
-    repository: dstag/dschat
+    repository: dstag/web
     tag: ""
     digest: ""
     pullPolicy: ""
@@ -93,10 +78,6 @@ dschat:
   service:
     type: ClusterIP
     port: 80
-
-# NOTE: the scheduler and router runtimes are embedded in apps/server.
-# There is intentionally no separate scheduler deployment.
-# apps/gateway has no runnable source yet and is not deployed.
 
 postgresql:
   enabled: true
@@ -136,13 +117,8 @@ externalDatabase:
   existingSecret: ""
   secretKey: url
 
-# Standalone migration Job applying the SQL files from migrations/ with psql.
-# The server also applies the same idempotent schema at startup, so this Job
-# mainly provides an explicit migration record and works for external DBs.
 migrations:
   enabled: true
-  backoffLimit: 6
-  ttlSecondsAfterFinished: 300
 
 ingress:
   enabled: false

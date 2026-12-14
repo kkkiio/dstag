@@ -84,11 +84,28 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 {{- end }}
 
-{{- define "dstag.journalClaimName" -}}
-{{- if .Values.server.persistence.existingClaim }}
-{{- .Values.server.persistence.existingClaim }}
+{{- define "dstag.databaseEnv" -}}
+{{- if .Values.externalDatabase.existingSecret }}
+- name: DATABASE_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.externalDatabase.existingSecret }}
+      key: {{ .Values.externalDatabase.secretKey }}
+{{- else if .Values.externalDatabase.url }}
+- name: DATABASE_URL
+  value: {{ .Values.externalDatabase.url | quote }}
+{{- else if .Values.postgresql.enabled }}
+- name: POSTGRES_USER
+  value: {{ .Values.postgresql.auth.username | quote }}
+- name: POSTGRES_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "dstag.postgresSecretName" . }}
+      key: {{ .Values.postgresql.auth.passwordKey }}
+- name: DATABASE_URL
+  value: postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@{{ include "dstag.postgresName" . }}:{{ .Values.postgresql.service.port }}/{{ .Values.postgresql.auth.database }}?sslmode=disable
 {{- else }}
-{{- printf "%s-journals" (include "dstag.serverName" .) }}
+{{- fail "Configure externalDatabase.existingSecret or externalDatabase.url when postgresql is disabled" }}
 {{- end }}
 {{- end }}
 

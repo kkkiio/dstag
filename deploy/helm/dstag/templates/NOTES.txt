@@ -21,18 +21,11 @@ Access the dschat UI:
   then open http://localhost:8080
 {{- end }}
 
-API docs (port-forward):
-  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "dstag.serverName" . }} 3000:{{ .Values.server.service.port }}
-  http://localhost:3000/docs
-
-Check migration job logs:
-  kubectl -n {{ .Release.Namespace }} logs job/{{ include "dstag.fullname" . }}-migrate
-
-{{- if not .Values.server.secrets.existingSecret }}
-{{- if not .Values.server.secrets.create }}
-WARNING: no app secret configured. Set server.secrets.existingSecret
-(e.g. a Secret containing DEEPSEEK_API_KEY, DEVIN_ORG_ID)
-or server.secrets.create + stringData before agent
-features will work.
-{{- end }}
+{{- if .Values.server.enabled }}
+Create a user with:
+  kubectl -n {{ .Release.Namespace }} exec -it deploy/{{ include "dstag.serverName" . }} -- bash
+  read -rs DS_PASSWORD
+  export DS_PASSWORD
+  DS_EMAIL=alice@example.test DS_NAME=Alice dstag add-user
+  unset DS_PASSWORD
 {{- end }}

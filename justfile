@@ -27,3 +27,7 @@ dev:
 
 live *args: build
     cd e2e && node --env-file-if-exists=../.env node_modules/@cucumber/cucumber/bin/cucumber.js --profile live {{args}}
+
+container-test:
+    docker compose --env-file /dev/null build server web
+    node deploy/test-containers.mjs

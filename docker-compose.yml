@@ -1,5 +1,10 @@
 name: dstag
 
+x-server: &server
+  image: ${SERVER_IMAGE:-dstag-server:dev}
+  environment: &database
+    DATABASE_URL: postgres://dstag:${POSTGRES_PASSWORD:-dstag_local_dev}@postgres:5432/dstag?sslmode=disable
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -10,72 +15,61 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dstag -d dstag"]
-      interval: 5s
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dstag", "-d", "dstag"]
+      interval: 2s
       timeout: 3s
-      retries: 20
+      retries: 30
 
   migrate:
-    image: postgres:16-alpine
+    <<: *server
+    pull_policy: never
     depends_on:
       postgres:
         condition: service_healthy
-    volumes:
-      - ./migrations:/schema:ro
-    environment:
-      PGHOST: postgres
-      PGUSER: dstag
-      PGDATABASE: dstag
-      PGPASSWORD: ${POSTGRES_PASSWORD:-dstag_local_dev}
-    command:
-      [
-        "psql",
-        "-v",
-        "ON_ERROR_STOP=1",
-        "-f",
-        "/schema/dstag/schema.sql",
-        "-f",
-        "/schema/dschat/schema.sql"
-      ]
-    restart: "no"
+    command: ["init"]
 
   server:
+    <<: *server
     build:
       context: .
-      dockerfile: apps/server/Dockerfile
+      dockerfile: server/Dockerfile
+      additional_contexts:
+        moondark: ../moondark
     depends_on:
       migrate:
         condition: service_completed_successfully
     environment:
-      NODE_ENV: production
-      PORT: "3000"
-      DATABASE_URL: postgres://dstag:${POSTGRES_PASSWORD:-dstag_local_dev}@postgres:5432/dstag
-      ROUTER_JOURNAL_DIR: /var/lib/dstag/journals
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-      DEVIN_ORG_ID: ${DEVIN_ORG_ID:-}
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
-      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:8080}
-      BETTER_AUTH_TRUSTED_ORIGINS: ${BETTER_AUTH_TRUSTED_ORIGINS:-http://localhost:8080,http://localhost:5173}
-      BETTER_AUTH_PASSKEY_RP_ID: ${BETTER_AUTH_PASSKEY_RP_ID:-}
-      AUTH_SMTP_URL: ${AUTH_SMTP_URL:-}
-      AUTH_EMAIL_FROM: ${AUTH_EMAIL_FROM:-DS Chat <no-reply@localhost>}
-      AUTH_ALLOW_CONSOLE_MAGIC_LINKS: ${AUTH_ALLOW_CONSOLE_MAGIC_LINKS:-true}
-    ports:
-      - "3000:3000"
-    volumes:
-      - journals:/var/lib/dstag/journals
+      <<: *database
+      DS_LOCAL_HTTP: "1"
+      DS_ROUTER_API_KEY: ${DS_ROUTER_API_KEY:-}
+      DS_ROUTER_MODEL: ${DS_ROUTER_MODEL:-deepseek-v4-flash}
+      DS_DEVIN_CLOUD: ${DS_DEVIN_CLOUD:-0}
+      DS_DEVIN_ORG: ${DS_DEVIN_ORG:-}
+      DS_DEVIN_REPO: ${DS_DEVIN_REPO:-}
+      DS_DEVIN_MODEL: ${DS_DEVIN_MODEL:-devin-swe21-high}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
-  dschat:
+  web:
+    image: ${WEB_IMAGE:-dstag-web:dev}
     build:
       context: .
       dockerfile: web/Dockerfile
     depends_on:
-      - server
+      server:
+        condition: service_healthy
     environment:
       API_UPSTREAM: http://server:3000
     ports:
-      - "8080:8080"
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
 volumes:
   pgdata:
-  journals:

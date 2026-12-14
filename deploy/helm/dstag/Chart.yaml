@@ -1,6 +1,6 @@
 apiVersion: v2
 name: dstag
-description: dstag control-plane server + dschat UI for Raspberry Pi k3s MVP
+description: DSTAG MoonBit server and Web workspace
 type: application
 version: 0.1.0
 appVersion: "0.1.0"

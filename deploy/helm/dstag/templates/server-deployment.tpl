@@ -9,8 +9,6 @@ metadata:
     app.kubernetes.io/component: server
 spec:
   replicas: {{ .Values.server.replicaCount }}
-  strategy:
-    type: Recreate
   selector:
     matchLabels:
       {{- include "dstag.selectorLabels" . | nindent 6 }}
@@ -31,6 +29,19 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      {{- if .Values.migrations.enabled }}
+      initContainers:
+        - name: migrate
+          image: {{ include "dstag.serverImage" . }}
+          imagePullPolicy: {{ .Values.server.image.pullPolicy | default .Values.imagePullPolicy }}
+          args: ["init"]
+          env:
+            {{- include "dstag.databaseEnv" . | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      {{- end }}
       containers:
         - name: server
           image: {{ include "dstag.serverImage" . }}
@@ -39,36 +50,9 @@ spec:
             - name: http
               containerPort: {{ .Values.server.port }}
           env:
-            - name: NODE_ENV
-              value: "production"
-            - name: PORT
+            - name: DS_PORT
               value: {{ .Values.server.port | quote }}
-            - name: ROUTER_JOURNAL_DIR
-              value: {{ .Values.server.journalDir | quote }}
-            {{- with .Values.server.pgliteDir }}
-            - name: DSTAG_PGLITE_DIR
-              value: {{ . | quote }}
-            {{- end }}
-            {{- if .Values.externalDatabase.existingSecret }}
-            - name: DATABASE_URL
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.externalDatabase.existingSecret }}
-                  key: {{ .Values.externalDatabase.secretKey }}
-            {{- else if .Values.externalDatabase.url }}
-            - name: DATABASE_URL
-              value: {{ .Values.externalDatabase.url | quote }}
-            {{- else if .Values.postgresql.enabled }}
-            - name: POSTGRES_USER
-              value: {{ .Values.postgresql.auth.username | quote }}
-            - name: POSTGRES_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "dstag.postgresSecretName" . }}
-                  key: {{ .Values.postgresql.auth.passwordKey }}
-            - name: DATABASE_URL
-              value: postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@{{ include "dstag.postgresName" . }}:{{ .Values.postgresql.service.port }}/{{ .Values.postgresql.auth.database }}
-            {{- end }}
+            {{- include "dstag.databaseEnv" . | nindent 12 }}
             {{- range $k, $v := .Values.server.env }}
             - name: {{ $k }}
               value: {{ $v | quote }}
@@ -89,10 +73,8 @@ spec:
             capabilities:
               drop:
                 - ALL
+          {{- if .Values.server.devinCliSecret }}
           volumeMounts:
-            - name: journals
-              mountPath: {{ .Values.server.journalDir }}
-            {{- if .Values.server.devinCliSecret }}
             - name: devin-cli-auth
               mountPath: /home/node/.local/share/devin/credentials.toml
               subPath: credentials.toml
@@ -101,18 +83,9 @@ spec:
               mountPath: /home/node/.config/devin/config.json
               subPath: config.json
               readOnly: true
-            {{- end }}
       volumes:
-        {{- if .Values.server.devinCliSecret }}
         - name: devin-cli-auth
           secret:
             secretName: {{ .Values.server.devinCliSecret }}
-        {{- end }}
-        - name: journals
-          {{- if .Values.server.persistence.enabled }}
-          persistentVolumeClaim:
-            claimName: {{ include "dstag.journalClaimName" . }}
-          {{- else }}
-          emptyDir: {}
           {{- end }}
 {{- end }}
