@@ -13,8 +13,8 @@ import {
   "moonbitlang/moonback@0.8.11",
   "moonbitlang/x@0.5.9",
   "KKKIIO/slog@0.1.0",
-  "KKKIIO/moondark@0.3.0",
-  "KKKIIO/moondark_postgresql@0.3.0",
+  "KKKIIO/moondark@0.5.0",
+  "KKKIIO/moondark_postgresql@0.5.0",
   "KKKIIO/pi@0.5.1",
   "xziheng/testcontainers@0.2.0",
 }

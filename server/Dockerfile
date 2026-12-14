@@ -3,17 +3,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 
 FROM base AS native
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential libssl-dev git && rm -rf /var/lib/apt/lists/*
-ARG MOONBIT_VERSION=1.0.0-rc2+ca74ebe6d
+COPY .moon-version /tmp/moon-version
 ENV PATH="/root/.moon/bin:${PATH}"
-RUN curl -fsSL --retry 3 https://cli.moonbitlang.com/install/unix.sh -o /tmp/install.sh && bash /tmp/install.sh "$MOONBIT_VERSION" && moon version --all
+RUN curl -fsSL --retry 3 https://cli.moonbitlang.com/install/unix.sh -o /tmp/install.sh && bash /tmp/install.sh "$(cat /tmp/moon-version)" && moon version --all
 WORKDIR /src/dstag/server
-COPY --from=moondark core /src/moondark/core
-COPY --from=moondark postgresql /src/moondark/postgresql
-RUN printf 'members = [".", "../../moondark/core", "../../moondark/postgresql"]\n' > moon.work
 COPY server/moon.mod ./
 RUN moon update && moon tree
 COPY server/ ./
-RUN moon build cmd/server --target native --release && cp "$(find _build/native/release/build -path '*/cmd/server/server.exe' -print -quit)" /dstag
+RUN moon build cmd/server --target native --release && cp _build/native/release/build/cmd/server/server.exe /dstag
 
 FROM base AS sandbox
 WORKDIR /app

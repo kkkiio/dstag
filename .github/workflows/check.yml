@@ -1,0 +1,44 @@
+name: Check
+on:
+  push:
+    branches: [main, mbt-rewrite, "codex/**"]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Install toolchains
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --dir e2e exec playwright install --with-deps chromium
+          curl -fsSL --retry 3 https://cli.moonbitlang.com/install/unix.sh | bash -s "$(cat .moon-version)"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Test native server
+        working-directory: server
+        run: |
+          moon update
+          moon check --deny-warn
+          moon fmt --check
+          moon test --target native -p '^KKKIIO/dstag/'
+          moon build cmd/server --target native
+      - name: Test Web and Chat
+        run: |
+          pnpm --dir web build
+          pnpm --dir e2e typecheck
+          pnpm --dir e2e bdd --parallel 3
+      - name: Check deployment
+        run: |
+          docker compose config -q
+          helm lint deploy/helm/dstag --set postgresql.auth.password=test
+          helm template ds deploy/helm/dstag --set postgresql.enabled=false,externalDatabase.existingSecret=external >/dev/null
