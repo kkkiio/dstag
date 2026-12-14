@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { useContext, useLayoutEffect, useRef, useState } from "react"
 import {
   CircleCheck,
   CircleAlert,
@@ -10,17 +10,23 @@ import {
   SmilePlus,
   X
 } from "lucide-react"
-import { request, useFeed, type Channel } from "@/lib/channel-api"
+import {
+  request,
+  RouterContext,
+  useFeed,
+  type Channel
+} from "@/lib/channel-api"
 import { Composer } from "./composer"
 
 const progressStates = {
   working: [Clock, "Working on the request"],
-  complete: [CircleCheck, "DS finished this turn"],
+  complete: [CircleCheck, "finished this turn"],
   failed: [CircleAlert, "Couldn’t complete the request"],
   stopped: [CircleStop, "Request stopped"]
 } as const
 
 function AgentDetails({ state }: { state: keyof typeof progressStates }) {
+  const router = useContext(RouterContext)
   const [Icon, label] = progressStates[state]
   return (
     <div
@@ -30,7 +36,7 @@ function AgentDetails({ state }: { state: keyof typeof progressStates }) {
       aria-label="Agent details"
     >
       <Icon size={15} aria-hidden="true" />
-      {label}
+      {state === "complete" ? `${router.label} ${label}` : label}
     </div>
   )
 }

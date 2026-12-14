@@ -26,6 +26,7 @@ pub async fn post(
   user : String,
   channel : Int64,
   content : String,
+  identity~ : @channels.RouterName = @channels.default_router,
   root~ : Int64? = None,
 ) -> Int64 {
   let content = content.trim().to_owned()
@@ -45,8 +46,14 @@ pub async fn post(
     let insert =
       #|INSERT INTO dschat_messages(channel_id,thread_root_id,author_type,author_id,content)
       #|VALUES ($1,$2,'user',$3,$4)
-      #|RETURNING id,created_at::text,content ~* '(^|[[:space:]])@ds\M'
-    let row = tx.query_one(insert, params=[channel, root, user, content])
+      #|RETURNING id,created_at::text,content ~* ('(^|[[:space:]])@' || $5::text || '\M')
+    let row = tx.query_one(insert, params=[
+      channel,
+      root,
+      user,
+      content,
+      identity.handle,
+    ])
     let id : Int64 = row.get(0)
     let source = "SELECT id FROM sources WHERE channel_id=$1 AND type='dschat'"
     let event : MessageCreated = {
@@ -71,6 +78,7 @@ pub async fn messages(
   db : @database.DB,
   user : String,
   channel : Int64,
+  identity~ : @channels.RouterName = @channels.default_router,
   root~ : Int64? = None,
   before~ : Int64? = None,
   search~ : String = "",
@@ -79,7 +87,7 @@ pub async fn messages(
   db.with_transaction(tx => {
     ignore(authorize(tx, user, channel))
     let sql =
-      #|SELECT json_build_object('id',m.id::text,'author',COALESCE(u.name,'DS'),
+      #|SELECT json_build_object('id',m.id::text,'author',COALESCE(u.name,$7::text),
       #| 'root',m.thread_root_id::text,'kind',m.author_type,'content',m.content,'time',m.created_at,
       #| 'progress',CASE WHEN m.thread_root_id IS NULL AND (c.config->>'show_progress')::boolean THEN (
       #|   SELECT CASE WHEN d.kind='stop' OR k.outcome='stopped' THEN 'stopped'
@@ -106,11 +114,19 @@ pub async fn messages(
       #|WHERE m.channel_id=$1
       #|AND ($6::bigint IS NULL OR m.id=$6)
       #|AND ($5::text<>'' OR m.thread_root_id IS NOT DISTINCT FROM $2::bigint)
-      #|AND ($5='' OR strpos(lower(COALESCE(u.name,'DS') || ' ' || m.content), lower($5))>0)
+      #|AND ($5='' OR strpos(lower(COALESCE(u.name,$7::text) || ' ' || m.content), lower($5))>0)
       #|AND ($3::bigint IS NULL OR m.id<$3) AND m.deleted_at IS NULL
       #|ORDER BY m.id DESC LIMIT 50
     tx
-    .query_all(sql, params=[channel, root, before, user, search, message])
+    .query_all(sql, params=[
+      channel,
+      root,
+      before,
+      user,
+      search,
+      message,
+      identity.label,
+    ])
     .map(row => row.get(0))
   })
 }

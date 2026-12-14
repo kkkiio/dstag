@@ -33,3 +33,13 @@ Feature: Asking DS for help
     And Alice opens the thread for "@ds summarize this discussion"
     Then Alice reads a reply from DS in the thread
     And Alice sees a completion update in the thread
+
+  @rc1
+  Scenario: Asking the team's assistant rc1 for help
+    When Alice drafts "@r"
+    And Alice picks "@rc1" from the mentions
+    And Alice continues typing "investigate the failed deployment"
+    Then Alice's draft is "@rc1 investigate the failed deployment"
+    When Alice sends the draft
+    And Alice opens the thread for "@rc1 investigate the failed deployment"
+    Then Alice reads a reply from rc1 in the thread

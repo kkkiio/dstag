@@ -92,6 +92,11 @@ async test "Chat snapshots cross the queue once; Decisions appear as read-only w
       @chat.messages(db, "b", channel, root=Some(root))
       is [{ "kind": "agent", "content": "On it", .. }],
     )
+    let identity = @channels.RouterName::parse("rc1")
+    assert_true(
+      @chat.messages(db, "b", channel, root=Some(root), identity~)
+      is [{ "author": "rc1", .. }],
+    )
     assert_false(worker.run_once())
     ignore(@chat.post(db, queue, "b", channel, "More context", root=Some(root)))
     assert_true(worker.run_once())
@@ -104,5 +109,18 @@ async test "Chat snapshots cross the queue once; Decisions appear as read-only w
         .get(0) : Int64),
       1,
     )
+    for
+      text in [
+        "Hello @RC1, please check", "Hello @rc12", "a@rc1.org", "@ds hello",
+      ] {
+      ignore(@chat.post(db, queue, "a", channel, text, identity~))
+      assert_true(worker.run_once())
+    }
+    let addressed = db
+      .query_all(
+        "SELECT content_snapshot FROM triggers WHERE addressed='mention' ORDER BY id",
+      )
+      .map(row => (row.get(0) : String))
+    assert_eq(addressed, ["@ds fix the redirect", "Hello @RC1, please check"])
   })
 }

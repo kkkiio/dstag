@@ -11,6 +11,8 @@ pub async fn create_channel(&@database.GenericClient, channel_alias~ : String, n
 
 pub async fn create_source(&@database.GenericClient, channel_id~ : Int64, source_alias~ : String, name~ : String, kind~ : String, config? : @json.Json) -> Int64
 
+pub let default_router : RouterName
+
 // Errors
 pub(all) suberror ChannelError {
   NotFound
@@ -18,6 +20,11 @@ pub(all) suberror ChannelError {
 }
 
 // Types and methods
+pub struct RouterName {
+  handle : String
+  label : String
+}
+pub fn RouterName::parse(String) -> Self raise
 
 // Type aliases
 

@@ -15,12 +15,23 @@ import {
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { request, type Channel, type Viewer } from "@/lib/channel-api"
+import {
+  request,
+  RouterContext,
+  type Channel,
+  type Viewer
+} from "@/lib/channel-api"
 import { Chat, SearchResults } from "@/components/chat/chat"
 import { Tickets } from "@/components/tickets"
 import "./workspace.css"
 
-function ChannelSettings({ channel }: { channel: Channel }) {
+function ChannelSettings({
+  channel,
+  router
+}: {
+  channel: Channel
+  router: Viewer["router"]
+}) {
   return (
     <div className="ds-preferences">
       <label className="ds-option">
@@ -30,8 +41,10 @@ function ChannelSettings({ channel }: { channel: Channel }) {
           defaultChecked={channel.routerEnabled}
         />
         <span>
-          Enable DS router
-          <small>Let DS respond when someone mentions @ds.</small>
+          Enable {router.label} router
+          <small>
+            Let {router.label} respond when someone mentions @{router.handle}.
+          </small>
         </span>
       </label>
       <label>
@@ -42,7 +55,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
           rows={3}
           maxLength={8000}
           defaultValue={channel.routerPrompt ?? ""}
-          placeholder="How should DS respond in this channel?"
+          placeholder={`How should ${router.label} respond in this channel?`}
         />
       </label>
       <fieldset>
@@ -319,7 +332,7 @@ export function App() {
             </form>
           </section>
           <form onSubmit={submit}>
-            <ChannelSettings channel={channel} />
+            <ChannelSettings channel={channel} router={viewer.router} />
             {issue && <p role="alert">{issue}</p>}
             <div className="ds-row justify-end border-t pt-5">
               <Button variant="outline" type="button" onClick={closeSettings}>
@@ -472,7 +485,7 @@ export function App() {
               {tickets ? (
                 <Tickets key={channel.id} channel={channel} filter={filter} />
               ) : (
-                <>
+                <RouterContext value={viewer.router}>
                   <div className="ds-conversation" hidden={!!query}>
                     <Chat key={channel.id} user={viewer.id} channel={channel} />
                   </div>
@@ -485,7 +498,7 @@ export function App() {
                       close={() => select(channel.id)}
                     />
                   )}
-                </>
+                </RouterContext>
               )}
             </>
           ) : (

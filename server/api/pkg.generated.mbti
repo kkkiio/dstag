@@ -2,6 +2,7 @@
 package "KKKIIO/dstag/api"
 
 import {
+  "KKKIIO/dstag/channels",
   "KKKIIO/moondark/auth",
   "KKKIIO/moondark/database",
   "KKKIIO/moondark/tasks",
@@ -9,7 +10,7 @@ import {
 }
 
 // Values
-pub async fn app(@database.DB, @auth.Auth, &@tasks.DBTaskBackend, secure~ : Bool, team_name? : String) -> @moonback.App
+pub async fn app(@database.DB, @auth.Auth, &@tasks.DBTaskBackend, secure~ : Bool, identity? : @channels.RouterName, team_name? : String) -> @moonback.App
 
 // Errors
 

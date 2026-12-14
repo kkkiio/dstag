@@ -67,6 +67,7 @@ pub async fn app(
   auth : @auth.Auth,
   queue : &@tasks.DBTaskBackend,
   secure~ : Bool,
+  identity~ : @channels.RouterName = @channels.default_router,
   team_name~ : String = "DS Chat",
 ) -> @moonback.App {
   @moonback.App(ctx => {
@@ -127,6 +128,7 @@ pub async fn app(
           "name": name,
           "email": email,
           "teamName": team_name,
+          "router": { "handle": identity.handle, "label": identity.label },
           "channels": @dschat.list_channels(db, user),
         }
       }),
@@ -170,6 +172,7 @@ pub async fn app(
             db,
             user,
             id(req.params["channel"]),
+            identity~,
             root=cursor(req, "root"),
             search=req.query().get("q").unwrap_or("").trim().to_owned(),
             message=cursor(req, "message"),
@@ -190,6 +193,7 @@ pub async fn app(
           user,
           id(req.params["channel"]),
           content,
+          identity~,
           root=cursor(req, "root"),
         )
         { "id": message.to_string() }

@@ -25,6 +25,7 @@ async fn prompt(
   llm : &@agent_loop.LLM,
   router : @orchestration.Router,
   batch : @orchestration.Eval,
+  identity : @channels.RouterName,
   instructions : String,
 ) -> Unit {
   let journal = @session_journal.PostgresSessionJournal::open(
@@ -35,6 +36,7 @@ async fn prompt(
     let session = new_router_session(
       llm,
       journal~,
+      identity~,
       instructions~,
       tools=@orchestrator_tools.for_eval(db, queues, router, batch),
       vm_launcher=async fn() -> &@codemode.VmChannel {
@@ -73,6 +75,7 @@ async fn evaluate(
   queues : @jobs.Queues,
   llm : &@agent_loop.LLM,
   channel : Int64,
+  identity : @channels.RouterName,
   last_attempt : Bool,
 ) -> Unit {
   let settings =
@@ -90,7 +93,7 @@ async fn evaluate(
     }
     if !batch.triggers.is_empty() {
       let outcome : Result[Unit, Error] = try {
-        prompt(db, queues, llm, router, batch, instructions)
+        prompt(db, queues, llm, router, batch, identity, instructions)
         Ok(())
       } catch {
         e => Err(e)
@@ -113,6 +116,7 @@ pub fn handler(
   db : @database.DB,
   queues : @jobs.Queues,
   llm : &@agent_loop.LLM,
+  identity~ : @channels.RouterName = @channels.default_router,
 ) -> @tasks.TaskHandler {
   @jobs.evaluate.bind((ctx, channel) => {
     @jobs.serialized(db, channel, queues.router, @jobs.evaluate, channel, () => {
@@ -121,6 +125,7 @@ pub fn handler(
         queues,
         llm,
         channel,
+        identity,
         ctx.attempt >= ctx.task_result.max_attempts,
       )
     })

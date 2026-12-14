@@ -53,8 +53,10 @@ async test "only CodeMode is exposed and the next session restores messages and 
       journal~,
       vm_launcher=() => TestVm::{ requests, },
       tools=[read],
+      identity=@channels.RouterName::parse("rc1"),
       instructions="Keep replies internal.",
     )
+    assert_true(session.agent.system_prompt().has_prefix("You are rc1 (@rc1)"))
     assert_eq(session.active_tool_names().to_owned(), ["codemode"])
     assert_false(session.agent.has_tool(read.name))
     assert_true(

@@ -30,10 +30,12 @@ Before({ timeout: 120000 }, async function (this: Workspace, { pickle }) {
     : tags.has("@agents")
       ? "bdd"
       : "server"
-  let environment = environments.get(command)
+  const routerName = tags.has("@rc1") ? "rc1" : "ds"
+  const key = command + ":" + routerName
+  let environment = environments.get(key)
   if (!environment) {
-    environment = await start(resources, command)
-    environments.set(command, environment)
+    environment = await start(resources, command, routerName)
+    environments.set(key, environment)
   }
   this.environment = environment
 })

@@ -1,4 +1,5 @@
 import {
+  "KKKIIO/dstag/channels",
   "KKKIIO/dstag/jobs",
   "KKKIIO/dstag/router_agent",
   "KKKIIO/dstag/worker_scheduler",

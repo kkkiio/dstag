@@ -20,7 +20,8 @@ async function freePort() {
 
 export async function start(
   resources: AsyncDisposableStack,
-  mode: "server" | "bdd" | "router" | "cloud"
+  mode: "server" | "bdd" | "router" | "cloud",
+  routerName = "ds"
 ) {
   const live = mode === "router" || mode === "cloud"
   const key = process.env.DS_ROUTER_API_KEY || process.env.DEEPSEEK_API_KEY
@@ -46,6 +47,7 @@ export async function start(
   const env = {
     ...process.env,
     DATABASE_URL: db.getConnectionUri() + "?sslmode=disable",
+    DS_ROUTER_NAME: routerName,
     DS_LOCAL_HTTP: "1",
     DS_ROUTER_API_KEY: live ? key : "",
     DS_DEVIN_CLOUD: mode === "cloud" ? "1" : "0",

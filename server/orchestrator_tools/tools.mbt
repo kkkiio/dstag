@@ -164,7 +164,7 @@ pub fn for_eval(
     ),
     tool(
       "orchestrator_reply",
-      "Send a DS reply in the source conversation for trigger_id, including a Worker's result. Optional evidence IDs cite other events.",
+      "Send a reply in the source conversation for trigger_id, including a Worker's result. Optional evidence IDs cite other events.",
       { "trigger_id": string, "text": string, "evidence": ids },
       ["text"],
       args => {

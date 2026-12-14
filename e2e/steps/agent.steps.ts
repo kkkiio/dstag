@@ -2,16 +2,18 @@ import { Then } from "@cucumber/cucumber"
 import { expect, errors } from "@playwright/test"
 import { actor } from "../support/world.ts"
 
-const reply = (name: string) => {
+const reply = (name: string, label = "DS") => {
   const member = actor(name)
   return member.thread
     .getByRole("article")
-    .filter({ has: member.page.getByText("DS", { exact: true }) })
+    .filter({ has: member.page.getByText(label, { exact: true }) })
     .first()
     .locator("p")
 }
-Then("{word} reads a reply from DS in the thread", (name: string) =>
-  expect(reply(name)).toHaveText(/\S/, { timeout: 15000 })
+Then(
+  "{word} reads a reply from {word} in the thread",
+  (name: string, label: string) =>
+    expect(reply(name, label)).toHaveText(/\S/, { timeout: 15000 })
 )
 Then(
   "{word} reads a reply from DS starting with {string}",

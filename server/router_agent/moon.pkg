@@ -1,4 +1,5 @@
 import {
+  "KKKIIO/dstag/channels",
   "KKKIIO/dstag/json_process",
   "KKKIIO/dstag/orchestration",
   "KKKIIO/dstag/jobs",

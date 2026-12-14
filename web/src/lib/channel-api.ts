@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { createContext, useCallback, useEffect, useState } from "react"
 
 export type Channel = {
   id: string
@@ -10,7 +10,10 @@ export type Channel = {
   showProgress: boolean
   inspect: boolean
 }
+export const RouterContext = createContext({ handle: "ds", label: "DS" })
+
 export type Viewer = {
+  router: { handle: string; label: string }
   teamName: string
   id: string
   name: string

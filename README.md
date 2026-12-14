@@ -30,7 +30,7 @@ helm upgrade --install dstag deploy/helm/dstag --wait \
 
 ## Usage
 
-Post a message with `@ds`, open its thread to reply, or react with an emoji.
+Post a message with `@ds`, open its thread to reply, or react with an emoji. To rename the assistant across all channels, set `DS_ROUTER_NAME=rc1` and restart the server. Mention it with `@rc1`.
 
 ## Inspiration
 

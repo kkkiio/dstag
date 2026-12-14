@@ -46,6 +46,16 @@ pub async fn run(
       }
       Some("add-user") => add_user(db, auth)
       _ => {
+        let identity = @channels.RouterName::parse(
+          @env.get_env_var("DS_ROUTER_NAME").unwrap_or(
+            @channels.default_router.handle,
+          ),
+        ) catch {
+          _ =>
+            fail(
+              "DS_ROUTER_NAME must contain only letters, digits and underscores without @",
+            )
+        }
         let queue = @pg_tasks.PostgresTaskBackend::new(db, table="dschat_tasks")
         let router_queue = @pg_tasks.PostgresTaskBackend::new(
           db,
@@ -71,7 +81,7 @@ pub async fn run(
         ])
         if llm is Some(llm) {
           let routing = @tasks.Worker::new(store=router_queue, tasks=[
-            @router_agent.handler(db, queues, llm),
+            @router_agent.handler(db, queues, llm, identity~),
           ])
           group.spawn_bg(no_wait=true, () => routing.run())
         }
@@ -85,6 +95,7 @@ pub async fn run(
           db,
           auth,
           queue,
+          identity~,
           team_name=@env.get_env_var("DS_TEAM_NAME").unwrap_or("DS Chat"),
           secure=@env.get_env_var("DS_LOCAL_HTTP") != Some("1"),
         )

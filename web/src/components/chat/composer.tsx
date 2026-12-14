@@ -1,9 +1,10 @@
-import { useId, useLayoutEffect, useRef, useState } from "react"
+import { useContext, useId, useLayoutEffect, useRef, useState } from "react"
 import type { FormEvent, KeyboardEvent } from "react"
 import { SendHorizontal } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { RouterContext } from "@/lib/channel-api"
 import { cn } from "@/lib/utils"
 
 interface ComposerProps {
@@ -26,7 +27,11 @@ export function Composer({
   reply
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const handoff = /(^|\s)@ds\b/i.test(value)
+  const router = useContext(RouterContext)
+  const handoff = new RegExp(
+    `(^|\\s)@${router.handle}(?![\\p{L}\\p{N}_])`,
+    "iu"
+  ).test(value)
 
   const listId = useId()
   const [cursor, setCursor] = useState<number | null>(null)
@@ -37,8 +42,10 @@ export function Composer({
       : value.slice(0, cursor).match(/(?:^|\s)@([^\s@]*)$/u)
   const names = match
     ? [
-        "ds",
-        ...new Set(members.filter((name) => name.toLowerCase() !== "ds"))
+        router.handle,
+        ...new Set(
+          members.filter((name) => name.toLowerCase() !== router.handle)
+        )
       ].filter((name) => name.toLowerCase().startsWith(match[1].toLowerCase()))
     : []
   const index = active < names.length ? active : 0
@@ -143,7 +150,7 @@ export function Composer({
                 <span
                   className={cn(
                     "rounded-md text-xs font-semibold text-white grid size-7 shrink-0 place-items-center",
-                    name === "ds" ? "bg-[#3f0e40]" : "bg-[#007a5a]"
+                    name === router.handle ? "bg-[#3f0e40]" : "bg-[#007a5a]"
                   )}
                 >
                   {name.slice(0, 2).toUpperCase()}
@@ -177,7 +184,7 @@ export function Composer({
           <div className="flex min-w-0 items-center gap-2">
             {handoff ? (
               <span className="hidden rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 sm:inline">
-                DS mentioned
+                {router.label} mentioned
               </span>
             ) : null}
           </div>

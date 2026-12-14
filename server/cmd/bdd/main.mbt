@@ -13,7 +13,7 @@ impl @agent_loop.LLM for AcceptanceModel with fn generate(_, context, sink~) {
         #|const format = text => [prefix, text].filter(Boolean).join(" ")
         #|const {kind,text} = await tools.orchestrator_read({})
         #|if (kind === "source_event") {
-        #|  const title = text.replace(/^@ds\s*/i, "").slice(0,120)
+        #|  const title = text.replace(/^@\w+\s*/i, "").slice(0,120)
         #|  await tools.orchestrator_route({action:"accept",title,acknowledgement:format("I'll look into that.")})
         #|} else {
         #|  await tools.orchestrator_reply({text:format(text)})
