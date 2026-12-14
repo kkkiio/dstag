@@ -29,16 +29,12 @@ async test "Web Ticket reads require current dschat membership on both routes" {
       addressed=Some(Mention),
     )
     let router = @orchestration.ensure_router(db, channel)
-    let eval = @orchestration.begin_eval(
-      db,
-      router,
-      thread_id=trigger.thread_id,
-      policy_version="v1",
-    ).unwrap()
+    let eval = @orchestration.begin_eval(db, router, policy_version="v1").unwrap()
     let result = @orchestration.route(
       db,
       router,
       eval_id=eval.id,
+      trigger_id=trigger.trigger_id,
       Accept(title="Fix", acknowledgement=None),
     )
     let auth = @auth.Auth(@auth.MemoryCredentialStore(), bcrypt_cost=4)

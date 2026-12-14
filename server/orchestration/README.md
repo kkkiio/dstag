@@ -1,11 +1,5 @@
-# Orchestration
+# Working with DS
 
-Orchestration turns admitted Source events into authorized work. It uses Channel, Source and Router identities, not dschat accounts.
+Mention `@ds` in Chat to ask a question or request work. DS replies in the original thread. Add corrections and follow-up questions there. Mention DS again to get its attention immediately, even when it has paused notifications for that discussion.
 
-## Intake and decisions
-
-`ingest` deduplicates each Source event and records its Trigger on the primary Thread. Active subscriptions deliver follow-ups directly as Inputs. Otherwise `begin_eval` freezes pending Triggers in occurrence order. A retry resumes the same batch; a different Router session, changed policy version or expired deadline requeues it.
-
-`route` validates an active Eval and commits its Decision and effects together. Accept creates a Mandate, Ticket, pending Assignment, subscription and initial Inputs. Attach uses an existing open Ticket. Both catch up arrivals outside the frozen batch. Ignore records no work. Stop ends the Ticket and its active Assignments. Inferred work needs a separate assessment before authorization.
-
-The model's final text is not a Decision. The `tickets` package only reads committed work for a caller-authorized Channel. The [Web workspace](../../web/README.md) presents those reads independently of the Chat timeline.
+To stop work, tell DS which request to stop. You can do this in the same thread. If you want to review work across conversations, enable Inspect in Channel settings and open Tickets in the [Web workspace](../../web/README.md).

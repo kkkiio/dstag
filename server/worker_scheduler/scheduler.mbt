@@ -11,7 +11,7 @@ pub struct Turn {
 
 ///|
 /// An execution provider persists a new binding before sending its first prompt.
-/// A resumed turn uses the same remote session. Only final user-facing text is returned.
+/// A resumed turn uses the same remote session. The final text returns to the Router.
 pub(open) trait Agent {
   async fn run(Self, Turn, bind~ : async (String) -> Unit) -> String
   async fn terminate(Self, String) -> Unit
@@ -35,7 +35,7 @@ async fn prepare(db : @database.DB, ticket : Int64) -> Turn? {
       #|SELECT i.id,json_build_object('id',i.id::text,'kind',i.kind,'context',i.is_context,
       #| 'text',COALESCE(tr.content_snapshot,i.note,i.payload::text))
       #|FROM inputs i LEFT JOIN triggers tr ON tr.id=i.trigger_id
-      #|WHERE i.ticket_id=$1 AND i.delivered_at IS NULL ORDER BY i.created_at,i.id LIMIT 32
+      #|WHERE i.ticket_id=$1 AND i.delivered_at IS NULL AND i.failed_at IS NULL ORDER BY i.created_at,i.id LIMIT 1
     let rows = tx.query_all(pending, params=[ticket])
     guard !rows.is_empty() else { return None }
     let session : Int64 = match (row.get(4) : Int64?) {
@@ -49,7 +49,7 @@ async fn prepare(db : @database.DB, ticket : Int64) -> Turn? {
     }
     let start =
       #|UPDATE assignments SET state='running',agent_session_id=$2,started_at=COALESCE(started_at,now()),
-      #| report_state='progress',report_summary=NULL,reported_at=now(),idle_at=NULL
+      #| idle_at=NULL
       #|WHERE id=$1
     ignore(tx.execute(start, params=[assignment, session]))
     ignore(
@@ -83,64 +83,57 @@ async fn bind_session(
 }
 
 ///|
-async fn report(
+async fn finish_turn(
   db : @database.DB,
   queues : @jobs.Queues,
   turn : Turn,
   text : String,
+  failed~ : Bool = false,
 ) -> Unit {
-  guard !text.trim().is_empty() else { fail("Empty worker report") }
+  guard !text.trim().is_empty() else { fail("Empty worker response") }
   db.with_transaction(tx => {
     let update =
-      #|UPDATE assignments SET report_state='ready',report_summary=$2,reported_at=now(),idle_at=now(),
-      #| delivered_at=now(),delivery_error=NULL,delivery_failed_at=NULL
+      #|UPDATE assignments SET idle_at=now(),
+      #| delivered_at=CASE WHEN $2 THEN delivered_at ELSE now() END,
+      #| delivery_error=CASE WHEN $2 THEN $3::text END,delivery_failed_at=CASE WHEN $2 THEN now() END
       #|WHERE id=$1 AND state='running' RETURNING agent_session_id,ticket_id
-    guard tx.query_opt(update, params=[turn.assignment, text]) is Some(row) else {
+    guard tx.query_opt(update, params=[turn.assignment, failed, text])
+      is Some(row) else {
       return
     }
     let session : Int64 = row.get(0)
     let ticket : Int64 = row.get(1)
-    let deliver =
-      #|UPDATE inputs SET delivered_at=now(),delivered_to_assignment_id=$1
-      #|WHERE ticket_id=$2 AND id=ANY(string_to_array($3,',')::bigint[]) AND delivered_at IS NULL
-    let delivered = tx.execute(deliver, params=[
-      turn.assignment,
-      ticket,
-      turn.ids.map(id => id.to_string()).join(","),
-    ])
-    guard delivered.rows_affected == Some(turn.ids.length().to_int64()) else {
-      fail("Input delivery changed")
-    }
+    let outcome =
+      #|WITH delivered AS (
+      #| UPDATE inputs SET delivered_to_assignment_id=$1,delivered_at=CASE WHEN NOT $4 THEN now() END,
+      #| failed_at=CASE WHEN $4 THEN now() END
+      #| WHERE ticket_id=$2 AND id=$3 AND delivered_at IS NULL AND failed_at IS NULL
+      #| RETURNING id,trigger_id
+      #|)
+      #|INSERT INTO triggers(channel_id,kind,assignment_id,request_trigger_id,alias,occurred_at,content_snapshot,available_at)
+      #|SELECT t.channel_id,CASE WHEN $4 THEN 'worker_failed' ELSE 'worker_response' END,
+      #| $1,d.trigger_id,'worker-input-'||d.id,now(),$5,now()
+      #|FROM tickets t CROSS JOIN delivered d WHERE t.id=$2 RETURNING channel_id
+    let channel : Int64 = tx
+      .query_one(outcome, params=[
+        turn.assignment,
+        ticket,
+        turn.ids[0],
+        failed,
+        if failed {
+          "Worker could not complete this request."
+        } else {
+          text
+        },
+      ])
+      .get(0)
     ignore(
       tx.execute(
-        "UPDATE agent_sessions SET status='idle',updated_at=now() WHERE id=$1",
-        params=[session],
+        "UPDATE agent_sessions SET status=$2,updated_at=now() WHERE id=$1",
+        params=[session, if failed { "waiting" } else { "idle" }],
       ),
     )
-    let reply =
-      #|INSERT INTO outbox_messages(thread_id,ticket_id,agent_session_id,in_reply_to_trigger_id,kind,content,target)
-      #|SELECT th.id,t.id,$2,i.trigger_id,'reply',$3,
-      #| jsonb_build_object('source_id',s.id,'transport',s.type,'thread_key',th.external_key)
-      #|FROM tickets t JOIN inputs i ON i.ticket_id=t.id AND i.id=$4
-      #|LEFT JOIN trigger_threads tt ON tt.trigger_id=i.trigger_id AND tt.is_primary
-      #|JOIN threads th ON th.id=COALESCE(tt.thread_id,t.origin_thread_id)
-      #|JOIN sources s ON s.id=th.source_id AND s.channel_id=t.channel_id
-      #|WHERE t.id=$1 AND t.status='open' RETURNING id
-    ignore(
-      tx.query_one(reply, params=[
-        ticket,
-        session,
-        text,
-        turn.ids.last().unwrap(),
-      ]),
-    )
-    if tx.query_opt(
-        "SELECT id FROM inputs WHERE ticket_id=$1 AND delivered_at IS NULL LIMIT 1",
-        params=[ticket],
-      )
-      is Some(_) {
-      ignore(@jobs.dispatch.enqueue(queues.worker, tx, args=ticket))
-    }
+    ignore(@jobs.evaluate.enqueue(queues.router, tx, args=channel))
   })
 }
 
@@ -190,8 +183,8 @@ async fn execute(db : @database.DB, turn : Turn, agent : &Agent) -> String? {
 }
 
 ///|
-/// Drain pending Inputs in Ticket order and persist the worker report and reply
-/// together. Retry a failed delivery using the existing AgentSession.
+/// Run one delegated Input and atomically notify the Router of its outcome.
+/// Transient errors reuse the AgentSession until the task exhausts its retries.
 pub fn handler(
   db : @database.DB,
   queues : @jobs.Queues,
@@ -203,7 +196,7 @@ pub fn handler(
       guard prepare(db, ticket) is Some(turn) else { return }
       let outcome : Result[Unit, Error] = try {
         if execute(db, turn, agent) is Some(text) {
-          report(db, queues, turn, text)
+          finish_turn(db, queues, turn, text)
         } else {
           terminate_stopped(db, ticket, agent)
         }
@@ -217,20 +210,17 @@ pub fn handler(
           if @async.is_being_cancelled() {
             raise e
           }
-          let failure =
-            #|WITH failed AS (
-            #| UPDATE assignments SET delivery_error=$2,delivery_failed_at=now(),
-            #| report_state=CASE WHEN $3 THEN 'failed' ELSE 'waiting' END,reported_at=now()
-            #| WHERE id=$1 AND state='running' RETURNING agent_session_id
-            #|) UPDATE agent_sessions SET status='waiting',updated_at=now()
-            #|WHERE id IN (SELECT agent_session_id FROM failed)
-          ignore(
-            db.execute(failure, params=[
-              turn.assignment,
-              e.to_string(),
-              ctx.attempt >= ctx.task_result.max_attempts,
-            ]),
-          )
+          if ctx.attempt >= ctx.task_result.max_attempts {
+            finish_turn(db, queues, turn, e.to_string(), failed=true)
+          } else {
+            let failure =
+              #|WITH failed AS (
+              #| UPDATE assignments SET delivery_error=$2,delivery_failed_at=now()
+              #| WHERE id=$1 AND state='running' RETURNING agent_session_id
+              #|) UPDATE agent_sessions SET status='waiting',updated_at=now()
+              #|WHERE id IN (SELECT agent_session_id FROM failed)
+            ignore(db.execute(failure, params=[turn.assignment, e.to_string()]))
+          }
           raise e
         }
       }

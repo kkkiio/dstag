@@ -60,19 +60,15 @@ async test "Chat snapshots cross the queue once; Decisions appear as read-only w
     let trigger = db.query_one("SELECT content_snapshot FROM triggers")
     assert_eq((trigger.get(0) : String), "@ds fix the redirect")
     let router = @orchestration.ensure_router(db, channel)
-    let thread_id : Int64 = db.query_one("SELECT id FROM threads").get(0)
-    let eval = @orchestration.begin_eval(
-      db,
-      router,
-      thread_id~,
-      policy_version="v1",
-    ).unwrap()
+    let eval = @orchestration.begin_eval(db, router, policy_version="v1").unwrap()
     let accepted = @orchestration.route(
       db,
       router,
       eval_id=eval.id,
+      trigger_id=eval.triggers[0].id,
       Accept(title="Redirect", acknowledgement=Some("On it")),
     )
+    @orchestration.finish_eval(db, router, eval.id)
     let ticket = accepted.ticket_id.unwrap()
     try @tickets.detail(db, other, ticket) catch {
       @channels.NotFound => ()
@@ -106,7 +102,7 @@ async test "Chat snapshots cross the queue once; Decisions appear as read-only w
           ticket,
         ])
         .get(0) : Int64),
-      2,
+      1,
     )
   })
 }

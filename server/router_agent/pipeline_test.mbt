@@ -12,7 +12,7 @@ async fn run_job(
 }
 
 ///|
-async test "a Channel routes work, delivers reports and resumes the cloud session on follow-up" {
+async test "DS handles Worker outcomes and routes a follow-up and stop in the same Thread" {
   let container = @postgres.run(image="postgres:16-alpine")
   defer @async.protect_from_cancel(() => container.cleanup())
   @async.with_task_group(group => {
@@ -43,7 +43,16 @@ async test "a Channel routes work, delivers reports and resumes the cloud sessio
     let stop =
       #|const context = await tools.orchestrator_read({})
       #|await tools.orchestrator_route({action:"stop",ticket_id:context.tickets[0].id,reason:"Stopped by Alice"})
-    for code in [accept, stop, "await tools.orchestrator_reply({text:'Hello'})"] {
+    let response =
+      #|const {text}=await tools.orchestrator_read({})
+      #|await tools.orchestrator_reply({text:"DS: "+text})
+    let attach =
+      #|const {tickets}=await tools.orchestrator_read({})
+      #|await tools.orchestrator_route({action:"attach",ticket_id:tickets.find(t=>t.linked).id})
+    for
+      code in [
+        accept, response, attach, response, stop, "await tools.orchestrator_reply({text:'Hello'})",
+      ] {
       llm.append_responses([
         @faux.faux_message(
           [@faux.faux_tool_call("codemode", { "code": code })],
@@ -73,23 +82,55 @@ async test "a Channel routes work, delivers reports and resumes the cloud sessio
       is [{ "content": "On it", .. }],
     )
     run_job(dispatch, db, "worker_tasks")
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT count(*) FROM outbox_messages WHERE status='pending'",
+        )
+        .get(0) : Int64),
+      0,
+    )
+    run_job(route, db, "router_tasks")
     @source.deliver(db)
     assert_true(
       @chat.messages(db, "a", channel, root=Some(root))
-      is [{ "content": "Redirect checked", .. }, _],
+      is [{ "content": "DS: Redirect checked", .. }, _],
     )
     ignore(
       @chat.post(db, queue, "a", channel, "Also check Safari", root=Some(root)),
     )
     run_job(ingest, db, "dschat_tasks")
     assert_false(route.run_once())
+    assert_false(dispatch.run_once())
+    @async.sleep(3100)
+    run_job(route, db, "router_tasks")
     run_job(dispatch, db, "worker_tasks")
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT count(*) FROM outbox_messages WHERE status='pending'",
+        )
+        .get(0) : Int64),
+      0,
+    )
+    run_job(route, db, "router_tasks")
     @source.deliver(db)
     assert_true(
       @chat.messages(db, "a", channel, root=Some(root))
-      is [{ "content": "Safari checked", .. }, _, _, _],
+      is [{ "content": "DS: Safari checked", .. }, _, _, _],
     )
-    ignore(@chat.post(db, queue, "a", channel, "@ds stop the redirect work"))
+    ignore(
+      @chat.post(
+        db,
+        queue,
+        "a",
+        channel,
+        "@ds stop the redirect work",
+        root=Some(root),
+      ),
+    )
     run_job(ingest, db, "dschat_tasks")
     run_job(route, db, "router_tasks")
     run_job(dispatch, db, "worker_tasks")
@@ -100,6 +141,29 @@ async test "a Channel routes work, delivers reports and resumes the cloud sessio
         .get(0) : String),
       "ended",
     )
+    @source.deliver(db)
+    assert_true(
+      @chat.messages(db, "a", channel, root=Some(root))
+      is [{ "content": "Stopped by Alice", .. }, ..],
+    )
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT count(*) FROM triggers WHERE kind='worker_response' AND source_id IS NULL",
+        )
+        .get(0) : Int64),
+      2,
+    )
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT count(*) FROM outbox_messages o JOIN agent_sessions s ON o.agent_session_id=s.id WHERE s.role='router'",
+        )
+        .get(0) : Int64),
+      4,
+    )
     let question = @chat.post(db, queue, "a", channel, "@ds hello")
     run_job(ingest, db, "dschat_tasks")
     run_job(route, db, "router_tasks")
@@ -109,5 +173,86 @@ async test "a Channel routes work, delivers reports and resumes the cloud sessio
       is [{ "content": "Hello", .. }],
     )
     assert_eq((db.query_one("SELECT count(*) FROM tickets").get(0) : Int64), 1)
+    for _ in 0..<2 {
+      llm.append_responses([@faux.faux_message([@faux.faux_text("done")])])
+    }
+    ignore(@chat.post(db, queue, "a", channel, "@ds omitted"))
+    run_job(ingest, db, "dschat_tasks")
+    run_job(route, db, "router_tasks")
+    assert_eq(
+      (
+        db
+        .query_one("SELECT count(*) FROM decisions WHERE kind='unavailable'")
+        .get(0) : Int64),
+      1,
+    )
+    llm.append_responses([
+      @faux.faux_message(
+        [
+          @faux.faux_tool_call("codemode", {
+            "code": "await tools.orchestrator_route({action:'accept',title:'Investigation',acknowledgement:'Checking'})",
+          }),
+        ],
+        stop_reason=ToolUse,
+      ),
+      @faux.faux_message([@faux.faux_text("done")]),
+    ])
+    let investigation = @chat.post(db, queue, "a", channel, "@ds investigate")
+    run_job(ingest, db, "dschat_tasks")
+    run_job(route, db, "router_tasks")
+    @source.deliver(db)
+    ignore(
+      db.execute("UPDATE worker_tasks SET max_attempts=1 WHERE status='ready'"),
+    )
+    assert_true(dispatch.run_once())
+    assert_eq(
+      (
+        db
+        .query_one("SELECT count(*) FROM triggers WHERE kind='worker_failed'")
+        .get(0) : Int64),
+      1,
+    )
+    let other = @chat.post(db, queue, "a", channel, "@ds other question")
+    run_job(ingest, db, "dschat_tasks")
+    let failure_id : Int64 = db
+      .query_one("SELECT id FROM triggers WHERE kind='worker_failed'")
+      .get(0)
+    let question_id : Int64 = db
+      .query_one(
+        "SELECT id FROM triggers WHERE content_snapshot='@ds other question'",
+      )
+      .get(0)
+    let mixed =
+      $|const {text}=await tools.orchestrator_read({trigger_id:"\{failure_id}"})
+      $|await tools.orchestrator_reply({trigger_id:"\{question_id}",text:"Other answer"})
+      $|await tools.orchestrator_reply({trigger_id:"\{failure_id}",text:"DS: "+text})
+    llm.append_responses([
+      @faux.faux_message(
+        [@faux.faux_tool_call("codemode", { "code": mixed })],
+        stop_reason=ToolUse,
+      ),
+      @faux.faux_message([@faux.faux_text("done")]),
+    ])
+    assert_true(route.run_once())
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT count(*) FROM decisions d JOIN decisions d2 USING(eval_id) WHERE d.primary_trigger_id=$1 AND d2.primary_trigger_id=$2 AND d.kind='reply' AND d2.kind='reply'",
+          params=[failure_id, question_id],
+        )
+        .get(0) : Int64),
+      1,
+    )
+    run_job(route, db, "router_tasks")
+    @source.deliver(db)
+    assert_true(
+      @chat.messages(db, "a", channel, root=Some(other))
+      is [{ "content": "Other answer", .. }],
+    )
+    assert_true(
+      @chat.messages(db, "a", channel, root=Some(investigation))
+      is [{ "content": "DS: Worker could not complete this request.", .. }, _],
+    )
   })
 }

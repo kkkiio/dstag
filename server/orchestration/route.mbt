@@ -5,6 +5,7 @@ pub(all) enum RouteAction {
   Ignore(reason~ : String)
   Stop(ticket_id~ : Int64, reason~ : String)
   Reply(text~ : String)
+  Mute(seconds~ : Int32)
 }
 
 ///|
@@ -18,111 +19,224 @@ pub(all) struct RouteResult {
 fn validate_action(
   action : RouteAction,
   explicit : Bool,
+  human : Bool,
+  internal : Bool,
 ) -> (String, String?, Int64?) raise OrchestrationError {
-  guard explicit || action is Ignore(_) else { raise AssessmentRequired }
   match action {
     Accept(title~, acknowledgement~) => {
+      guard explicit else { raise AssessmentRequired }
       require_text(title, "title")
       if acknowledgement is Some(text) {
         require_text(text, "acknowledgement")
       }
       ("accept", None, None)
     }
+    Attach(ticket_id~) => {
+      guard human else { raise AssessmentRequired }
+      ("attach", None, Some(ticket_id))
+    }
+    Stop(ticket_id~, reason~) => {
+      guard explicit else { raise AssessmentRequired }
+      require_text(reason, "reason")
+      ("stop", Some(reason), Some(ticket_id))
+    }
     Reply(text~) => {
+      guard human || internal else { raise AssessmentRequired }
       require_text(text, "reply")
       ("reply", None, None)
     }
-    Attach(ticket_id~) => ("attach", None, Some(ticket_id))
     Ignore(reason~) => {
       require_text(reason, "reason")
       ("ignore", Some(reason), None)
     }
-    Stop(ticket_id~, reason~) => {
-      require_text(reason, "reason")
-      ("stop", Some(reason), Some(ticket_id))
+    Mute(seconds~) => {
+      guard !explicit && !internal && seconds > 0 && seconds <= 86400 else {
+        raise InvalidInput("mute duration or target")
+      }
+      ("mute", Some(seconds.to_string()), None)
     }
   }
 }
 
 ///|
-/// Commits one Decision and its effects atomically for a live Eval owned by
-/// `router`. Repeated decisions fail with InactiveEval. Inferred work requires
-/// separate assessment and can only be ignored through this entry point.
+/// Commit an action for one frozen Trigger. Supporting evidence must belong to
+/// the same Eval and grants no authority. A repeated primary Trigger is rejected.
+/// Only an explicit human request can start or stop work. An unaddressed
+/// human follow-up can continue an open Ticket linked to the same Thread.
 pub async fn route(
   db : @database.DB,
   router : Router,
   eval_id~ : Int64,
+  trigger_id~ : Int64,
   action : RouteAction,
+  evidence~ : Array[Int64] = [],
   queues~ : @jobs.Queues? = None,
 ) -> RouteResult {
   db.with_transaction(tx => {
-    lock_router(tx, router)
-    let lookup = "SELECT thread_id FROM evals WHERE id = $1 AND router_session_id = $2"
-    guard tx.query_opt(lookup, params=[eval_id, router.session_id]) is Some(row) else {
+    lock_eval(tx, router, eval_id)
+    let lookup =
+      #|SELECT tt.thread_id,t.is_human,t.is_human AND t.addressed IS NOT NULL,
+      #| a.ticket_id,coalesce(t.request_trigger_id,t.id)
+      #|FROM eval_triggers et JOIN triggers t ON t.id=et.trigger_id
+      #|LEFT JOIN assignments a ON a.id=t.assignment_id
+      #|LEFT JOIN trigger_threads tt ON tt.trigger_id=coalesce(t.request_trigger_id,t.id) AND tt.is_primary
+      #|WHERE et.eval_id=$1 AND t.id=$2 AND t.channel_id=$3 AND et.requeued_at IS NULL
+      #|AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.primary_trigger_id=t.id)
+    guard tx.query_opt(lookup, params=[eval_id, trigger_id, router.channel_id])
+      is Some(row) else {
       raise InactiveEval
     }
-    let thread_id : Int64 = row.get(0)
-    ignore(lock_thread(tx, router, thread_id))
-    let finish =
-      #|UPDATE evals SET status = 'decided', completed_at = clock_timestamp()
-      #|WHERE id = $1 AND router_session_id = $2 AND status = 'active'
-      #|  AND (deadline IS NULL OR deadline > clock_timestamp())
-      #|RETURNING strength = 'explicit'
-    guard tx.query_opt(finish, params=[eval_id, router.session_id])
-      is Some(eval) else {
-      raise InactiveEval
+    let thread : Int64? = row.get(0)
+    let explicit : Bool = row.get(2)
+    let worker_ticket : Int64? = row.get(3)
+    let request : Int64 = row.get(4)
+    let (kind, reason, target) = validate_action(
+      action,
+      explicit,
+      row.get(1),
+      worker_ticket is Some(_),
+    )
+    if !(action is Ignore(_)) {
+      guard thread is Some(id) else { raise InactiveThread }
+      lock_thread(tx, router, id)
     }
-    let (kind, reason, target) = validate_action(action, eval.get(0))
     let record =
-      #|INSERT INTO decisions (eval_id, thread_id, kind, strength, policy_version, reason, audit)
-      #|SELECT id, thread_id, $2, strength, policy_version,
-      #|       CASE WHEN $3::text IS NULL THEN '[]'::jsonb ELSE jsonb_build_array($3::text) END,
-      #|       jsonb_strip_nulls(jsonb_build_object('ticket_id', $4::bigint))
-      #|FROM evals WHERE id = $1 RETURNING id
+      #|INSERT INTO decisions(eval_id,primary_trigger_id,thread_id,kind,strength,policy_version,reason,audit)
+      #|SELECT id,$2,$3,$4,$5,policy_version,
+      #| CASE WHEN $6::text IS NULL THEN '[]'::jsonb ELSE jsonb_build_array($6::text) END,
+      #| jsonb_strip_nulls(jsonb_build_object('ticket_id',$7::bigint))
+      #|FROM evals WHERE id=$1 RETURNING id
     let decision_id : Int64 = tx
-      .query_one(record, params=[eval_id, kind, reason, target])
+      .query_one(record, params=[
+        eval_id,
+        trigger_id,
+        thread,
+        kind,
+        if explicit {
+          "explicit"
+        } else {
+          "inferred"
+        },
+        reason,
+        if target is Some(_) {
+          target
+        } else {
+          worker_ticket
+        },
+      ])
       .get(0)
+    let link =
+      #|INSERT INTO decision_triggers(decision_id,trigger_id)
+      #|SELECT $1,trigger_id FROM eval_triggers WHERE eval_id=$2 AND trigger_id=$3 AND requeued_at IS NULL
+      #|ON CONFLICT DO NOTHING RETURNING trigger_id
+    for id in [trigger_id, ..evidence] {
+      guard tx.query_opt(link, params=[decision_id, eval_id, id]) is Some(_) else {
+        raise InvalidInput("duplicate or unrelated evidence")
+      }
+    }
+    let empty = RouteResult::{
+      decision_id,
+      ticket_id: None,
+      assignment_id: None,
+    }
     let result : RouteResult = match action {
-      Ignore(_) => { decision_id, ticket_id: None, assignment_id: None, }
+      Ignore(_) => empty
+      Mute(seconds~) => {
+        ignore(
+          tx.execute(
+            "UPDATE threads SET muted_until=clock_timestamp()+make_interval(secs=>$2::int) WHERE id=$1",
+            params=[thread, seconds],
+          ),
+        )
+        let silence =
+          #|UPDATE triggers t SET available_at=NULL FROM trigger_threads tt
+          #|WHERE tt.thread_id=$1 AND tt.trigger_id=t.id AND tt.is_primary AND t.addressed IS NULL
+          #|AND t.available_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM eval_triggers et WHERE et.trigger_id=t.id)
+        ignore(tx.execute(silence, params=[thread]))
+        empty
+      }
       Reply(text~) => {
-        enqueue_reply(tx, eval_id, None, "reply", text)
-        { decision_id, ticket_id: None, assignment_id: None, }
+        if worker_ticket is Some(ticket) {
+          guard tx.query_opt(
+              "SELECT id FROM tickets WHERE id=$1 AND channel_id=$2 AND status='open' FOR SHARE",
+              params=[ticket, router.channel_id],
+            )
+            is Some(_) else {
+            raise InactiveTicket
+          }
+        }
+        enqueue_reply(
+          tx,
+          router,
+          thread.unwrap(),
+          request,
+          worker_ticket,
+          "reply",
+          text,
+        )
+        empty
       }
       Accept(title~, acknowledgement~) => {
-        let (ticket_id, assignment_id) = accept(tx, router, decision_id, title)
-        subscribe(tx, thread_id, ticket_id, eval_id)
+        let (ticket, assignment) = accept(tx, router, decision_id, title)
+        delegate(tx, ticket, decision_id)
         if acknowledgement is Some(text) {
-          enqueue_reply(tx, eval_id, Some(ticket_id), "acknowledgement", text)
+          enqueue_reply(
+            tx,
+            router,
+            thread.unwrap(),
+            request,
+            Some(ticket),
+            "acknowledgement",
+            text,
+          )
         }
         {
           decision_id,
-          ticket_id: Some(ticket_id),
-          assignment_id: Some(assignment_id),
+          ticket_id: Some(ticket),
+          assignment_id: Some(assignment),
         }
       }
       Attach(ticket_id~) => {
-        let lock = "SELECT id FROM tickets WHERE id = $1 AND channel_id = $2 AND status = 'open' FOR UPDATE"
-        guard tx.query_opt(lock, params=[ticket_id, router.channel_id])
+        let lock =
+          #|SELECT id FROM tickets WHERE id=$1 AND channel_id=$2 AND status='open'
+          #|AND ($3 OR EXISTS(SELECT 1 FROM thread_subscriptions WHERE thread_id=$4 AND ticket_id=$1 AND dropped_at IS NULL))
+          #|FOR UPDATE
+        guard tx.query_opt(lock, params=[
+            ticket_id,
+            router.channel_id,
+            explicit,
+            thread,
+          ])
           is Some(_) else {
           raise InactiveTicket
         }
-        subscribe(tx, thread_id, ticket_id, eval_id)
-        { decision_id, ticket_id: Some(ticket_id), assignment_id: None, }
+        delegate(tx, ticket_id, decision_id)
+        { ..empty, ticket_id: Some(ticket_id), }
       }
       Stop(ticket_id~, reason~) => {
         let stop =
-          #|UPDATE tickets SET status = 'ended', ended_at = now(), ended_by = 'human',
-          #|  outcome = 'stopped', end_reason = $3, updated_at = now()
-          #|WHERE id = $1 AND channel_id = $2 AND status = 'open' RETURNING id
+          #|UPDATE tickets SET status='ended',ended_at=now(),ended_by='human',outcome='stopped',end_reason=$3,updated_at=now()
+          #|WHERE id=$1 AND channel_id=$2 AND status='open' RETURNING id
         guard tx.query_opt(stop, params=[ticket_id, router.channel_id, reason])
           is Some(_) else {
           raise InactiveTicket
         }
-        let end_attempt =
-          #|UPDATE assignments SET state = 'ended', ended_at = now(), ended_reason = 'ticket_stopped'
-          #|WHERE ticket_id = $1 AND state IN ('pending','running')
-        ignore(tx.execute(end_attempt, params=[ticket_id]))
-        { decision_id, ticket_id: Some(ticket_id), assignment_id: None, }
+        ignore(
+          tx.execute(
+            "UPDATE assignments SET state='ended',ended_at=now(),ended_reason='ticket_stopped' WHERE ticket_id=$1 AND state IN ('pending','running')",
+            params=[ticket_id],
+          ),
+        )
+        enqueue_reply(
+          tx,
+          router,
+          thread.unwrap(),
+          request,
+          Some(ticket_id),
+          "reply",
+          reason,
+        )
+        { ..empty, ticket_id: Some(ticket_id), }
       }
     }
     if queues is Some(q) && result.ticket_id is Some(ticket) {
@@ -135,16 +249,26 @@ pub async fn route(
 ///|
 async fn enqueue_reply(
   tx : @database.Transaction,
-  eval_id : Int64,
+  router : Router,
+  thread : Int64,
+  request : Int64,
   ticket : Int64?,
   kind : String,
   text : String,
 ) -> Unit {
   let sql =
     #|INSERT INTO outbox_messages(thread_id,ticket_id,agent_session_id,in_reply_to_trigger_id,kind,content,target)
-    #|SELECT th.id,$2,e.router_session_id,e.primary_trigger_id,$3,$4,
-    #| jsonb_build_object('source_id',s.id,'transport',s.type,'thread_key',th.external_key)
-    #|FROM evals e JOIN threads th ON th.id=e.thread_id JOIN sources s ON s.id=th.source_id
-    #|WHERE e.id=$1
-  ignore(tx.execute(sql, params=[eval_id, ticket, kind, text]))
+    #|SELECT th.id,$2,$3,$4,$5,$6,jsonb_build_object('source_id',s.id,'transport',s.type,'thread_key',th.external_key)
+    #|FROM threads th JOIN sources s ON s.id=th.source_id WHERE th.id=$1 AND s.channel_id=$7 RETURNING id
+  ignore(
+    tx.query_one(sql, params=[
+      thread,
+      ticket,
+      router.session_id,
+      request,
+      kind,
+      text,
+      router.channel_id,
+    ]),
+  )
 }

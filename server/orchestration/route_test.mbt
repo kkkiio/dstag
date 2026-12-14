@@ -50,158 +50,287 @@ async fn request(
 async fn batch(
   db : @database.DB,
   router : @orchestration.Router,
-  thread_id : Int64,
 ) -> @orchestration.Eval {
-  guard @orchestration.begin_eval(db, router, thread_id~, policy_version="v1")
-    is Some(eval) else {
-    fail("expected an Eval")
-  }
-  eval
+  @orchestration.begin_eval(db, router, policy_version="v1").unwrap()
 }
 
 ///|
-async test "accept freezes the mandate, catches up in-flight arrivals and delivers follow-ups once" {
-  with_channel((db, router, source_id) => {
-    let context = @orchestration.ingest(
-      db,
-      source_id~,
-      thread_key="one",
-      event_key="context",
-      content="details",
-      is_human=false,
-      occurred_at=Some("2026-01-01T00:00:00Z"),
-    )
-    let first = request(db, source_id, "one")
-    assert_eq(context.thread_id, first.thread_id)
-    let eval = batch(db, router, first.thread_id)
-    assert_eq(eval.primary_trigger_id, first.trigger_id)
-    assert_eq(eval.triggers.length(), 2)
-    let late = @orchestration.ingest(
-      db,
-      source_id~,
-      thread_key="one",
-      event_key="late",
-      content="another detail",
-      is_human=true,
-    )
-    assert_eq(late.inputs_created, 0)
-    let resumed = batch(
-      db,
-      @orchestration.ensure_router(db, router.channel_id),
-      first.thread_id,
-    )
-    assert_eq(resumed.id, eval.id)
-    assert_eq(resumed.triggers.length(), 2)
-    let result = @orchestration.route(
+async fn ordinary(
+  db : @database.DB,
+  source : Int64,
+  key : String,
+) -> @orchestration.IntakeResult {
+  @orchestration.ingest(
+    db,
+    source_id=source,
+    thread_key="one",
+    event_key=key,
+    content=key,
+    is_human=true,
+  )
+}
+
+///|
+async test "a frozen Channel batch preserves authority and committed actions across retries" {
+  with_channel((db, router, source) => {
+    let a = request(db, source, "one")
+    let b = request(db, source, "two")
+    let c = request(db, source, "three")
+    let eval = batch(db, router)
+    assert_eq(eval.triggers.length(), 3)
+    let late = request(db, source, "four")
+    let accepted = @orchestration.route(
       db,
       router,
       eval_id=eval.id,
+      trigger_id=a.trigger_id,
       Accept(title="Fix", acknowledgement=Some("On it")),
     )
-    let sql =
-      #|SELECT t.id, a.id, m.scope, m.actor, jsonb_array_length(m.basis->'trigger_ids'),
-      #|       o.content, o.status
-      #|FROM decisions d JOIN tickets t ON t.decision_id = d.id
-      #|JOIN mandates m ON m.id = t.mandate_id AND m.decision_id = d.id
-      #|JOIN assignments a ON a.ticket_id = t.id AND a.state = 'pending'
-      #|JOIN outbox_messages o ON o.ticket_id = t.id
-      #|WHERE d.id = $1 AND d.kind = 'accept' AND m.policy_version = 'v1'
-    let row = db.query_one(sql, params=[result.decision_id])
-    assert_eq(result.ticket_id, Some(row.get(0)))
-    assert_eq(result.assignment_id, Some(row.get(1)))
-    assert_eq((row.get(2) : String), "Please fix this")
-    assert_eq((row.get(3) : String), "user")
-    assert_eq((row.get(4) : Int32), 2)
-    assert_eq((row.get(5) : String), "On it")
-    assert_eq((row.get(6) : String), "pending")
+    let again = batch(db, router)
+    assert_eq(again.id, eval.id)
+    assert_eq(again.triggers.map(t => t.id), [b.trigger_id, c.trigger_id])
+    let query =
+      #|SELECT m.scope,m.actor,jsonb_array_length(m.basis->'trigger_ids'),o.thread_id,o.content,a.state
+      #|FROM mandates m JOIN tickets t ON t.mandate_id=m.id JOIN assignments a ON a.ticket_id=t.id
+      #|JOIN outbox_messages o ON o.ticket_id=t.id WHERE m.decision_id=$1
+    let row = db.query_one(query, params=[accepted.decision_id])
+    assert_eq((row.get(0) : String), "Please fix this")
+    assert_eq((row.get(1) : String), "user")
+    assert_eq((row.get(2) : Int32), 1)
+    assert_eq((row.get(3) : Int64), a.thread_id)
+    assert_eq((row.get(4) : String), "On it")
+    assert_eq((row.get(5) : String), "pending")
     try
-      @orchestration.route(db, router, eval_id=eval.id, Ignore(reason="retry"))
+      @orchestration.route(
+        db,
+        router,
+        eval_id=eval.id,
+        trigger_id=late.trigger_id,
+        Ignore(reason="late"),
+      )
     catch {
       @orchestration.InactiveEval => ()
       err => raise err
     } noraise {
-      _ => fail("second decision accepted")
+      _ => fail("arrival joined frozen batch")
     }
-    let send = async fn() {
-      @orchestration.ingest(
-        db,
-        source_id~,
-        thread_key="one",
-        event_key="follow",
-        content="follow-up",
-        is_human=true,
-      )
-    }
-    let follow = @async.with_task_group(group => {
-      let other = group.spawn(send)
-      let a = send()
-      let b = other.wait()
-      assert_eq(a.trigger_id, b.trigger_id)
-      assert_true(a.duplicate != b.duplicate)
-      assert_eq(a.inputs_created + b.inputs_created, 1)
-      a.trigger_id
-    })
-    let inputs = db.query_all(
-      "SELECT trigger_id FROM inputs WHERE ticket_id = $1 ORDER BY id",
-      params=[result.ticket_id],
-    )
-    assert_eq(inputs.map(row => (row.get(0) : Int64)), [
-      context.trigger_id,
-      first.trigger_id,
-      late.trigger_id,
-      follow,
-    ])
-    assert_true(
-      @orchestration.begin_eval(
+    ignore(
+      @orchestration.route(
         db,
         router,
-        thread_id=first.thread_id,
-        policy_version="v1",
+        eval_id=eval.id,
+        trigger_id=b.trigger_id,
+        Reply(text="answer"),
+        evidence=[a.trigger_id],
+      ),
+    )
+    @orchestration.finish_eval(db, router, eval.id)
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT thread_id FROM outbox_messages WHERE content='answer'",
+        )
+        .get(0) : Int64),
+      b.thread_id,
+    )
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT primary_trigger_id FROM decisions WHERE kind='unavailable'",
+        )
+        .get(0) : Int64),
+      c.trigger_id,
+    )
+    assert_eq(
+      (db.query_one("SELECT count(*) FROM decision_triggers").get(0) : Int64),
+      4,
+    )
+    assert_eq(batch(db, router).triggers.map(t => t.id), [late.trigger_id])
+  })
+}
+
+///|
+async test "linked discussion waits for routing, deduplicates, permits silent completion and supports temporary mute" {
+  with_channel((db, router, source) => {
+    let a = request(db, source, "one")
+    let eval = batch(db, router)
+    let late = ordinary(db, source, "late")
+    let accepted = @orchestration.route(
+      db,
+      router,
+      eval_id=eval.id,
+      trigger_id=a.trigger_id,
+      Accept(title="Job", acknowledgement=None),
+    )
+    @orchestration.finish_eval(db, router, eval.id)
+    let ticket_id = accepted.ticket_id.unwrap()
+    let follow = @async.with_task_group(group => {
+      let other = group.spawn(() => ordinary(db, source, "follow"))
+      let x = ordinary(db, source, "follow")
+      let y = other.wait()
+      assert_eq(x.trigger_id, y.trigger_id)
+      assert_true(x.duplicate != y.duplicate)
+      x.trigger_id
+    })
+    assert_eq((db.query_one("SELECT count(*) FROM inputs").get(0) : Int64), 1)
+    assert_true(
+      @orchestration.begin_eval(db, router, policy_version="v1") is None,
+    )
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT count(DISTINCT available_at) FROM triggers WHERE id IN ($1,$2)",
+          params=[late.trigger_id, follow],
+        )
+        .get(0) : Int64),
+      1,
+    )
+    ignore(
+      db.execute(
+        "UPDATE triggers SET available_at=now() WHERE available_at>now()",
+      ),
+    )
+    let explicit = request(db, source, "unrelated")
+    let next = batch(db, router)
+    assert_eq(next.triggers.length(), 3)
+    try
+      @orchestration.route(
+        db,
+        router,
+        eval_id=next.id,
+        trigger_id=follow,
+        Accept(title="No", acknowledgement=None),
       )
-      is None,
+    catch {
+      @orchestration.AssessmentRequired => ()
+      err => raise err
+    } noraise {
+      _ => fail("borrowed another message's authority")
+    }
+    ignore(
+      @orchestration.route(
+        db,
+        router,
+        eval_id=next.id,
+        trigger_id=follow,
+        Attach(ticket_id~),
+      ),
+    )
+    ignore(
+      @orchestration.route(
+        db,
+        router,
+        eval_id=next.id,
+        trigger_id=explicit.trigger_id,
+        Ignore(reason="no work"),
+      ),
+    )
+    ignore(
+      @orchestration.route(
+        db,
+        router,
+        eval_id=next.id,
+        trigger_id=late.trigger_id,
+        Mute(seconds=60),
+      ),
+    )
+    @orchestration.finish_eval(db, router, next.id)
+    let muted = ordinary(db, source, "muted")
+    assert_true(
+      db.query_opt(
+        "SELECT id FROM triggers WHERE id=$1 AND available_at IS NULL",
+        params=[muted.trigger_id],
+      )
+      is Some(_),
+    )
+    let mention = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="one",
+      event_key="interrupt",
+      content="@ds hi",
+      is_human=true,
+      addressed=Some(Mention),
+    )
+    let interrupt = batch(db, router)
+    assert_eq(interrupt.triggers.map(t => t.id), [mention.trigger_id])
+    ignore(
+      @orchestration.route(
+        db,
+        router,
+        eval_id=interrupt.id,
+        trigger_id=mention.trigger_id,
+        Reply(text="hi"),
+      ),
+    )
+    @orchestration.finish_eval(db, router, interrupt.id)
+    ignore(ordinary(db, source, "thanks"))
+    ignore(
+      db.execute(
+        "UPDATE triggers SET available_at=now() WHERE available_at>now()",
+      ),
+    )
+    let silent = batch(db, router)
+    @orchestration.finish_eval(db, router, silent.id)
+    assert_eq(
+      (
+        db
+        .query_one("SELECT count(*) FROM decisions WHERE eval_id=$1", params=[
+          silent.id,
+        ])
+        .get(0) : Int64),
+      0,
+    )
+    assert_eq(
+      db
+      .query_all("SELECT trigger_id FROM inputs ORDER BY id")
+      .map(r => (r.get(0) : Int64)),
+      [a.trigger_id, follow],
     )
   })
 }
 
 ///|
-async test "routing checks Channel ownership, rolls back invalid targets and stops execution" {
-  with_channel((db, router, source_id) => {
-    let origin = request(db, source_id, "a")
-    let eval = batch(db, router, origin.thread_id)
-    let result = @orchestration.route(
+async test "cross-Channel delegation rolls back and an explicit stop ends the linked work" {
+  with_channel((db, router, source) => {
+    let a = request(db, source, "one")
+    let eval = batch(db, router)
+    let ticket_id = @orchestration.route(
       db,
       router,
       eval_id=eval.id,
+      trigger_id=a.trigger_id,
       Accept(title="Ticket", acknowledgement=None),
-    )
-    let ticket_id = result.ticket_id.unwrap()
+    ).ticket_id.unwrap()
+    @orchestration.finish_eval(db, router, eval.id)
     let other = @channels.create_channel(
       db,
       channel_alias="other",
       name="Other",
     )
     let foreign = @orchestration.ensure_router(db, other)
-    let source = @channels.create_source(
+    let source2 = @channels.create_source(
       db,
       channel_id=other,
       source_alias="other-chat",
       name="Chat",
       kind="dschat",
     )
-    let separate = request(db, source, "a")
+    let separate = request(db, source2, "one")
     assert_false(separate.duplicate)
-    try batch(db, router, separate.thread_id) catch {
-      @orchestration.InactiveThread => ()
-      err => raise err
-    } noraise {
-      _ => fail("cross-Channel Eval")
-    }
-    let candidate = batch(db, foreign, separate.thread_id)
+    assert_true(
+      @orchestration.begin_eval(db, router, policy_version="v1") is None,
+    )
+    let candidate = batch(db, foreign)
     try
       @orchestration.route(
         db,
         foreign,
         eval_id=candidate.id,
+        trigger_id=separate.trigger_id,
         Attach(ticket_id~),
       )
     catch {
@@ -215,59 +344,45 @@ async test "routing checks Channel ownership, rolls back invalid targets and sto
         db,
         foreign,
         eval_id=candidate.id,
+        trigger_id=separate.trigger_id,
         Ignore(reason="not ours"),
       ),
     )
-    let attach = batch(db, router, request(db, source_id, "b").thread_id)
-    ignore(
-      @orchestration.route(db, router, eval_id=attach.id, Attach(ticket_id~)),
-    )
-    let stop = batch(db, router, request(db, source_id, "c").thread_id)
+    let b = request(db, source, "two")
+    let c = request(db, source, "three")
+    let work = batch(db, router)
     ignore(
       @orchestration.route(
         db,
         router,
-        eval_id=stop.id,
+        eval_id=work.id,
+        trigger_id=b.trigger_id,
+        Attach(ticket_id~),
+      ),
+    )
+    ignore(
+      @orchestration.route(
+        db,
+        router,
+        eval_id=work.id,
+        trigger_id=c.trigger_id,
         Stop(ticket_id~, reason="cancelled"),
       ),
     )
+    @orchestration.finish_eval(db, router, work.id)
     let sql =
-      #|SELECT count(*) FROM tickets t JOIN assignments a ON a.ticket_id = t.id
-      #|JOIN inputs i ON i.ticket_id = t.id
-      #|WHERE t.id = $1 AND t.outcome = 'stopped' AND a.state = 'ended'
+      #|SELECT count(*) FROM tickets t JOIN assignments a ON a.ticket_id=t.id JOIN inputs i ON i.ticket_id=t.id
+      #|WHERE t.id=$1 AND t.outcome='stopped' AND a.state='ended'
     assert_eq((db.query_one(sql, params=[ticket_id]).get(0) : Int64), 2)
-    let later = @orchestration.ingest(
-      db,
-      source_id~,
-      thread_key="b",
-      event_key="bot",
-      content="note",
-      is_human=false,
-      addressed=Some(Direct),
-    )
-    assert_eq(later.inputs_created, 0)
-    let inferred = batch(db, router, later.thread_id)
-    assert_true(inferred.strength is Inferred)
-    try
-      @orchestration.route(
-        db,
-        router,
-        eval_id=inferred.id,
-        Accept(title="Bot", acknowledgement=None),
-      )
-    catch {
-      @orchestration.AssessmentRequired => ()
-      err => raise err
-    } noraise {
-      _ => fail("bot authorized work")
-    }
-    ignore(
-      @orchestration.route(
-        db,
-        router,
-        eval_id=inferred.id,
-        Ignore(reason="bot"),
-      ),
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT count(*) FROM thread_subscriptions WHERE ticket_id=$1",
+          params=[ticket_id],
+        )
+        .get(0) : Int64),
+      2,
     )
   })
 }
@@ -276,14 +391,9 @@ async test "routing checks Channel ownership, rolls back invalid targets and sto
 async test "policy changes and Router replacement requeue work; only one concurrent route wins" {
   with_channel((db, router, source_id) => {
     let first = request(db, source_id, "one")
-    let original = batch(db, router, first.thread_id)
+    let original = batch(db, router)
     let begin_v2 = async fn(owner : @orchestration.Router) {
-      @orchestration.begin_eval(
-        db,
-        owner,
-        thread_id=first.thread_id,
-        policy_version="v2",
-      ).unwrap()
+      @orchestration.begin_eval(db, owner, policy_version="v2").unwrap()
     }
     let revised = begin_v2(router)
     assert_not_eq(original.id, revised.id)
@@ -292,6 +402,7 @@ async test "policy changes and Router replacement requeue work; only one concurr
         db,
         router,
         eval_id=original.id,
+        trigger_id=first.trigger_id,
         Ignore(reason="stale"),
       )
     catch {
@@ -308,13 +419,14 @@ async test "policy changes and Router replacement requeue work; only one concurr
     let replacement = @orchestration.ensure_router(db, router.channel_id)
     let current = begin_v2(replacement)
     assert_not_eq(current.id, revised.id)
-    assert_eq(current.primary_trigger_id, first.trigger_id)
+    assert_eq(current.triggers[0].id, first.trigger_id)
     let accept = async fn() {
       try
         @orchestration.route(
           db,
           replacement,
           eval_id=current.id,
+          trigger_id=first.trigger_id,
           Accept(title="Job", acknowledgement=None),
         )
       catch {

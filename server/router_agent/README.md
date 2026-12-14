@@ -8,6 +8,6 @@ Install the workspace dependencies with `pnpm install --frozen-lockfile`. Make N
 
 ## Asking DS for help
 
-Send a message such as `@ds investigate the failed deployment`. When DS accepts it, look for a reply in the thread and a Ticket in the Channel. Continue the discussion in that thread to supply more context. To stop a Ticket, start a new message mentioning DS and clearly identify the work to stop.
+Send a message such as `@ds investigate the failed deployment`. When DS accepts it, look for a reply in the thread. Continue the discussion in that thread to supply more context. To stop the investigation, reply with `@ds stop investigating the deployment`.
 
 Enable [Devin Cloud](../workers/devin_cloud/README.md) for execution. Until a worker is available, accepted work stays pending.

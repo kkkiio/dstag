@@ -6,7 +6,7 @@ pub(all) struct Queues {
 }
 
 ///|
-/// A wakeup for one Thread. The database owns the pending batch.
+/// A wakeup for one Channel. The database owns the pending batch.
 pub let evaluate : @tasks.Task[Int64] = {
   name: "router.evaluate",
   max_attempts: 8,

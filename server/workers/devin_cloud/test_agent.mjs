@@ -31,6 +31,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.equal(params.sessionId, sessionId)
       assert.ok(configured || loaded)
       const job = JSON.parse(params.prompt[0].text.split("\n").at(-1))
+      if (job.mandate === "@ds investigate") {
+        send({ id, error: { code: -32000, message: "Private diagnostic" } })
+        continue
+      }
       assert.equal(job.mandate, "@ds fix the redirect")
       assert.equal(job.inputs.length, 1)
       assert.equal(

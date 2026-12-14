@@ -9,12 +9,11 @@ pub(all) struct IntakeResult {
   trigger_id : Int64
   thread_id : Int64
   duplicate : Bool
-  inputs_created : Int32
 }
 
 ///|
 /// Records one admitted Trigger on its primary Thread. `event_key` must be
-/// stable within the Source. Retries return the original IDs without fanout.
+/// stable within the Source. Retries return the original IDs without scheduling another wakeup.
 /// `occurred_at` is an ISO timestamp; omission uses the database clock.
 pub async fn ingest(
   db : @database.DB,
@@ -39,9 +38,10 @@ pub async fn ingest(
   }
   db.with_transaction(tx => {
     let insert =
-      #|INSERT INTO triggers (source_id, alias, actor, is_human, addressed,
+      #|INSERT INTO triggers (channel_id, kind, source_id, alias, actor, is_human, addressed,
       #|                      occurred_at, content_snapshot, meta)
-      #|VALUES ($1, $2, $3, $4, $5, COALESCE($6::text::timestamptz, now()), $7, $8::text::jsonb)
+      #|SELECT channel_id,'source_event',id,$2,$3,$4,$5,COALESCE($6::text::timestamptz,now()),$7,$8::text::jsonb
+      #|FROM sources WHERE id=$1
       #|ON CONFLICT (alias) DO NOTHING RETURNING id
     let row = tx.query_opt(insert, params=[
       source_id,
@@ -63,7 +63,6 @@ pub async fn ingest(
         trigger_id: previous.get(0),
         thread_id: previous.get(1),
         duplicate: true,
-        inputs_created: 0,
       }
     }
     let trigger_id : Int64 = row.get(0)
@@ -85,51 +84,56 @@ pub async fn ingest(
         params=[trigger_id, thread_id],
       ),
     )
-    let inputs_created = fanout(tx, thread_id, Some(trigger_id), queues~)
-    if queues is Some(q) &&
-      inputs_created == 0 &&
-      is_human &&
-      addressed is Some(_) {
-      ignore(@jobs.evaluate.enqueue(q.router, tx, args=thread_id))
+    let explicit = is_human && addressed is Some(_)
+    let schedule =
+      #|WITH target AS (
+      #| SELECT t.id,t.channel_id,
+      #| CASE WHEN $3 THEN clock_timestamp()
+      #| WHEN th.muted_until > now() THEN NULL
+      #| WHEN EXISTS (SELECT 1 FROM thread_subscriptions sub JOIN tickets k ON k.id=sub.ticket_id
+      #|   WHERE sub.thread_id=th.id AND sub.dropped_at IS NULL AND k.status='open')
+      #| OR EXISTS (SELECT 1 FROM trigger_threads tt JOIN triggers prev ON prev.id=tt.trigger_id
+      #|   WHERE tt.thread_id=th.id AND prev.id<>t.id AND prev.addressed IS NOT NULL AND prev.is_human
+      #|   AND prev.available_at IS NOT NULL AND NOT EXISTS (
+      #|     SELECT 1 FROM eval_triggers et JOIN evals e ON et.eval_id=e.id
+      #|     WHERE et.trigger_id=prev.id AND et.requeued_at IS NULL AND e.status<>'active'))
+      #| THEN coalesce((
+      #|   SELECT min(prev.available_at) FROM trigger_threads tt JOIN triggers prev ON prev.id=tt.trigger_id
+      #|   WHERE tt.thread_id=th.id AND tt.is_primary AND prev.available_at>clock_timestamp()
+      #| ),clock_timestamp()+interval '3 seconds') END AS due
+      #| FROM triggers t JOIN threads th ON th.id=$2 JOIN channels c ON c.id=t.channel_id
+      #| WHERE t.id=$1 AND COALESCE((c.config->>'router_enabled')::boolean,true)
+      #|)
+      #|UPDATE triggers t SET available_at=target.due FROM target WHERE t.id=target.id AND target.due IS NOT NULL
+      #|RETURNING t.channel_id,ceil(extract(epoch from t.available_at)*1000)::bigint
+    if explicit {
+      let flush =
+        #|UPDATE triggers t SET available_at=clock_timestamp() FROM trigger_threads tt
+        #|WHERE tt.trigger_id=t.id AND tt.thread_id=$1 AND tt.is_primary AND t.available_at>clock_timestamp()
+      ignore(tx.execute(flush, params=[thread_id]))
+      ignore(
+        tx.execute("UPDATE threads SET muted_until=NULL WHERE id=$1", params=[
+          thread_id,
+        ]),
+      )
     }
-    { trigger_id, thread_id, duplicate: false, inputs_created, }
+    if tx.query_opt(schedule, params=[trigger_id, thread_id, explicit])
+      is Some(wake) &&
+      queues is Some(q) {
+      let channel : Int64 = wake.get(0)
+      if explicit {
+        ignore(@jobs.evaluate.enqueue(q.router, tx, args=channel))
+      } else {
+        ignore(
+          @jobs.evaluate.enqueue(
+            q.router,
+            tx,
+            args=channel,
+            run_after=(wake.get(1) : Int64),
+          ),
+        )
+      }
+    }
+    { trigger_id, thread_id, duplicate: false, }
   })
-}
-
-///|
-async fn fanout(
-  tx : @database.Transaction,
-  thread_id : Int64,
-  trigger_id : Int64?,
-  queues~ : @jobs.Queues? = None,
-) -> Int32 {
-  let sql =
-    #|WITH subscribers AS (
-    #|  SELECT t.id, sub.is_context FROM thread_subscriptions sub
-    #|  JOIN tickets t ON t.id = sub.ticket_id
-    #|  JOIN threads th ON th.id = sub.thread_id
-    #|  JOIN sources s ON s.id = th.source_id AND s.channel_id = t.channel_id
-    #|  WHERE sub.thread_id = $1 AND sub.dropped_at IS NULL AND t.status = 'open'
-    #|  ORDER BY t.id FOR SHARE OF t
-    #|)
-    #|INSERT INTO inputs (ticket_id, kind, trigger_id, is_human, is_context)
-    #|SELECT sub.id, 'trigger', tr.id, tr.is_human, sub.is_context
-    #|FROM subscribers sub CROSS JOIN trigger_threads tt
-    #|JOIN triggers tr ON tr.id = tt.trigger_id
-    #|WHERE tt.thread_id = $1 AND tt.is_primary
-    #|  AND ($2::bigint IS NULL OR tr.id = $2)
-    #|  AND NOT EXISTS (SELECT 1 FROM eval_triggers et WHERE et.trigger_id = tr.id AND et.requeued_at IS NULL)
-    #|  AND NOT EXISTS (SELECT 1 FROM inputs i WHERE i.trigger_id = tr.id AND i.kind = 'trigger')
-    #|ORDER BY tr.occurred_at, tr.id, sub.id RETURNING ticket_id
-  let rows = tx.query_all(sql, params=[thread_id, trigger_id])
-  if queues is Some(q) {
-    let tickets : Set[Int64] = Set([])
-    for row in rows {
-      tickets.insert(row.get(0))
-    }
-    for ticket in tickets {
-      ignore(@jobs.dispatch.enqueue(q.worker, tx, args=ticket))
-    }
-  }
-  rows.length()
 }

@@ -47,16 +47,36 @@ fn action(args : Json) -> @orchestration.RouteAction raise {
       Attach(ticket_id=@string.parse_int64(id))
     { "action": "stop", "ticket_id": String(id), "reason": String(reason), .. } =>
       Stop(ticket_id=@string.parse_int64(id), reason~)
+    { "action": "mute", "seconds": Number(seconds, ..), .. } =>
+      Mute(seconds=seconds.to_int())
     _ =>
       fail(
-        "Expected accept with title and acknowledgement, attach with ticket_id, ignore with reason, or stop with ticket_id and reason",
+        "Expected accept with title and acknowledgement, attach with ticket_id, ignore with reason, stop with ticket_id and a user-facing confirmation as reason, or mute with seconds",
       )
   }
 }
 
 ///|
-/// Bind routing capabilities to a single live Eval and its Channel.
-/// A routing decision or direct answer consumes that Eval atomically.
+fn selected(
+  batch : @orchestration.Eval,
+  args : Json,
+) -> @orchestration.Trigger raise {
+  if args is { "trigger_id": String(value), .. } {
+    let id = @string.parse_int64(value)
+    for t in batch.triggers {
+      if t.id == id {
+        return t
+      }
+    }
+    fail("Select a Trigger in this Eval")
+  }
+  guard batch.triggers is [t] else { fail("Specify trigger_id for this batch") }
+  t
+}
+
+///|
+/// Bind read and decision tools to a frozen Channel batch. Each action selects
+/// its own Trigger, which also determines the reply destination and authority.
 pub fn for_eval(
   db : @database.DB,
   queues : @jobs.Queues,
@@ -64,12 +84,25 @@ pub fn for_eval(
   batch : @orchestration.Eval,
 ) -> Array[@tools.ToolDefinition] {
   let string : Json = { "type": "string" }
-  let commit = async fn(choice : @orchestration.RouteAction) -> Json {
+  let commit = async fn(
+    args : Json,
+    choice : @orchestration.RouteAction,
+  ) -> Json {
+    let trigger = selected(batch, args)
+    let evidence = []
+    if args is { "evidence": Array(ids), .. } {
+      for id in ids {
+        guard id is String(value) else { fail("Expected Trigger IDs") }
+        evidence.push(@string.parse_int64(value))
+      }
+    }
     let result = @orchestration.route(
       db,
       router,
       eval_id=batch.id,
+      trigger_id=trigger.id,
       choice,
+      evidence~,
       queues=Some(queues),
     )
     {
@@ -77,55 +110,67 @@ pub fn for_eval(
       "ticket_id": result.ticket_id.map(id => id.to_string()),
     }
   }
+  let ids : Json = { "type": "array", "items": string }
   [
     tool(
       "orchestrator_read",
-      "Read recent messages on this Thread and open Tickets in this Channel.",
-      {},
+      "Read history and open Channel Tickets for a trigger_id. linked means that Ticket follows the Thread.",
+      { "trigger_id": string },
       [],
-      _ => {
+      args => {
+        let event = selected(batch, args)
         let tickets =
-          #|SELECT json_build_object('id',id::text,'title',title) FROM tickets
-          #|WHERE channel_id=$1 AND status='open' ORDER BY updated_at DESC LIMIT 40
+          #|SELECT json_build_object('id',t.id::text,'title',t.title,'scope',m.scope,
+          #| 'linked',EXISTS(SELECT 1 FROM thread_subscriptions s WHERE s.ticket_id=t.id AND s.thread_id=$2 AND s.dropped_at IS NULL))
+          #|FROM tickets t JOIN mandates m ON m.id=t.mandate_id
+          #|WHERE t.channel_id=$1 AND t.status='open' ORDER BY t.updated_at DESC LIMIT 40
         let history =
           #|SELECT json_build_object('id',t.id::text,'text',t.content_snapshot,'actor',t.actor)
           #|FROM triggers t JOIN trigger_threads tt ON tt.trigger_id=t.id
-          #|WHERE tt.thread_id=$1 ORDER BY t.occurred_at DESC,t.id DESC LIMIT 32
+          #|WHERE tt.thread_id=$1 AND t.channel_id=$2 ORDER BY t.occurred_at DESC,t.id DESC LIMIT 32
         let open : Array[Json] = db
-          .query_all(tickets, params=[router.channel_id])
+          .query_all(tickets, params=[router.channel_id, event.thread_id])
           .map(row => row.get(0))
         let messages : Array[Json] = db
-          .query_all(history, params=[batch.thread_id])
+          .query_all(history, params=[event.thread_id, router.channel_id])
           .map(row => row.get(0))
-        { "tickets": open, "thread": messages }
+        {
+          "tickets": open,
+          "thread": messages,
+          "trigger_id": event.id.to_string(),
+          "text": event.content,
+        }
       },
     ),
     tool(
       "orchestrator_route",
-      "Record one decision. Accept requires a title and a short user-facing acknowledgement. Attach or stop requires ticket_id. Ignore or stop requires reason.",
+      "Decide one trigger_id. Accept needs title and acknowledgement. Attach continues an existing ticket_id. Stop needs ticket_id and a user-facing confirmation in reason. Ignore needs reason. Mute ordinary discussion for 1-86400 seconds. Optional evidence IDs cite other events without deciding them.",
       {
         "action": {
           "type": "string",
-          "enum": ["accept", "attach", "ignore", "stop"],
+          "enum": ["accept", "attach", "ignore", "stop", "mute"],
         },
+        "trigger_id": string,
+        "evidence": ids,
         "title": string,
         "acknowledgement": string,
         "reason": string,
         "ticket_id": string,
+        "seconds": { "type": "integer" },
       },
       ["action"],
-      args => commit(action(args)),
+      args => commit(args, action(args)),
     ),
     tool(
       "orchestrator_reply",
-      "Answer a direct question in the current thread and close this Eval without creating work.",
-      { "text": string },
+      "Send a DS reply in the source conversation for trigger_id, including a Worker's result. Optional evidence IDs cite other events.",
+      { "trigger_id": string, "text": string, "evidence": ids },
       ["text"],
       args => {
         guard args is { "text": String(text), .. } else {
           fail("Expected text")
         }
-        commit(Reply(text~))
+        commit(args, Reply(text~))
       },
     ),
   ]

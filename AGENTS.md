@@ -48,14 +48,14 @@ For membership and event flow, see [dschat](server/dschat/README.md). For routin
 
 - **Channel** — The collaboration and authorization scope for people, Sources, model settings, Tickets and Memory, not an external chat room.
 - **Thread** — A source-native, time-ordered consistency boundary grouping related Triggers.
-- **Trigger** — An immutable raw event produced by a Source; _Avoid_: message, delivery.
+- **Trigger** — An event in a Channel, including Source activity and Worker outcomes.
 - **Input** — A typed piece of context delivered to a Ticket.
-- **Eval** — A judgment process over a batch of Triggers on a Thread.
-- **Decision** — The recorded outcome of an Eval.
+- **Eval** — A frozen batch of Channel Triggers evaluated in one Router turn.
+- **Decision** — A recorded action or disposition for one primary Trigger in an Eval. Optional Triggers may have no Decision.
 - **Mandate** — The immutable authorization under which a Ticket may be executed.
 - **Ticket** — A unit of authorized work whose state is independent of any particular agent session.
 - **Assignment** — One binding of a Ticket to a worker AgentSession or execution attempt.
-- **Subscription** — A many-to-many routing relation between Tickets and Threads.
+- **Subscription** — A many-to-many association between Tickets and Threads that helps the Router identify related work. Only the Router delegates Inputs.
 - **AgentSession** — A concrete agent run session binding one continuous context/journal, with a lifecycle that can start, resume, and end. Crash recovery resumes the same AgentSession; a deliberate ContextReset creates a new one.
 - **FilterPolicy** — A source-scoped deterministic rule that filters or admits incoming Triggers before semantic evaluation.
 - **Outbox** — The durable queue for Router-generated replies to external Sources.

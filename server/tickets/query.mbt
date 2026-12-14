@@ -7,8 +7,8 @@ pub async fn list(
 ) -> Array[Json] {
   let sql =
     #|SELECT json_build_object('id',t.id::text,'title',t.title,'status',t.status,
-    #| 'outcome',t.outcome,'updated',greatest(t.updated_at,a.reported_at,a.started_at,a.created_at),
-    #| 'state',a.state,'report',a.report_state,'worker',s.alias,'source',src.name)
+    #| 'outcome',t.outcome,'updated',greatest(t.updated_at,a.idle_at,a.started_at,a.created_at),
+    #| 'state',a.state,'report',CASE WHEN a.delivery_error IS NOT NULL THEN 'failed' WHEN a.idle_at IS NOT NULL THEN 'ready' END,'worker',s.alias,'source',src.name)
     #|FROM tickets t JOIN threads th ON th.id=t.origin_thread_id
     #|JOIN sources src ON src.id=th.source_id AND src.channel_id=t.channel_id
     #|LEFT JOIN LATERAL (SELECT * FROM assignments WHERE ticket_id=t.id ORDER BY id DESC LIMIT 1) a ON true
@@ -30,8 +30,8 @@ pub async fn detail(
     #| 'created',t.created_at,'ended',t.ended_at,'reason',t.end_reason,
     #| 'strength',m.strength,'outcome',t.outcome,'source',src.name,
     #| 'assignments',COALESCE((SELECT json_agg(json_build_object(
-    #|   'id',a.id::text,'worker',s.alias,'state',a.state,'report',a.report_state,
-    #|   'summary',a.report_summary,'created',a.created_at,'started',a.started_at,'ended',a.ended_at
+    #|   'id',a.id::text,'worker',s.alias,'state',a.state,'report',CASE WHEN a.delivery_error IS NOT NULL THEN 'failed' WHEN a.idle_at IS NOT NULL THEN 'ready' END,
+    #|   'summary',(SELECT content_snapshot FROM triggers WHERE assignment_id=a.id AND kind='worker_response' ORDER BY id DESC LIMIT 1),'created',a.created_at,'started',a.started_at,'ended',a.ended_at
     #| ) ORDER BY a.id DESC) FROM assignments a
     #| LEFT JOIN agent_sessions s ON s.id=a.agent_session_id AND s.channel_id=t.channel_id
     #| WHERE a.ticket_id=t.id),'[]'::json))
