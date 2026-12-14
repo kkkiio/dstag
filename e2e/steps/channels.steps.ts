@@ -19,6 +19,7 @@ When(
   async (name: string, other: string) => {
     const { page } = actor(name)
     await page.getByTitle("Channel settings").click()
+    await page.getByRole("tab", { name: "Members" }).click()
     await page
       .getByLabel("Existing account email")
       .fill(actor(other).account.email)

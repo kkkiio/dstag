@@ -24,7 +24,10 @@ import {
   X
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Textarea } from "@/components/ui/textarea"
+import {
+  ChannelSettings,
+  type SettingsPatch
+} from "@/components/channel-settings"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import {
   request,
@@ -60,88 +63,6 @@ function ChannelPurpose({ text }: { text: string }) {
         className={`mt-0.5 shrink-0 ${expanded ? "rotate-180" : ""}`}
       />
     </button>
-  )
-}
-
-function ChannelSettings({
-  channel,
-  router
-}: {
-  channel: Channel
-  router: Viewer["router"]
-}) {
-  return (
-    <div className="ds-preferences">
-      <label>
-        Channel purpose
-        <Textarea
-          className="mt-2 min-h-16 max-h-48 resize-y font-normal"
-          name="purpose"
-          rows={2}
-          maxLength={1000}
-          defaultValue={channel.purpose}
-          placeholder="What is this channel for?"
-        />
-        <small className="block mt-1 font-normal text-muted-foreground">
-          Shared with channel members and agents.
-        </small>
-      </label>
-      <label className="ds-option">
-        <input
-          type="checkbox"
-          name="routerEnabled"
-          defaultChecked={channel.routerEnabled}
-        />
-        <span>
-          Enable {router.label} router
-          <small>
-            Let {router.label} respond when someone mentions @{router.handle}.
-          </small>
-        </span>
-      </label>
-      <label>
-        Channel prompt
-        <Textarea
-          className="mt-2 min-h-28 max-h-64 resize-y font-normal"
-          name="routerPrompt"
-          rows={3}
-          maxLength={8000}
-          defaultValue={channel.routerPrompt ?? ""}
-          placeholder={`How should ${router.label} respond in this channel?`}
-        />
-      </label>
-      <fieldset>
-        <legend>Progress details</legend>
-        <label className="ds-option">
-          <input
-            type="radio"
-            name="progress"
-            value="hidden"
-            defaultChecked={!channel.showProgress}
-          />
-          Hidden
-        </label>
-        <label className="ds-option">
-          <input
-            type="radio"
-            name="progress"
-            value="threads"
-            defaultChecked={channel.showProgress}
-          />
-          Show concise details in threads
-        </label>
-      </fieldset>
-      <label className="ds-option">
-        <input
-          type="checkbox"
-          name="inspect"
-          defaultChecked={channel.inspect}
-        />
-        <span>
-          Inspect<small>Show the Tickets tab to channel members.</small>
-        </span>
-      </label>
-    </div>
   )
 }
 
@@ -381,44 +302,32 @@ export function App() {
     ["owner", "admin"].includes(channel.role)
   const closeSettings = () => navigate(`/channels/${channel.id}`, true)
 
+  async function saveSetting(patch: SettingsPatch) {
+    if (pending) return false
+    setPending(true)
+    setIssue("")
+    try {
+      await request(`channels/${channel.id}/settings`, patch)
+      await reload()
+      if (patch.inspect === false) setTickets(false)
+      return true
+    } catch (error) {
+      setIssue((error as Error).message)
+      return false
+    } finally {
+      setPending(false)
+    }
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setPending(true)
     try {
-      const data = new FormData(e.currentTarget)
-      if (settings && !modal) {
-        const inspect = data.has("inspect")
-        const values = {
-          inspect,
-          purpose: String(data.get("purpose") ?? "").trim(),
-          routerEnabled: data.has("routerEnabled"),
-          routerPrompt: String(data.get("routerPrompt") ?? ""),
-          showProgress: data.get("progress") === "threads"
-        }
-        const changes = Object.entries(values).filter(
-          ([key, value]) => channel[key as keyof typeof values] !== value
-        )
-        const workers = Object.fromEntries(
-          channel.workers.flatMap(({ id, enabled }) => {
-            const checked = data.has("worker:" + id)
-            return checked === enabled ? [] : [[id, checked]]
-          })
-        )
-        const patch: Record<string, unknown> = Object.fromEntries(changes)
-        if (Object.keys(workers).length) patch.workers = workers
-        if (Object.keys(patch).length)
-          await request(`channels/${channel.id}/settings`, patch)
-        await reload()
-        if (!inspect) setTickets(false)
-        closeSettings()
-      } else {
-        const result = await request<{ id: string }>(
-          "channels",
-          Object.fromEntries(data)
-        )
-        await reload()
-        select(result.id)
-      }
+      const result = await request<{ id: string }>(
+        "channels",
+        Object.fromEntries(new FormData(e.currentTarget))
+      )
+      await reload()
+      select(result.id)
       setModal(null)
     } catch (e) {
       setIssue((e as Error).message)
@@ -460,13 +369,23 @@ export function App() {
         <button
           type="button"
           className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground max-w-[45%]"
+          aria-label={`Back to #${channel.name}`}
+          disabled={pending}
           onClick={closeSettings}
         >
           <ArrowLeft size={16} className="shrink-0" />{" "}
-          <span className="truncate">Back to #{channel.name}</span>
+          <span className="truncate max-[440px]:hidden">
+            Back to #{channel.name}
+          </span>
         </button>
       </header>
-      <div className="ds-settings-content">
+      <ChannelSettings
+        channel={channel}
+        router={viewer.router}
+        save={saveSetting}
+        issue={issue}
+        pending={pending}
+      >
         <section className="mt-6">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <Users size={16} />
@@ -490,41 +409,7 @@ export function App() {
             </Button>
           </form>
         </section>
-        <form onSubmit={submit}>
-          <ChannelSettings channel={channel} router={viewer.router} />
-          {channel.workers.length > 0 && (
-            <section className="ds-preferences">
-              <h2 className="pt-5">Workers</h2>
-              {channel.workers.map(({ id, description, enabled }) => (
-                <label className="ds-option" key={id}>
-                  <input
-                    type="checkbox"
-                    name={"worker:" + id}
-                    defaultChecked={enabled}
-                  />
-                  <span>
-                    {id}
-                    <small>{description}</small>
-                  </span>
-                </label>
-              ))}
-            </section>
-          )}
-          {issue && <p role="alert">{issue}</p>}
-          <div className="ds-row justify-end border-t pt-5">
-            <Button variant="outline" type="button" onClick={closeSettings}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              className="bg-[#007a5a] text-white hover:bg-[#006449]"
-              disabled={pending}
-            >
-              {pending ? "Saving…" : "Save settings"}
-            </Button>
-          </div>
-        </form>
-      </div>
+      </ChannelSettings>
     </section>
   )
   const create = () => {

@@ -185,7 +185,8 @@
   font-size: 14px;
   color: var(--quiet);
 }
-.ds-tabs button[aria-current="true"] {
+.ds-tabs button[aria-current="true"],
+.ds-tabs button[data-state="active"] {
   border-color: var(--pine);
   color: var(--ink);
   font-weight: 650;
@@ -440,11 +441,18 @@ form .ds-primary {
 .ds-settings-content {
   width: min(100%, 800px);
   margin: 0 auto;
-  padding: 4px 24px 40px;
+  padding: 8px clamp(14px, 3vw, 24px) 40px;
 }
-.ds-preferences {
-  margin-top: 20px;
-  border-top: 1px solid var(--line);
+.ds-settings-content .ds-tabs {
+  padding: 0;
+  gap: clamp(12px, 4vw, 24px);
+  overflow-x: auto;
+}
+.ds-settings-content [role="tabpanel"][data-state="inactive"] {
+  display: none;
+}
+.ds-preferences section {
+  border-bottom: 1px solid var(--line);
 }
 .ds-preferences .ds-option:has(input[type="checkbox"]) {
   justify-content: space-between;

@@ -28,7 +28,7 @@ Feature: Asking DS for help
   Scenario: Following a request through to completion
     Given Alice opens Channel settings
     And Alice chooses to see progress in threads
-    And Alice saves the settings
+    And Alice returns to Chat from settings
     When Alice posts "@ds summarize this discussion"
     And Alice opens the thread for "@ds summarize this discussion"
     Then Alice reads a reply from DS in the thread

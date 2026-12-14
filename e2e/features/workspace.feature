@@ -47,7 +47,7 @@ Feature: Private Channels
     And Alice opens Tickets
     And Alice opens Channel settings
     And Alice turns off Inspect
-    And Alice saves the settings
+    And Alice returns to Chat from settings
     Then Alice is in Chat in "planning"
     And Alice sees no Tickets tab
     When Bob reloads the workspace

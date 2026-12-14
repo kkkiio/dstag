@@ -13,10 +13,10 @@ Feature: Choosing how DS participates in a Channel
   Scenario: Changing whether DS responds preserves other choices
     Given Alice sets the Channel instruction to "Keep replies brief"
     And Alice chooses to see progress in threads
-    And Alice saves the settings
+    And Alice returns to Chat from settings
     When Alice opens Channel settings
     And Alice turns off DS requests
-    And Alice saves the settings
+    And Alice returns to Chat from settings
     And Alice reloads the workspace
     And Alice opens Channel settings
     Then Alice sees that DS requests are off
@@ -25,16 +25,16 @@ Feature: Choosing how DS participates in a Channel
 
   Scenario: Cancelling an edit keeps the saved instruction
     Given Alice sets the Channel instruction to "Reply in French"
-    And Alice saves the settings
+    And Alice returns to Chat from settings
     When Alice opens Channel settings
-    And Alice sets the Channel instruction to "Reply in Spanish"
+    And Alice drafts the Channel instruction "Reply in Spanish"
     And Alice cancels the changes
     And Alice opens Channel settings
     Then Alice sees the Channel instruction "Reply in French"
 
   Scenario: A mention stays in Chat when DS requests are off
     Given Alice turns off DS requests
-    And Alice saves the settings
+    And Alice returns to Chat from settings
     When Alice posts "@ds investigate the failed deployment"
     And Alice opens the thread for "@ds investigate the failed deployment"
     Then Alice receives no reply
@@ -44,7 +44,7 @@ Feature: Choosing how DS participates in a Channel
 
   Scenario: DS follows the Channel's instructions
     Given Alice sets the Channel instruction to "Begin every reply with Ops:"
-    And Alice saves the settings
+    And Alice returns to Chat from settings
     When Alice posts "@ds summarize this discussion"
     And Alice opens the thread for "@ds summarize this discussion"
     Then Alice reads a reply from DS starting with "Ops:"
@@ -52,7 +52,7 @@ Feature: Choosing how DS participates in a Channel
   Scenario: Sharing the Channel purpose with teammates
     Given Bob signs in
     And Alice sets the Channel purpose to "Plan releases and coordinate deployments. Share the rollout schedule, who is on call, and the checks needed before each change goes live."
-    And Alice saves the settings
+    And Alice returns to Chat from settings
     And Alice adds Bob to the Channel
     When Bob reloads the workspace
     Then Bob sees the Channel purpose "Plan releases and coordinate deployments. Share the rollout schedule, who is on call, and the checks needed before each change goes live."
@@ -62,18 +62,27 @@ Feature: Choosing how DS participates in a Channel
   Scenario: Clearing the purpose keeps the Channel instruction
     Given Alice sets the Channel purpose to "Prepare the launch"
     And Alice sets the Channel instruction to "Keep replies brief"
-    And Alice saves the settings
+    And Alice returns to Chat from settings
     When Alice opens Channel settings
     And Alice sets the Channel purpose to ""
-    And Alice saves the settings
+    And Alice returns to Chat from settings
     And Alice reloads the workspace
     Then Alice sees no Channel purpose
     When Alice opens Channel settings
     Then Alice sees the Channel instruction "Keep replies brief"
 
   Scenario: Switching Channels from settings
-    Given Alice cancels the changes
+    Given Alice returns to Chat from settings
     And Alice creates the Channel "general"
     When Alice opens Channel settings
     And Alice switches to "operations"
     Then Alice is in Chat in "operations"
+
+  Scenario: Saving a purpose while drafting an instruction
+    Given Alice drafts the Channel instruction "Reply in Spanish"
+    When Alice sets the Channel purpose to "Coordinate incident response"
+    Then Alice can continue editing the instruction "Reply in Spanish"
+    When Alice reloads the workspace
+    Then Alice sees the Channel instruction ""
+    When Alice returns to Chat from settings
+    Then Alice sees the Channel purpose "Coordinate incident response"
