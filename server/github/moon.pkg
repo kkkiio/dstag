@@ -1,0 +1,24 @@
+import {
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/semaphore",
+  "mizchi/github/client",
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "library")
+
+options(
+  "native-stub": [ "sign.c" ],
+  link: {
+    "native": {
+      "stub-cc-flags": "-I/opt/homebrew/opt/openssl@3/include -I/usr/local/opt/openssl@3/include",
+      "cc-link-flags": "-L/opt/homebrew/opt/openssl@3/lib -L/usr/local/opt/openssl@3/lib -lcrypto",
+    },
+  },
+)

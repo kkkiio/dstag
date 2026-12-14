@@ -10,3 +10,11 @@ import {
 supported_targets = "native"
 
 pkgtype(kind: "executable")
+
+options(
+  link: {
+    "native": {
+      "cc-link-flags": "-L/opt/homebrew/opt/openssl@3/lib -L/usr/local/opt/openssl@3/lib -lcrypto",
+    },
+  },
+)

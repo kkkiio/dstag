@@ -8,11 +8,19 @@ priv struct Definition {
   api_key_env : String
   system_prompt : String
   channels : Array[Int64]
+  github : @github.Grant?
+}
+
+///|
+#derive(FromJson)
+priv struct Integrations {
+  github : @github.App?
 }
 
 ///|
 #derive(FromJson)
 priv struct Deployment {
+  integrations : Integrations?
   environments : Map[String, Environment]
   workers : Map[String, Definition]
 }
@@ -25,7 +33,7 @@ pub async fn configure(
 ) -> Unit {
   let deployment : Deployment = match path {
     Some(file) => @json.from_json(@json.parse(@fs.read_file(file).text()))
-    None => { environments: Map([]), workers: Map([]), }
+    None => { integrations: None, environments: Map([]), workers: Map([]), }
   }
   let grants : Array[Json] = []
   for id, config in deployment.workers {
@@ -44,22 +52,35 @@ pub async fn configure(
     guard @env.get_env_var(config.api_key_env) is Some(key) && !key.is_empty() else {
       fail("Missing model credential for \{id}")
     }
-    agents[id] = Worker::{ db, env, config, key, }
+    let github = match config.github {
+      None => None
+      Some(grant) => {
+        guard deployment.integrations is Some({ github: Some(app), }) else {
+          fail("Missing GitHub App for worker " + id)
+        }
+        Some(@github.Access::new(app, grant))
+      }
+    }
+    agents[id] = Worker::{ db, env, config, key, github, }
+    let snapshot : Map[String, Json] = {
+      "environment": config.environment,
+      "host": env.host,
+      "port": env.port,
+      "username": env.username,
+      "cwd": env.cwd,
+      "model": config.model,
+      "thinking": config.thinking,
+      "system_prompt": config.system_prompt,
+    }
+    if github is Some(access) {
+      snapshot["github"] = access.snapshot()
+    }
     for channel in config.channels {
       grants.push({
         "channel_id": channel.to_string(),
         "worker_id": id,
         "description": config.description,
-        "snapshot": {
-          "environment": config.environment,
-          "host": env.host,
-          "port": env.port,
-          "username": env.username,
-          "cwd": env.cwd,
-          "model": config.model,
-          "thinking": config.thinking,
-          "system_prompt": config.system_prompt,
-        },
+        "snapshot": Json::object(snapshot),
       })
     }
   }

@@ -1,0 +1,42 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/github"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Access {
+  // private fields
+}
+pub fn Access::new(App, Grant) -> Self raise
+pub fn Access::snapshot(Self) -> @json.Json
+pub async fn Access::token(Self) -> String
+
+#derive(@json.FromJson)
+pub struct App {
+  app_id : String
+  private_key_file : String
+  installations : Map[String, Installation]
+}
+
+#derive(@json.FromJson, @json.ToJson)
+pub struct Grant {
+  installation : String
+  repositories : Array[String]
+  permissions : Map[String, String]
+}
+
+#derive(@json.FromJson)
+pub struct Installation {
+  id : String
+  owner : String
+}
+
+// Type aliases
+
+// Traits
