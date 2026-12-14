@@ -13,7 +13,7 @@ fmt:
 test: native-test e2e
 
 native-test:
-    cd server && moon test --target native -p '^KKKIIO/dstag/'
+    cd server && moon test --no-parallelize --target native -p '^KKKIIO/dstag/'
 
 e2e: build
     pnpm --dir e2e bdd

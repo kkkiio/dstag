@@ -30,7 +30,7 @@ jobs:
           moon update
           moon check --deny-warn
           moon fmt --check
-          moon test --target native -p '^KKKIIO/dstag/'
+          moon test --no-parallelize --target native -p '^KKKIIO/dstag/'
           moon build cmd/server --target native
       - name: Test Web and Chat
         run: |
