@@ -146,6 +146,15 @@ pub async fn app(
       res.send_json({ "ok": true })
     })
     ctx.get(
+      "/api/me/passkeys",
+      signed_in((_, user) => {
+        let sql =
+          #|SELECT json_build_object('createdAt',created_at,'lastUsedAt',NULLIF(last_used_at,0))
+          #|FROM credentials WHERE user_id=$1 AND kind='passkey' AND verified ORDER BY created_at DESC
+        Json::array(db.query_all(sql, params=[user]).map(row => row.get(0)))
+      }),
+    )
+    ctx.get(
       "/api/me",
       signed_in((_, user) => {
         guard db.query_opt("SELECT name,email FROM \"user\" WHERE id=$1", params=[

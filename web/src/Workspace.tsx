@@ -1,3 +1,4 @@
+import { AccountSettings } from "@/components/account-settings"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -10,7 +11,6 @@ import { EmailField } from "@/components/email-field"
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import {
   ArrowLeft,
-  KeyRound,
   ChevronDown,
   Hash,
   LogOut,
@@ -188,44 +188,14 @@ function Login({ reload }: { reload: () => Promise<void> }) {
   )
 }
 
-function PasskeyButton() {
-  const [pending, setPending] = useState(false)
-  const [message, setMessage] = useState("")
-  return (
-    <>
-      <DropdownMenuItem
-        disabled={pending}
-        onSelect={async (event) => {
-          event.preventDefault()
-          setMessage("")
-          setPending(true)
-          try {
-            await passkey("register")
-            setMessage("Passkey saved")
-          } catch (e) {
-            setMessage((e as Error).message)
-          } finally {
-            setPending(false)
-          }
-        }}
-      >
-        <KeyRound size={16} />
-        Add passkey
-      </DropdownMenuItem>
-      {message && (
-        <p role="status" className="px-2 py-1 text-xs">
-          {message}
-        </p>
-      )}
-    </>
-  )
-}
-
 export function App() {
   const [viewer, setViewer] = useState<Viewer | null>()
   const [path, setPath] = useState(location.pathname + location.search)
   const route = path.match(/^\/channels\/(\d+)(\/settings|\/search\?.*)?$/)
-  const selected = route?.[1]
+  const account = path.split("?")[0] === "/account"
+  const selected = account
+    ? new URLSearchParams(location.search).get("channel")
+    : route?.[1]
   useEffect(() => {
     const navigate = () => {
       setPath(location.pathname + location.search)
@@ -354,6 +324,13 @@ export function App() {
       setPending(false)
     }
   }
+  const accountPage = account && (
+    <AccountSettings
+      viewer={viewer}
+      back={() => navigate(channel ? `/channels/${channel.id}` : "/", true)}
+      openSidebar={() => setSidebar(true)}
+    />
+  )
   const settingsPage = settings && (
     <section className="ds-main ds-settings" key={channel.id}>
       <header className="ds-row ds-top">
@@ -438,7 +415,7 @@ export function App() {
             {viewer.channels.map((c) => (
               <button
                 key={c.id}
-                aria-current={c.id === channel?.id}
+                aria-current={!account && c.id === channel?.id}
                 onClick={() => select(c.id)}
               >
                 <Hash size={17} />
@@ -481,7 +458,18 @@ export function App() {
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              {viewer.passkeys && <PasskeyButton />}
+              <DropdownMenuItem
+                onSelect={() => {
+                  setSidebar(false)
+                  if (!account)
+                    navigate(
+                      channel ? `/account?channel=${channel.id}` : "/account"
+                    )
+                }}
+              >
+                <Settings size={17} />
+                Account settings
+              </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={() => {
                   void request("logout", {})
@@ -495,7 +483,7 @@ export function App() {
             </DropdownMenuContent>
           </DropdownMenu>
         </aside>
-        {settingsPage || (
+        {accountPage || settingsPage || (
           <section className="ds-main">
             {issue && !modal && <p role="alert">{issue}</p>}
             <header className="ds-row ds-top">
