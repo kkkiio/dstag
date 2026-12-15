@@ -21,7 +21,7 @@ Then(
     await expect(post.getByText(author, { exact: true })).toBeVisible({
       timeout: 9000
     })
-    await expect(post.getByText(text, { exact: true })).toBeVisible()
+    await expect(post.locator("p")).toHaveText(text)
   }
 )
 When("{word} searches for {string}", async (name: string, text: string) => {
@@ -94,4 +94,18 @@ When("{word} taps the {string} shortcut", (name: string, label: string) =>
 )
 Then("{word} is ready to dictate", (name: string) =>
   expect(actor(name).composer).toBeFocused()
+)
+
+Then(
+  "{word} hovers over {string} and sees {string} as {string}",
+  async (name: string, mention: string, label: string, role: string) => {
+    const page = actor(name).page
+    await page
+      .getByRole("article")
+      .getByRole("button", { name: mention, exact: true })
+      .hover()
+    const card = page.getByRole("dialog", { name: label, exact: true })
+    await expect(card.getByText(label, { exact: true })).toBeVisible()
+    await expect(card.getByText(role, { exact: true })).toBeVisible()
+  }
 )

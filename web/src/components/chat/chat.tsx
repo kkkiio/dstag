@@ -15,6 +15,7 @@ import {
   useFeed,
   type Channel
 } from "@/lib/channel-api"
+import { MessageText } from "./mentions"
 import { Composer } from "./composer"
 
 const progressStates = {
@@ -54,10 +55,12 @@ type Message = {
 type Props = { user: string; channel: Channel }
 
 function Entry({
+  members,
   item,
   open,
   react
 }: {
+  members: string[]
   item: Message
   open?: () => void
   react?: (emoji: string) => void
@@ -89,7 +92,7 @@ function Entry({
             })}
           </time>
         </div>
-        <p>{item.content}</p>
+        <MessageText text={item.content} members={members} />
         {item.reactions.map((r) => (
           <button
             key={r.emoji}
@@ -200,7 +203,7 @@ function Timeline({
         >
           {root ? (
             <div className="ds-root">
-              <Entry item={root} />
+              <Entry members={channel.members} item={root} />
               {channel.showProgress && root.progress && (
                 <AgentDetails state={root.progress} />
               )}
@@ -243,6 +246,7 @@ function Timeline({
                   <div className="ds-day">{day}</div>
                 )}
                 <Entry
+                  members={channel.members}
                   item={m}
                   open={root ? undefined : () => setThread(m.id)}
                   react={
@@ -355,7 +359,7 @@ export function SearchResults({
                   View thread
                 </button>
               </div>
-              <Entry item={m} open={() => open(m)} />
+              <Entry members={channel.members} item={m} open={() => open(m)} />
             </div>
           ))}
           {feed.more && (

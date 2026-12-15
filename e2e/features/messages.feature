@@ -78,3 +78,9 @@ Feature: Conversations
     When Alice continues typing "check the redirect"
     And Alice taps the "@ds" shortcut
     Then Alice's draft is "@ds check the redirect"
+
+  Scenario: Recognizing people and the agent in a message
+    When Alice posts "Hi @Alice, ask @ds!"
+    Then Alice sees Alice's message "Hi @Alice, ask @ds!"
+    And Alice hovers over "@Alice" and sees "Alice" as "Channel member"
+    And Alice hovers over "@ds" and sees "DS" as "Channel agent"

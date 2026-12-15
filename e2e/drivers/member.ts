@@ -45,7 +45,15 @@ export class Member {
     return this.page
       .getByRole("article")
       .filter({ has: this.page.getByTitle("Open thread") })
-      .filter({ has: this.page.getByText(text, { exact: true }) })
+      .filter({
+        has: this.page
+          .locator("p")
+          .filter({
+            hasText: new RegExp(
+              "^" + text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"
+            )
+          })
+      })
   }
   async send(text: string, reply = false) {
     const input = reply
