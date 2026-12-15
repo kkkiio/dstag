@@ -35,8 +35,8 @@ COPY --from=devin /opt/devin /opt/devin
 COPY --from=sandbox /app/node_modules /app/node_modules
 COPY --from=native /dstag /usr/local/bin/dstag
 COPY server/router_agent/sandbox.mjs router_agent/
-COPY migrations/dstag/schema.sql /app/migrations/dstag/
-COPY migrations/dschat/schema.sql /app/migrations/dschat/
+COPY migrations/dstag /app/migrations/dstag
+COPY migrations/dschat /app/migrations/dschat
 USER node
 EXPOSE 3000
 ENTRYPOINT ["dstag"]

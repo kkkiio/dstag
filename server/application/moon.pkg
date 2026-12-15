@@ -9,6 +9,7 @@ import {
   "KKKIIO/dstag/sources/dschat",
   "KKKIIO/moondark/auth",
   "KKKIIO/moondark/database",
+  "KKKIIO/moondark/migration",
   "KKKIIO/moondark/tasks",
   "KKKIIO/moondark_postgresql/auth" @pg_auth,
   "KKKIIO/moondark_postgresql/database" @pg,
@@ -20,5 +21,12 @@ import {
   "moonbitlang/async/fs",
   "moonbitlang/moonback",
 }
+
+import {
+  "KKKIIO/moondark_postgresql/database" @pg,
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "xziheng/testcontainers/postgres",
+} for "test"
 
 supported_targets = "native"

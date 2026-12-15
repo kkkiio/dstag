@@ -176,7 +176,6 @@ CREATE TABLE IF NOT EXISTS login_links (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS login_links_email_time ON login_links(email,created_at);
-ALTER TABLE login_links DROP COLUMN IF EXISTS nonce;
 CREATE TABLE IF NOT EXISTS passkey_challenges (
     value TEXT PRIMARY KEY,
     nonce TEXT NOT NULL,

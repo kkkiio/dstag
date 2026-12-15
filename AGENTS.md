@@ -25,7 +25,7 @@
 │   ├── workers/devin_cloud/      # Hosted Devin sessions
 │   ├── workers/server_agent/     # Deployment-defined Pi workers with SSH Bash
 │   └── session_journal/          # PostgreSQL Pi Journal
-├── migrations/                   # PostgreSQL schema files
+├── migrations/                   # Versioned PostgreSQL migrations and schema snapshots
 ├── e2e/                          # Cucumber scenarios for the MoonBit server and Web
 ├── deploy/
 │   ├── README.md                 # Docker Compose and Kubernetes setup

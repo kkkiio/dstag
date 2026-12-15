@@ -35,15 +35,7 @@ pub async fn run(
     defer db.close()
     let auth = @auth.Auth(@pg_auth.PostgresCredentialStore(db))
     match @env.args().last() {
-      Some("init") => {
-        let core = @fs.read_file("../migrations/dstag/schema.sql").text()
-        let chat = @fs.read_file("../migrations/dschat/schema.sql").text()
-        db.with_transaction(tx => {
-          tx.batch_execute("SELECT pg_advisory_xact_lock(0)")
-          tx.batch_execute(core)
-          tx.batch_execute(chat)
-        })
-      }
+      Some("init") => migrate(db)
       Some("activate-user") => {
         let email = required("DS_EMAIL").trim().to_owned().to_lower()
         let name = @env.get_env_var("DS_NAME").unwrap_or(email)
