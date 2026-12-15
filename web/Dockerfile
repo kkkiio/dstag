@@ -11,14 +11,14 @@ WORKDIR /repo
 
 FROM base AS deps
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
-COPY --parents web/package.json apps/*/package.json packages/*/package.json ./
+COPY web/package.json ./web/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile
 
 FROM deps AS build
 COPY tsconfig.base.json ./
 COPY web/ web/
-RUN pnpm -r --filter "@dstag/dschat..." --if-present build
+RUN pnpm --dir web build
 
 FROM docker.io/nginxinc/nginx-unprivileged:1.27-alpine AS runtime
 ENV API_UPSTREAM=http://dstag-server:3000

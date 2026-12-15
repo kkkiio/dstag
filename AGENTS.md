@@ -21,27 +21,26 @@
 │   ├── orchestrator_tools/       # Eval-scoped Pi CodeMode tools
 │   ├── router_agent/             # Eval scheduling and Pi Router sessions
 │   ├── worker_scheduler/         # Assignment execution and Input delivery
+│   ├── workers/config.mbt        # Worker definitions and Channel grants
 │   ├── workers/devin_cloud/      # Hosted Devin sessions
-│   ├── workers/server_agent/        # Deployment-defined Pi workers with SSH Bash
+│   ├── workers/server_agent/     # Deployment-defined Pi workers with SSH Bash
 │   └── session_journal/          # PostgreSQL Pi Journal
-├── apps/                         # Gateway and legacy TypeScript server
-├── packages/                     # TypeScript libraries for the original runtime
 ├── migrations/                   # PostgreSQL schema files
 ├── e2e/                          # Cucumber scenarios for the MoonBit server and Web
 ├── deploy/
-│   └── helm/dstag/              # Kubernetes/Helm deployment configuration
+│   ├── README.md                 # Docker Compose and Kubernetes setup
+│   └── helm/dstag/               # Kubernetes/Helm deployment configuration
 ├── docs/
-│   ├── research/                # Research notes and design exploration
+│   ├── configuration.md          # Sign-in, assistant and worker settings
+│   ├── research/                 # Research notes and design exploration
 │   └── featuremap/              # User-facing feature verification map for the dschat MVP
 ├── justfile                      # Commands for server/ and web/
-├── package.json                  # Workspace scripts and shared dev dependencies
+├── package.json                  # Workspace scripts and Pi CodeMode dependency
 ├── pnpm-workspace.yaml           # pnpm workspace definition
-├── tsconfig.base.json            # Shared TypeScript compiler options
-├── tsconfig.test.json            # Type-checking for tests
-└── vitest.config.ts              # Vitest discovery configuration
+└── tsconfig.base.json            # Shared TypeScript compiler options
 ```
 
-For backend changes, start in `server/`. For Channel views, read [the Web product model](web/README.md) and follow `web/src/main.tsx` to `Workspace.tsx`. The older `App.tsx` targets the legacy API.
+For backend changes, start in `server/`. For Channel views, read [the Web product model](web/README.md) and follow `web/src/main.tsx` to `Workspace.tsx`.
 
 For membership and event flow, see [dschat](server/dschat/README.md). For routing and authorization of work, see [orchestration](server/orchestration/README.md).
 

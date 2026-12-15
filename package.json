@@ -4,33 +4,16 @@
   "type": "module",
   "packageManager": "pnpm@10.34.4",
   "scripts": {
-    "check": "pnpm typecheck && pnpm build",
-    "fmt": "prettier --write \"**/*.{ts,tsx,json,jsonc,css,html,md,yaml,yml}\"",
-    "build": "pnpm -r --if-present build",
-    "dev": "bash deploy/dev.sh",
-    "dev:server": "pnpm --filter @dstag/server dev",
-    "dev:dschat": "pnpm --filter @dstag/dschat dev",
+    "check": "just check",
+    "fmt": "just fmt",
+    "build": "just build",
+    "dev": "just dev",
+    "dev:dschat": "pnpm --dir web dev",
     "test": "just test",
-    "typecheck": "pnpm typecheck:workspaces && pnpm typecheck:tests",
-    "typecheck:tests": "tsc -p tsconfig.test.json --noEmit",
-    "typecheck:workspaces": "pnpm -r --if-present typecheck"
+    "typecheck": "pnpm -r --if-present typecheck"
   },
   "devDependencies": {
-    "@dstag/control-plane": "workspace:*",
-    "@dstag/worker-scheduler": "workspace:*",
-    "@effect/sql-pglite": "4.2.0",
-    "@effect/vitest": "4.2.0",
-    "@electric-sql/pglite": "0.5.17",
-    "@electric-sql/pglite-prepopulatedfs": "0.5.17",
-    "@electric-sql/pglite-socket": "0.2.20",
-    "@types/node": "26.6.11",
-    "effect": "4.2.0",
-    "mailparser": "3.15.2",
-    "prettier": "3.10.1",
-    "smtp-server": "3.21.9",
-    "tsx": "4.23.15",
-    "typescript": "7.0.2",
-    "vitest": "5.1.2"
+    "prettier": "3.10.1"
   },
   "prettier": {
     "semi": false,
