@@ -171,12 +171,12 @@ CREATE TABLE IF NOT EXISTS worker_tasks (LIKE dschat_tasks INCLUDING ALL);
 CREATE TABLE IF NOT EXISTS login_links (
     token_hash TEXT PRIMARY KEY,
     email TEXT NOT NULL,
-    nonce TEXT NOT NULL,
     expires_at BIGINT NOT NULL,
     bound_user_id TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS login_links_email_time ON login_links(email,created_at);
+ALTER TABLE login_links DROP COLUMN IF EXISTS nonce;
 CREATE TABLE IF NOT EXISTS passkey_challenges (
     value TEXT PRIMARY KEY,
     nonce TEXT NOT NULL,

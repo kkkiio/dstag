@@ -50,7 +50,10 @@ export async function request<T>(path: string, data?: unknown): Promise<T> {
         }
   )
   const value = res.status === 202 ? {} : await res.json().catch(() => null)
-  if (res.status === 401 && path !== "login")
+  if (
+    res.status === 401 &&
+    !["login", "email/confirm", "activate"].includes(path)
+  )
     window.dispatchEvent(new Event("signed-out"))
   if (!res.ok || !value)
     throw new Error(value?.error ?? `Cannot reach DS Chat (${res.status})`)
