@@ -34,12 +34,11 @@ priv struct Challenges {
 impl @auth.MagicLinkStore for Challenges with fn save(self, c) {
   let sql =
     #|WITH expired AS (DELETE FROM login_links WHERE expires_at<=extract(epoch FROM now())*1000)
-    #|INSERT INTO login_links(token_hash,email,nonce,expires_at,bound_user_id) VALUES($1,$2,$3,$4,$5)
+    #|INSERT INTO login_links(token_hash,email,expires_at,bound_user_id) VALUES($1,$2,$3,$4)
   ignore(
     self.db.execute(sql, params=[
       c.token_hash,
       c.email,
-      c.browser_nonce,
       c.expires_at,
       c.bound_user_id,
     ]),
@@ -47,15 +46,14 @@ impl @auth.MagicLinkStore for Challenges with fn save(self, c) {
 }
 
 ///|
-impl @auth.MagicLinkStore for Challenges with fn consume(self, hash, nonce, now) {
+impl @auth.MagicLinkStore for Challenges with fn consume(self, hash, now) {
   let sql =
-    #|DELETE FROM login_links WHERE token_hash=$1 AND nonce=$2 AND expires_at>$3 RETURNING email,expires_at,bound_user_id
-  guard self.db.query_opt(sql, params=[hash, nonce, now]) is Some(row) else {
+    #|DELETE FROM login_links WHERE token_hash=$1 AND expires_at>$2 RETURNING email,expires_at,bound_user_id
+  guard self.db.query_opt(sql, params=[hash, now]) is Some(row) else {
     return None
   }
   Some({
     token_hash: hash,
-    browser_nonce: nonce,
     email: row.get(0),
     expires_at: row.get(1),
     bound_user_id: row.get(2),
@@ -153,7 +151,7 @@ fn passwordless(
           guard access.contains(email) else { return None }
           let sql =
             #|INSERT INTO "user"(id,name,email,"emailVerified") VALUES(gen_random_uuid()::text,split_part($1::text,'@',1),$1,true)
-            #|ON CONFLICT(email) DO NOTHING RETURNING id
+            #|ON CONFLICT(email) DO UPDATE SET email=excluded.email RETURNING id
           db
           .query_opt(sql, params=[email])
           .map(r => Account::{ id: r.get(0), email, })
@@ -201,7 +199,7 @@ fn email_sender() -> (async (String, String) -> Unit)? {
       "from": from,
       "to": email,
       "subject": "Sign in to dstag",
-      "text": "Open this link in the browser where you requested it:\n" +
+      "text": "Open this link to sign in. It works on any device or browser and expires in 10 minutes:\n" +
       link +
       "\nIf you did not request this email, ignore it.",
     }

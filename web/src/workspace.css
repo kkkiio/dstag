@@ -430,8 +430,45 @@
   border-radius: 8px;
   margin-top: 8px;
 }
-form .ds-primary {
+form .ds-primary,
+.ds-login .ds-secondary {
   width: 100%;
+}
+.ds-login button:disabled {
+  opacity: 0.65;
+}
+.ds-login .ds-secondary {
+  background: transparent;
+  border: 1px solid #d3cdd6;
+  color: var(--ink);
+  font-weight: 550;
+  padding: 9px 16px;
+  border-radius: 8px;
+  margin-top: 10px;
+}
+.ds-login-lede {
+  color: var(--quiet);
+  margin: 12px 0 18px;
+  font-size: 14px;
+}
+.ds-sent {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  color: #0b5c45;
+  background: #e8f7f1;
+  font-size: 14px;
+}
+.ds-sent svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.ds-sent p {
+  margin-top: 4px;
+  color: #2f5c4f;
+  font-size: 13px;
 }
 .ds-settings {
   height: 100dvh;

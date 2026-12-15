@@ -11,7 +11,7 @@ The local Compose setup uses email and password. For passwordless sign-in, set t
 | `DS_PUBLIC_ORIGIN` | The HTTPS origin users open, such as `https://chat.example.com`, without a trailing slash. |
 | `DS_PASSKEY_SECRET` | A stable random secret of at least 32 bytes. Keep it across restarts. |
 
-For email sign-in links, set `DS_MAIL_ACCOUNT` to your Cloudflare account ID, `DS_MAIL_TOKEN` to a sending token and `DS_MAIL_FROM` to the sender address. List the permitted email addresses in `DS_SIGNUP_EMAILS`, separated by commas. Open the link in the browser that requested it.
+For email sign-in links, set `DS_MAIL_ACCOUNT` to your Cloudflare account ID, `DS_MAIL_TOKEN` to a sending token and `DS_MAIL_FROM` to the sender address. List the permitted email addresses in `DS_SIGNUP_EMAILS`, separated by commas. Sign-in links work on any device or browser and expire after 10 minutes.
 
 Without email delivery, run `dstag activate-user` in the server container with `DS_EMAIL` and optionally `DS_NAME` set. Give the one-time link only to the intended user. It expires after 24 hours.
 

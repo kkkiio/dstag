@@ -14,6 +14,7 @@ import {
   ChevronDown,
   Hash,
   LogOut,
+  Mail,
   Menu,
   MessageSquareText,
   Plus,
@@ -79,81 +80,112 @@ function Brand({ name = "DS Chat" }: { name?: string }) {
   )
 }
 
+type LoginAction = "login" | "passkey" | "email" | "confirm"
+
 function Login({ reload }: { reload: () => Promise<void> }) {
   const [options, setOptions] = useState<{
     password: boolean
     email: boolean
     passkey: boolean
   }>()
-  const [pending, setPending] = useState(false)
+  const [pending, setPending] = useState<LoginAction | "">("")
   const [issue, setIssue] = useState("")
-  const [sent, setSent] = useState(false)
-  const [token] = useState(() =>
+  const [sentTo, setSentTo] = useState("")
+  const [activate, setActivate] = useState(() =>
     new URLSearchParams(location.hash.slice(1)).get("activate")
   )
-  const [confirm] = useState(
+  const [confirm, setConfirm] = useState(
     () =>
       new URLSearchParams(location.hash.slice(1)).get("token") ||
       new URLSearchParams(location.search).get("token")
   )
   useEffect(() => {
-    if (token || confirm) history.replaceState(null, "", "/")
     request<NonNullable<typeof options>>("auth-options")
       .then(setOptions)
       .catch((e) => setIssue(e.message))
-  }, [token, confirm])
-  async function run(action: () => Promise<unknown>, email = false) {
-    setPending(true)
+  }, [])
+  async function run(
+    action: () => Promise<unknown>,
+    mode: LoginAction,
+    email?: string
+  ) {
+    setPending(mode)
     setIssue("")
     try {
       await action()
-      if (email) setSent(true)
-      else await reload()
+      if (email) {
+        setSentTo(email)
+      } else {
+        history.replaceState(null, "", "/")
+        await reload()
+      }
     } catch (e) {
       setIssue((e as Error).message)
     } finally {
-      setPending(false)
+      setPending("")
     }
   }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (pending) return
-    if (token || confirm)
-      return void run(() =>
-        request(token ? "activate" : "email/confirm", {
-          token: token || confirm
-        })
+    if (activate || confirm)
+      return void run(
+        () =>
+          request(activate ? "activate" : "email/confirm", {
+            token: activate || confirm
+          }),
+        "confirm"
       )
     const data = Object.fromEntries(new FormData(e.currentTarget))
-    if (options?.password) void run(() => request("login", data))
-    else if (options?.email) void run(() => request("email/login", data), true)
+    if (options?.password) void run(() => request("login", data), "login")
+    else if (options?.email)
+      void run(
+        () => request("email/login", data),
+        "email",
+        typeof data.email === "string" ? data.email.trim() : ""
+      )
   }
+  function requestNewLink() {
+    setActivate("")
+    setConfirm("")
+    setSentTo("")
+    setIssue("")
+    history.replaceState(null, "", "/")
+  }
+  const confirming = Boolean(activate || confirm)
   return (
     <main className="ds-login">
       <form
         onSubmit={submit}
-        onInput={() => {
+        onInput={(e) => {
           setIssue("")
-          setSent(false)
+          if ((e.target as HTMLInputElement).name === "email") setSentTo("")
         }}
       >
         <Brand />
         <h1>Sign in to your workspace</h1>
-        {options &&
-          (token || confirm ? (
-            <button disabled={pending} className="ds-primary">
-              Continue to workspace
+        {confirming ? (
+          <>
+            <p className="ds-login-lede">
+              Open this link to finish signing in. It can only be used once.
+            </p>
+            <button disabled={Boolean(pending)} className="ds-primary">
+              {pending === "confirm" ? "Signing in…" : "Continue to workspace"}
             </button>
-          ) : (
+          </>
+        ) : (
+          options && (
             <>
               {options.passkey && (
                 <button
                   type="button"
                   className="ds-primary"
-                  disabled={pending}
-                  onClick={() => run(() => passkey("login"))}
+                  disabled={Boolean(pending)}
+                  onClick={() => run(() => passkey("login"), "passkey")}
                 >
-                  Sign in with a passkey
+                  {pending === "passkey"
+                    ? "Waiting for passkey…"
+                    : "Sign in with a passkey"}
                 </button>
               )}
               {(options.password || options.email) && (
@@ -170,19 +202,46 @@ function Login({ reload }: { reload: () => Promise<void> }) {
                       />
                     </label>
                   )}
-                  <button className="ds-primary" disabled={pending}>
-                    {options.password ? "Sign in" : "Email me a sign-in link"}
+                  <button className="ds-primary" disabled={Boolean(pending)}>
+                    {pending === "email"
+                      ? "Sending sign-in link…"
+                      : pending === "login"
+                        ? "Signing in…"
+                        : options.password
+                          ? "Sign in"
+                          : sentTo
+                            ? "Send another sign-in link"
+                            : "Email me a sign-in link"}
                   </button>
-                  {sent && (
-                    <p role="status" className="mt-3 text-sm">
-                      Check your inbox and open the link in this browser.
-                    </p>
+                  {sentTo && (
+                    <div role="status" className="ds-sent">
+                      <Mail size={18} />
+                      <div>
+                        <strong>Check your inbox</strong>
+                        <p>We sent a sign-in link to {sentTo}.</p>
+                        <p>
+                          Open it on any device or browser. It expires in 10
+                          minutes.
+                        </p>
+                      </div>
+                    </div>
                   )}
                 </>
               )}
             </>
-          ))}
+          )
+        )}
         {issue && <p role="alert">{issue}</p>}
+        {confirming && issue && (
+          <button
+            type="button"
+            className="ds-secondary"
+            disabled={Boolean(pending)}
+            onClick={requestNewLink}
+          >
+            Request a new sign-in link
+          </button>
+        )}
       </form>
     </main>
   )
