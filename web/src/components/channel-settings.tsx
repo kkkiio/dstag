@@ -10,7 +10,7 @@ export type SettingsPatch = Partial<
     Channel,
     "purpose" | "routerPrompt" | "inspect" | "routerEnabled" | "showProgress"
   >
-> & { workers?: Record<string, boolean> }
+> & { workers?: Record<string, { enabled?: boolean; description?: string }> }
 
 function TextSetting({
   label,
@@ -199,22 +199,99 @@ export function ChannelSettings({
       </Tabs.Content>
       {channel.workers.length > 0 && (
         <Tabs.Content value="Workers" className="ds-preferences">
-          {channel.workers.map(({ id, description, enabled }) => (
-            <label className="ds-option" key={id}>
-              <input
-                type="checkbox"
-                checked={enabled}
-                disabled={pending}
-                onChange={(e) =>
-                  void save({ workers: { [id]: e.target.checked } })
-                }
-              />
-              <span className="min-w-0 wrap-anywhere">
-                {id}
-                <small>{description}</small>
-              </span>
-            </label>
-          ))}
+          {channel.workers.map(
+            ({
+              name,
+              type,
+              model,
+              thinking,
+              environment,
+              transport,
+              github,
+              description,
+              enabled
+            }) => (
+              <div role="group" aria-label={name} key={name}>
+                <label className="ds-option">
+                  <input
+                    type="checkbox"
+                    aria-label={"Enable " + name}
+                    checked={enabled}
+                    disabled={pending}
+                    onChange={(e) =>
+                      void save({
+                        workers: { [name]: { enabled: e.target.checked } }
+                      })
+                    }
+                  />
+                  <span className="min-w-0 wrap-anywhere">
+                    {name}
+                    <small>
+                      {type === "server_agent"
+                        ? "Server Agent"
+                        : type === "devin_cloud"
+                          ? "Devin Cloud"
+                          : type}
+                    </small>
+                  </span>
+                </label>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-sm wrap-anywhere [&_dt]:text-muted-foreground">
+                  {model && (
+                    <>
+                      <dt>Model</dt>
+                      <dd>{model}</dd>
+                    </>
+                  )}
+                  {thinking && (
+                    <>
+                      <dt>Thinking</dt>
+                      <dd className="capitalize">{thinking}</dd>
+                    </>
+                  )}
+                  {environment && (
+                    <>
+                      <dt>Environment</dt>
+                      <dd>
+                        {environment} · {transport?.toUpperCase()}
+                      </dd>
+                    </>
+                  )}
+                  {github && (
+                    <>
+                      <dt>GitHub</dt>
+                      <dd>
+                        {github.repositories.map((repo) => (
+                          <div key={repo}>
+                            {github.owner}/{repo}
+                          </div>
+                        ))}
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {Object.entries(github.permissions)
+                            .map(
+                              ([key, value]) =>
+                                key.replaceAll("_", " ") +
+                                " · " +
+                                (value === "write" ? "read & write" : value)
+                            )
+                            .join(" / ")}
+                        </div>
+                      </dd>
+                    </>
+                  )}
+                </dl>
+                <TextSetting
+                  label="Description"
+                  value={description}
+                  placeholder="When should this worker be used?"
+                  limit={1000}
+                  pending={pending}
+                  save={(value) =>
+                    save({ workers: { [name]: { description: value } } })
+                  }
+                />
+              </div>
+            )
+          )}
         </Tabs.Content>
       )}
     </Tabs.Root>

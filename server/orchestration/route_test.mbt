@@ -19,7 +19,7 @@ async fn with_channel(
     )
     ignore(
       db.execute(
-        "INSERT INTO channel_worker_grants(channel_id,worker_id,description) VALUES($1,'devin_cloud','Hosted repository work')",
+        "INSERT INTO channel_worker_grants(channel_id,worker_name,description) VALUES($1,'devin_cloud','Hosted repository work')",
         params=[channel_id],
       ),
     )

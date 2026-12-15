@@ -28,6 +28,12 @@ helm upgrade --install dstag deploy/helm/dstag --wait \
   --set postgresql.auth.passwordKey=password
 ```
 
+### Workers
+
+Set `DS_WORKERS_FILE` to a [YAML file](deploy/workers.example.yaml) and grant named workers to specific Channel IDs. For Helm, set `server.workersConfigMap` to a ConfigMap containing `workers.yaml` and mount credentials with `server.workerSecrets` entries containing `name` and `mountPath`. Restart the server after changing the file.
+
+Channel owners and admins can enable workers and describe when to use them under **Channel settings → Workers**.
+
 ## Usage
 
 Post a message with `@ds`, open its thread to reply, or react with an emoji. To rename the assistant across all channels, set `DS_ROUTER_NAME=rc1` and restart the server. Mention it with `@rc1`.

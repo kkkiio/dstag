@@ -67,7 +67,7 @@ pub async fn app(
   auth : @auth.Auth,
   queue : &@tasks.DBTaskBackend,
   secure~ : Bool,
-  devin~ : Bool = false,
+  grants~ : Json = [],
   identity~ : @channels.RouterName = @channels.default_router,
   team_name~ : String = "DS Chat",
 ) -> @moonback.App {
@@ -173,7 +173,7 @@ pub async fn app(
         guard body(req) is { "name": String(name), .. } else {
           raise @channels.InvalidRequest
         }
-        { "id": @dschat.create_channel(db, user, name, devin~).to_string() }
+        { "id": @dschat.create_channel(db, user, name, grants~).to_string() }
       }),
     )
     ctx.post(

@@ -103,8 +103,8 @@ pub fn for_eval(
       eval_id=batch.id,
       trigger_id=trigger.id,
       choice,
-      worker_id=match args {
-        { "worker_id": String(name), .. } => Some(name)
+      worker_name=match args {
+        { "worker": String(name), .. } => Some(name)
         _ => None
       },
       evidence~,
@@ -117,19 +117,19 @@ pub fn for_eval(
   }
   let ids : Json = { "type": "array", "items": string }
   let capabilities : Array[String] = []
-  let ids_available : Array[String] = []
+  let names_available : Array[String] = []
   if workers is Object(descriptions) {
-    for id, description in descriptions {
+    for name, description in descriptions {
       if description is String(text) {
-        ids_available.push(id)
-        capabilities.push(id + " — " + text)
+        names_available.push(name)
+        capabilities.push(name + " — " + text)
       }
     }
   }
   let delegation = if capabilities.is_empty() {
     "No worker is enabled for new work."
   } else {
-    "Accept delegates work with title, acknowledgement and worker_id. Available workers: " +
+    "Accept delegates work with title, acknowledgement and worker. Available workers: " +
     capabilities.join("; ") +
     "."
   }
@@ -149,7 +149,7 @@ pub fn for_eval(
     "seconds": { "type": "integer" },
   }
   if !capabilities.is_empty() && properties is Object(fields) {
-    fields["worker_id"] = { "type": "string", "enum": ids_available }
+    fields["worker"] = { "type": "string", "enum": names_available }
   }
   [
     tool(

@@ -9,7 +9,7 @@ pub async fn create_channel(
   db : @database.DB,
   user : String,
   name : String,
-  devin~ : Bool = true,
+  grants~ : Json = [],
 ) -> Int64 {
   let name = name.trim().to_owned()
   guard name.length() <= 80 else { raise @channels.InvalidRequest }
@@ -31,14 +31,16 @@ pub async fn create_channel(
         params=[channel_id, user],
       ),
     )
-    if devin {
-      ignore(
-        tx.execute(
-          "INSERT INTO channel_worker_grants(channel_id,worker_id,description) VALUES($1,'devin_cloud','Hosted repository work')",
-          params=[channel_id],
+    ignore(
+      tx.execute(
+        (
+          #|INSERT INTO channel_worker_grants(channel_id,worker_name,snapshot)
+          #|SELECT $1,worker_name,snapshot FROM jsonb_to_recordset($2::jsonb) AS g(channel_id bigint,worker_name text,snapshot jsonb)
+          #|WHERE channel_id=$1 OR channel_id IS NULL
         ),
-      )
-    }
+        params=[channel_id, grants.stringify()],
+      ),
+    )
     channel_id
   })
 }
@@ -48,7 +50,11 @@ pub async fn create_channel(
 pub async fn list_channels(db : @database.DB, user : String) -> Array[Json] {
   let sql =
     #|SELECT json_build_object('id',c.id::text,'name',c.name,'role',m.role,
-    #|  'workers',COALESCE((SELECT json_agg(json_build_object('id',g.worker_id,'description',g.description,'enabled',g.enabled) ORDER BY g.worker_id)
+    #|  'workers',COALESCE((SELECT json_agg(json_build_object('name',g.worker_name,
+    #|    'type',g.snapshot->>'type','model',g.snapshot->>'model','thinking',g.snapshot->>'thinking',
+    #|    'environment',g.snapshot->>'environment','transport',g.snapshot->>'transport',
+    #|    'github',CASE WHEN g.snapshot ? 'github' THEN json_build_object('owner',g.snapshot#>>'{github,owner}',
+    #|      'repositories',g.snapshot#>'{github,grant,repositories}','permissions',g.snapshot#>'{github,grant,permissions}') END,'description',g.description,'enabled',g.enabled) ORDER BY g.worker_name)
     #|   FROM channel_worker_grants g WHERE g.channel_id=c.id AND m.role IN ('owner','admin')),'[]'),
     #|  'purpose',COALESCE(c.config->>'purpose',''),
     #|  'routerEnabled',COALESCE((c.config->>'router_enabled')::boolean,true),
@@ -131,15 +137,24 @@ pub async fn update_settings(
       }
       if key == "workers" {
         guard value is Object(changes) else { raise @channels.InvalidRequest }
-        for id, selected in changes {
-          let enabled = match selected {
-            True => true
-            False => false
-            _ => raise @channels.InvalidRequest
+        for name, change in changes {
+          guard change is Object(settings) && !settings.is_empty() else {
+            raise @channels.InvalidRequest
+          }
+          for field, v in settings {
+            match (field, v) {
+              ("enabled", True | False) => ()
+              ("description", String(text)) if text.length() <= 1000 => ()
+              _ => raise @channels.InvalidRequest
+            }
           }
           guard tx.query_opt(
-              "UPDATE channel_worker_grants SET enabled=$3 WHERE channel_id=$1 AND worker_id=$2 RETURNING worker_id",
-              params=[channel, id, enabled],
+              (
+                #|UPDATE channel_worker_grants SET enabled=COALESCE(($3::jsonb->>'enabled')::boolean,enabled),
+                #| description=COALESCE(trim($3::jsonb->>'description'),description)
+                #|WHERE channel_id=$1 AND worker_name=$2 RETURNING worker_name
+              ),
+              params=[channel, name, change.stringify()],
             )
             is Some(_) else {
             raise Forbidden

@@ -69,7 +69,7 @@ pub async fn route(
   eval_id~ : Int64,
   trigger_id~ : Int64,
   action : RouteAction,
-  worker_id~ : String? = None,
+  worker_name~ : String? = None,
   evidence~ : Array[Int64] = [],
   queues~ : @jobs.Queues? = None,
 ) -> RouteResult {
@@ -179,7 +179,7 @@ pub async fn route(
       }
       Accept(title~, acknowledgement~) => {
         let (ticket, assignment) = accept(
-          tx, router, decision_id, title, worker_id,
+          tx, router, decision_id, title, worker_name,
         )
         delegate(tx, ticket, decision_id)
         if acknowledgement is Some(text) {

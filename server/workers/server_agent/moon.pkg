@@ -10,7 +10,6 @@ import {
   "KKKIIO/pi/sdk/tools/bash_tool",
   "KKKIIO/pi/sdk/providers/opencode",
   "moonbitlang/async",
-  "moonbitlang/async/fs",
   "moonbitlang/async/process",
   "moonbitlang/core/env",
   "moonbitlang/core/json",

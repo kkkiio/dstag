@@ -15,7 +15,9 @@ async test "Web Ticket reads require current dschat membership on both routes" {
       #|INSERT INTO "user"(id,name,email,"emailVerified") VALUES
       #|('a','Alice','alice@example.test',true),('b','Bob','bob@example.test',true)
     ignore(db.execute(users))
-    let channel = @dschat.create_channel(db, "a", "team")
+    let channel = @dschat.create_channel(db, "a", "team", grants=[
+      { "worker_name": "reviewer", "snapshot": { "type": "server_agent" } },
+    ])
     let source_id : Int64 = db
       .query_one("SELECT id FROM sources WHERE channel_id=$1", params=[channel])
       .get(0)
@@ -128,50 +130,5 @@ async test "Web Ticket reads require current dschat membership on both routes" {
     assert_eq(revoked.code, 404)
     let (removed, _) = @http.get(detail, headers~)
     assert_eq(removed.code, 404)
-  })
-}
-
-///|
-async test "Channel owners can select only deployment-authorized workers" {
-  let container = @postgres.run(image="postgres:16-alpine")
-  defer @async.protect_from_cancel(() => container.cleanup())
-  @async.with_task_group(group => {
-    let (db, executor) = @pg.open_db(
-      container.connection_string(ssl_mode="disable"),
-    )
-    group.spawn_bg(no_wait=true, () => executor.run())
-    db.ready()
-    defer db.close()
-    db.batch_execute(@fs.read_file("../migrations/dstag/schema.sql").text())
-    db.batch_execute(@fs.read_file("../migrations/dschat/schema.sql").text())
-    db.batch_execute(
-      (
-        #|INSERT INTO "user"(id,name,email,"emailVerified") VALUES('a','Alice','alice@example.test',true)
-      ),
-    )
-    let channel = @dschat.create_channel(db, "a", "ops", devin=false)
-    let patch : Json = { "workers": { "ops": true } }
-    try @dschat.update_settings(db, "a", channel, patch) catch {
-      @dschat.Forbidden => ()
-      e => raise e
-    } noraise {
-      _ => fail("unauthorized worker")
-    }
-    ignore(
-      db.execute(
-        "INSERT INTO channel_worker_grants(channel_id,worker_id,description,enabled) VALUES($1,'ops','Inspect nodes',false)",
-        params=[channel],
-      ),
-    )
-    @dschat.update_settings(db, "a", channel, patch)
-    assert_true(
-      @dschat.list_channels(db, "a")
-      is [{ "workers": [{ "id": "ops", "enabled": True, .. }], .. }],
-    )
-    @dschat.update_settings(db, "a", channel, { "workers": { "ops": false } })
-    assert_true(
-      @dschat.list_channels(db, "a")
-      is [{ "workers": [{ "id": "ops", "enabled": False, .. }], .. }],
-    )
   })
 }

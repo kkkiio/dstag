@@ -50,7 +50,7 @@ export async function acceptedTicket(
     SELECT channel_id,decision_id,m.id,thread_id,trigger_id,gen_random_uuid()::text,'${title.replaceAll("'", "''")}'
     FROM m CROSS JOIN origin RETURNING id
   ), a AS (
-    INSERT INTO assignments(ticket_id,alias,state,idle_at,worker_id)
+    INSERT INTO assignments(ticket_id,alias,state,idle_at,worker_name)
     SELECT id,gen_random_uuid()::text,'running',now(),'devin_cloud' FROM work RETURNING id
   )
   INSERT INTO triggers(channel_id,kind,assignment_id,request_trigger_id,alias,content_snapshot,occurred_at)

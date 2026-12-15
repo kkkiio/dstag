@@ -10,15 +10,6 @@ test "SSH output hides repeated tokens split across reads" {
 }
 
 ///|
-test "worker configurations without integrations still load" {
-  let deployment : Deployment = @json.from_json({
-    "environments": {},
-    "workers": {},
-  })
-  assert_true(deployment.integrations is None)
-}
-
-///|
 test "remote Bash preserves each quoted argument" {
   assert_eq(quote("a'b'c"), "'a'\\''b'\\''c'")
 }

@@ -18,6 +18,7 @@ import {
   "KKKIIO/moondark_postgresql@0.5.0",
   "KKKIIO/pi@0.6.0",
   "xziheng/testcontainers@0.2.0",
+  "moonbit-community/yaml@0.0.10",
 }
 
 preferred_target = "native"

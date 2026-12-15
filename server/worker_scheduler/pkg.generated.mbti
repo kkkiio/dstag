@@ -16,7 +16,7 @@ pub fn handler(@database.DB, @jobs.Queues, Map[String, &Agent]) -> @tasks.TaskHa
 // Types and methods
 pub struct Turn {
   channel : Int64
-  worker_id : String
+  worker_name : String
   enabled : Bool
   session : Int64
   assignment : Int64

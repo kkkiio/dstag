@@ -45,8 +45,7 @@ impl @worker_scheduler.Agent for AcceptanceWorker with fn terminate(_, _) {
 
 ///|
 async fn main {
-  @application.run(
-    llm=Some(AcceptanceModel::{ }),
-    cloud=Some(AcceptanceWorker::{ }),
-  )
+  @application.run(llm=Some(AcceptanceModel::{ }), agents={
+    "reviewer": AcceptanceWorker::{ },
+  })
 }

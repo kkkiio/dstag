@@ -10,7 +10,7 @@ const env = {
   POSTGRES_PASSWORD: randomUUID(),
   DS_PASSWORD: randomUUID(),
   DS_ROUTER_API_KEY: "",
-  DS_DEVIN_CLOUD: "0"
+  DS_WORKERS_FILE: "./deploy/workers.yaml"
 }
 function compose(...args) {
   return runCompose(args)

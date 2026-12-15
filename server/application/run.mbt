@@ -26,7 +26,7 @@ async fn add_user(db : @database.DB, auth : @auth.Auth) -> Unit {
 /// The caller supplies the model and worker provider. Omitted services stay offline.
 pub async fn run(
   llm~ : &@agent_loop.LLM? = None,
-  cloud~ : &@worker_scheduler.Agent? = None,
+  agents~ : Map[String, &@worker_scheduler.Agent] = {},
 ) -> Unit {
   @async.with_task_group(group => {
     let (db, executor) = @pg.open_db(required("DATABASE_URL"))
@@ -87,15 +87,15 @@ pub async fn run(
           router: router_queue,
           worker: worker_queue,
         }
-        let agents : Map[String, &@worker_scheduler.Agent] = Map([])
-        if cloud is Some(agent) {
-          agents["devin_cloud"] = agent
-        }
-        @pi_worker.configure(db, agents, @env.get_env_var("DS_WORKERS_FILE"))
+        let grants = @workers.configure(
+          db,
+          agents,
+          @env.get_env_var("DS_WORKERS_FILE"),
+        )
         let worker = @tasks.Worker::new(store=queue, tasks=[
           @dschat.handler(
             db,
-            queues=if llm is Some(_) || cloud is Some(_) {
+            queues=if llm is Some(_) || !agents.is_empty() {
               Some(queues)
             } else {
               None
@@ -118,7 +118,7 @@ pub async fn run(
           db,
           auth,
           queue,
-          devin=cloud is Some(_),
+          grants~,
           identity~,
           team_name=@env.get_env_var("DS_TEAM_NAME").unwrap_or("DS Chat"),
           secure=@env.get_env_var("DS_LOCAL_HTTP") != Some("1"),

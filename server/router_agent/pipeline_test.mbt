@@ -27,7 +27,9 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     let users =
       #|INSERT INTO "user"(id,name,email,"emailVerified") VALUES ('a','Alice','alice@example.test',true)
     ignore(db.execute(users))
-    let channel = @chat.create_channel(db, "a", "team")
+    let channel = @chat.create_channel(db, "a", "team", grants=[
+      { "worker_name": "devin_cloud", "snapshot": { "type": "devin_cloud" } },
+    ])
     @chat.update_settings(db, "a", channel, {
       "purpose": "Browser compatibility",
     })

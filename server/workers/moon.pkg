@@ -1,0 +1,35 @@
+import {
+  "KKKIIO/dstag/workers/server_agent",
+  "KKKIIO/dstag/workers/devin_cloud",
+  "KKKIIO/dstag/worker_scheduler",
+  "KKKIIO/dstag/github",
+  "KKKIIO/moondark/database",
+  "moonbit-community/yaml",
+  "moonbitlang/async/fs",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
+
+supported_targets = "native"
+
+import {
+  "moonbitlang/async",
+} for "wbtest"
+
+import {
+  "KKKIIO/dstag/dschat",
+  "KKKIIO/moondark_postgresql/database" @pg,
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "xziheng/testcontainers/postgres",
+} for "test"
+
+pkgtype(kind: "library")
+
+options(
+  link: {
+    "native": {
+      "cc-link-flags": "-L/opt/homebrew/opt/openssl@3/lib -L/usr/local/opt/openssl@3/lib -lcrypto",
+    },
+  },
+)

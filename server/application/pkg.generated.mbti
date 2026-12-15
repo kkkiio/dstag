@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub async fn run(llm? : &@agent_loop.LLM?, cloud? : &@worker_scheduler.Agent?) -> Unit
+pub async fn run(llm? : &@agent_loop.LLM?, agents? : Map[String, &@worker_scheduler.Agent]) -> Unit
 
 // Errors
 

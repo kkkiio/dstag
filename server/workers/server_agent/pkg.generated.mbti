@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/workers/server_agent"
+
+import {
+  "KKKIIO/dstag/github",
+  "KKKIIO/dstag/worker_scheduler",
+  "KKKIIO/moondark/database",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn build(@database.DB, Definition, @json.Json, @github.App?) -> (&@worker_scheduler.Agent, @json.Json) raise
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson)
+pub struct Definition {
+  environment : String
+  model : String
+  thinking : String
+  api_key_env : String
+  github : @github.Grant?
+}
+
+// Type aliases
+
+// Traits

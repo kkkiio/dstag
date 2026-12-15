@@ -50,6 +50,10 @@ spec:
             - name: http
               containerPort: {{ .Values.server.port }}
           env:
+            {{- if .Values.server.workersConfigMap }}
+            - name: DS_WORKERS_FILE
+              value: /etc/dstag/workers.yaml
+            {{- end }}
             - name: DS_PORT
               value: {{ .Values.server.port | quote }}
             {{- include "dstag.databaseEnv" . | nindent 12 }}
@@ -73,8 +77,17 @@ spec:
             capabilities:
               drop:
                 - ALL
-          {{- if .Values.server.devinCliSecret }}
+          {{- if or .Values.server.devinCliSecret .Values.server.workersConfigMap .Values.server.workerSecrets }}
           volumeMounts:
+          {{- if .Values.server.workersConfigMap }}
+            - {name: workers, mountPath: /etc/dstag, readOnly: true}
+          {{- end }}
+          {{- range .Values.server.workerSecrets }}
+            - name: {{ .name }}
+              mountPath: {{ .mountPath | quote }}
+              readOnly: true
+          {{- end }}
+          {{- if .Values.server.devinCliSecret }}
             - name: devin-cli-auth
               mountPath: /home/node/.local/share/devin/credentials.toml
               subPath: credentials.toml
@@ -83,9 +96,23 @@ spec:
               mountPath: /home/node/.config/devin/config.json
               subPath: config.json
               readOnly: true
+          {{- end }}
       volumes:
+        {{- if .Values.server.workersConfigMap }}
+        - name: workers
+          configMap:
+            name: {{ .Values.server.workersConfigMap }}
+        {{- end }}
+        {{- range .Values.server.workerSecrets }}
+        - name: {{ .name }}
+          secret:
+            secretName: {{ .name }}
+            defaultMode: 0440
+        {{- end }}
+        {{- if .Values.server.devinCliSecret }}
         - name: devin-cli-auth
           secret:
             secretName: {{ .Values.server.devinCliSecret }}
+        {{- end }}
           {{- end }}
 {{- end }}

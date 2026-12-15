@@ -1,0 +1,40 @@
+integrations:
+  github:
+    app_id: '123456'
+    private_key_file: /etc/github/private-key.pem
+    installations:
+      personal:
+        id: '12345678'
+        owner: example
+environments:
+  lab:
+    type: ssh
+    host: lab-shell
+    port: 2222
+    username: agent
+    cwd: /home/agent
+    private_key_file: /etc/lab-client/identity
+    known_hosts_file: /etc/lab-client/known_hosts
+workers:
+  lab-ops:
+    type: server_agent
+    environment: lab
+    model: opencode-go/glm-5.3
+    thinking: high
+    api_key_env: OPENCODE_API_KEY
+    github:
+      installation: personal
+      repositories:
+      - apps
+      permissions:
+        contents: read
+        pull_requests: read
+        actions: read
+  devin:
+    type: devin_cloud
+    model: devin-swe21-high
+grants:
+- channel: '1'
+  workers:
+  - lab-ops
+  - devin

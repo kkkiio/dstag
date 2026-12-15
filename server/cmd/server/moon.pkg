@@ -1,7 +1,5 @@
 import {
   "KKKIIO/dstag/application",
-  "KKKIIO/dstag/workers/devin_cloud",
-  "KKKIIO/dstag/worker_scheduler",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/providers",
   "moonbitlang/core/env",

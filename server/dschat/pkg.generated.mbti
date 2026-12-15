@@ -13,7 +13,7 @@ pub async fn add_member(@database.DB, String, Int64, String) -> Unit
 
 pub async fn authorize(@database.Transaction, String, Int64, write? : Bool) -> String
 
-pub async fn create_channel(@database.DB, String, String, devin? : Bool) -> Int64
+pub async fn create_channel(@database.DB, String, String, grants? : @json.Json) -> Int64
 
 pub let created : @tasks.Task[MessageCreated]
 

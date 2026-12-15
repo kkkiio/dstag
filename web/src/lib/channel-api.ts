@@ -6,7 +6,21 @@ export type Channel = {
   role: string
   members: string[]
   purpose: string
-  workers: { id: string; description: string; enabled: boolean }[]
+  workers: {
+    name: string
+    type: string
+    model: string | null
+    thinking: string | null
+    environment: string | null
+    transport: string | null
+    github: {
+      owner: string
+      repositories: string[]
+      permissions: Record<string, string>
+    } | null
+    description: string
+    enabled: boolean
+  }[]
   routerEnabled: boolean
   routerPrompt: string | null
   showProgress: boolean

@@ -1,0 +1,7 @@
+workers:
+  devin:
+    type: devin_cloud
+    model: devin-swe21-high
+grants:
+  - channel: "1"
+    workers: [devin]

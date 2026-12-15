@@ -86,3 +86,11 @@ Feature: Choosing how DS participates in a Channel
     Then Alice sees the Channel instruction ""
     When Alice returns to Chat from settings
     Then Alice sees the Channel purpose "Coordinate incident response"
+
+  Scenario: A worker keeps its description while disabled
+    When Alice describes "reviewer" as "Review the team's release notes"
+    And Alice disables "reviewer"
+    And Alice returns to Chat from settings
+    And Alice reloads the workspace
+    And Alice opens Channel settings
+    Then Alice sees "reviewer" disabled with the description "Review the team's release notes"

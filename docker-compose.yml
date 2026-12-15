@@ -43,10 +43,10 @@ services:
       DS_LOCAL_HTTP: "1"
       DS_ROUTER_API_KEY: ${DS_ROUTER_API_KEY:-}
       DS_ROUTER_MODEL: ${DS_ROUTER_MODEL:-deepseek-v4-flash}
-      DS_DEVIN_CLOUD: ${DS_DEVIN_CLOUD:-0}
-      DS_DEVIN_ORG: ${DS_DEVIN_ORG:-}
-      DS_DEVIN_REPO: ${DS_DEVIN_REPO:-}
-      DS_DEVIN_MODEL: ${DS_DEVIN_MODEL:-devin-swe21-high}
+      DS_WORKERS_FILE: /etc/dstag/workers.yaml
+      OPENCODE_API_KEY: ${OPENCODE_API_KEY:-}
+    volumes:
+      - ${DS_WORKERS_FILE:-./deploy/workers.yaml}:/etc/dstag/workers.yaml:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/ready"]
       interval: 3s

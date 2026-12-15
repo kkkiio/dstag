@@ -156,3 +156,31 @@ Then(
     ).toHaveValue(text)
   }
 )
+
+const worker = (name: string, label: string) =>
+  actor(name).page.getByRole("group", { name: label, exact: true })
+When(
+  "{word} describes {string} as {string}",
+  async (name: string, label: string, text: string) => {
+    await tab(name, "Workers")
+    const panel = worker(name, label)
+    await panel.getByRole("button", { name: "Edit Description" }).click()
+    await panel.getByRole("textbox", { name: "Description" }).fill(text)
+    await panel.getByRole("button", { name: "Save Description" }).click()
+    await expect(panel.getByText(text, { exact: true })).toBeVisible()
+  }
+)
+When("{word} disables {string}", async (name: string, label: string) => {
+  const toggle = worker(name, label).getByRole("checkbox")
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+})
+Then(
+  "{word} sees {string} disabled with the description {string}",
+  async (name: string, label: string, text: string) => {
+    await tab(name, "Workers")
+    const panel = worker(name, label)
+    await expect(panel.getByRole("checkbox")).not.toBeChecked()
+    await expect(panel.getByText(text, { exact: true })).toBeVisible()
+  }
+)

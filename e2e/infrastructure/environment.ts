@@ -50,7 +50,10 @@ export async function start(
     DS_ROUTER_NAME: routerName,
     DS_LOCAL_HTTP: "1",
     DS_ROUTER_API_KEY: live ? key : "",
-    DS_DEVIN_CLOUD: mode === "cloud" ? "1" : "0",
+    DS_WORKERS_FILE:
+      mode === "cloud"
+        ? resolve(import.meta.dirname, "../live/workers.yaml")
+        : "",
     DS_PORT: String(port)
   }
   const cwd = resolve(import.meta.dirname, "../../server")

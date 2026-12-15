@@ -1,13 +1,14 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "KKKIIO/dstag/workers/pi_worker"
+package "KKKIIO/dstag/workers"
 
 import {
   "KKKIIO/dstag/worker_scheduler",
   "KKKIIO/moondark/database",
+  "moonbitlang/core/json",
 }
 
 // Values
-pub async fn configure(@database.DB, Map[String, &@worker_scheduler.Agent], String?) -> Unit
+pub async fn configure(@database.DB, Map[String, &@worker_scheduler.Agent], String?) -> @json.Json
 
 // Errors
 
