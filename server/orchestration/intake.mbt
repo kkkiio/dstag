@@ -93,10 +93,7 @@ pub async fn ingest(
       #| WHEN EXISTS (SELECT 1 FROM thread_subscriptions sub JOIN tickets k ON k.id=sub.ticket_id
       #|   WHERE sub.thread_id=th.id AND sub.dropped_at IS NULL AND k.status='open')
       #| OR EXISTS (SELECT 1 FROM trigger_threads tt JOIN triggers prev ON prev.id=tt.trigger_id
-      #|   WHERE tt.thread_id=th.id AND prev.id<>t.id AND prev.addressed IS NOT NULL AND prev.is_human
-      #|   AND prev.available_at IS NOT NULL AND NOT EXISTS (
-      #|     SELECT 1 FROM eval_triggers et JOIN evals e ON et.eval_id=e.id
-      #|     WHERE et.trigger_id=prev.id AND et.requeued_at IS NULL AND e.status<>'active'))
+      #|   WHERE tt.thread_id=th.id AND prev.id<>t.id AND prev.addressed IS NOT NULL AND prev.is_human)
       #| THEN coalesce((
       #|   SELECT min(prev.available_at) FROM trigger_threads tt JOIN triggers prev ON prev.id=tt.trigger_id
       #|   WHERE tt.thread_id=th.id AND tt.is_primary AND prev.available_at>clock_timestamp()
