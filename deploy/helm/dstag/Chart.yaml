@@ -3,7 +3,7 @@ name: dstag
 description: DSTAG MoonBit server and Web workspace
 type: application
 version: 0.1.0
-appVersion: "snapshot"
+appVersion: "v0.1.0"
 keywords:
   - agents
   - dstag
