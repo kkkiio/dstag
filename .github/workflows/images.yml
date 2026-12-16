@@ -1,15 +1,14 @@
 name: Container images
 on:
   push:
-    branches: [main]
     tags: ["v*"]
 permissions:
   contents: read
 concurrency:
   group: images-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
+  cancel-in-progress: false
 env:
-  IMAGE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'snapshot' }}
+  IMAGE_TAG: ${{ github.ref_name }}
   REGISTRY: ghcr.io/kkkiio/dstag
 jobs:
   check:
@@ -35,8 +34,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - if: github.ref_type == 'tag'
-        run: bash deploy/check-version.sh
+      - run: bash deploy/check-version.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: 24

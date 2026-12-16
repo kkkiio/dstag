@@ -5,6 +5,8 @@ Channel settings let a user configure channel-scoped DS behavior without leaving
 ## Sub-features
 
 - `settings-open` opens the settings panel for the active channel.
+- `settings-purpose` edits the shared Channel purpose.
+- `settings-inspect` controls whether Channel members see the Tickets tab.
 - `settings-router` enables or disables the DS router for that channel.
 - `settings-prompt` edits the channel-specific router instruction.
 - `settings-agent-details` chooses whether concise agent details appear inside threads.
@@ -14,7 +16,8 @@ Channel settings let a user configure channel-scoped DS behavior without leaving
 ## How to get to it (user POV)
 
 - Open a channel and choose the settings control in the channel header.
-- Edit router, prompt, or agent detail fields.
+- Edit the Channel purpose or Inspect toggle under General.
+- Edit the Channel prompt, router toggle, or progress details under Router.
 - Save or cancel the changes.
 
 ## Driving it with Playwright
@@ -26,6 +29,9 @@ Preconditions:
 
 - **Open proof.** Open `#general` and choose the channel settings control. A settings panel for `#general` appears.
 - **Default proof.** The router is enabled, the prompt is empty, and agent details are hidden.
+- **Purpose proof.** Set a Channel purpose, reload, and confirm another Channel member sees it and can expand long text.
+- **Purpose clearing proof.** Clear the Channel purpose; the saved Channel instruction remains.
+- **Instruction proof.** Set the Channel instruction to `Begin every reply with Ops:` and post a `@ds` request; the DS reply starts with `Ops:`.
 - **Router proof.** Change the router setting. The control reflects the edited state before save.
 - **Prompt proof.** Edit the channel prompt field. The entered text remains while the panel is open.
 - **Detail proof.** Choose `Show concise details in threads`. The radio selection changes before save.
@@ -38,3 +44,4 @@ Preconditions:
 - Do not turn channel settings into a broad operations dashboard.
 - Keep copy concise; avoid explanations of Trigger/Eval/Ticket internals.
 - Disabling the router must change real server behavior, not only the visible control.
+- Channel purpose and Channel instructions are both delivered to the Router in its system prompt; empty values must not add empty prompt sections.

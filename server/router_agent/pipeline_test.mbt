@@ -12,6 +12,22 @@ async fn run_job(
 }
 
 ///|
+priv struct CapturingLLM {
+  inner : @faux.FauxLLM
+  prompts : Array[String]
+}
+
+///|
+impl @agent_loop.LLM for CapturingLLM with fn generate(
+  self : CapturingLLM,
+  ctx : @agent_loop.Context,
+  sink~ : async (@agent_loop.GenerationEvent) -> Unit,
+) -> @agent_loop.AssistantMessage {
+  self.prompts.push(ctx.system_prompt)
+  self.inner.generate(ctx, sink~)
+}
+
+///|
 async test "DS handles Worker outcomes and routes a follow-up and stop in the same Thread" {
   let container = @postgres.run(image="postgres:16-alpine")
   defer @async.protect_from_cancel(() => container.cleanup())
@@ -50,7 +66,8 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     let ingest = @tasks.Worker::new(store=queue, tasks=[
       @source.handler(db, queues=Some(queues)),
     ])
-    let llm = @faux.FauxLLM()
+    let prompts : Array[String] = []
+    let llm = CapturingLLM::{ inner: @faux.FauxLLM(), prompts, }
     let accept =
       #|const context = await tools.orchestrator_read({})
       #|if (context.thread[0].text !== "@ds fix the redirect") throw Error("missing trigger")
@@ -68,7 +85,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       code in [
         accept, response, attach, response, stop, "await tools.orchestrator_reply({text:'Hello'})",
       ] {
-      llm.append_responses([
+      llm.inner.append_responses([
         @faux.faux_message(
           [@faux.faux_tool_call("codemode", { "code": code })],
           stop_reason=ToolUse,
@@ -91,14 +108,11 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     let root = @chat.post(db, queue, "a", channel, "@ds fix the redirect")
     run_job(ingest, db, "dschat_tasks")
     run_job(route, db, "router_tasks")
-    assert_true(
-      (
-        db
-        .query_one(
-          "SELECT EXISTS (SELECT 1 FROM session_entries WHERE entry_data::text LIKE '%Browser compatibility%')",
-        )
-        .get(0) : Bool),
-    )
+    match prompts.last() {
+      Some(prompt) =>
+        assert_true(prompt.contains("Channel purpose:\nBrowser compatibility"))
+      None => fail("router did not call the model")
+    }
     @source.deliver(db)
     assert_true(
       @chat.messages(db, "a", channel, root=Some(root))
@@ -213,7 +227,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     )
     assert_eq((db.query_one("SELECT count(*) FROM tickets").get(0) : Int64), 1)
     for _ in 0..<2 {
-      llm.append_responses([@faux.faux_message([@faux.faux_text("done")])])
+      llm.inner.append_responses([@faux.faux_message([@faux.faux_text("done")])])
     }
     ignore(@chat.post(db, queue, "a", channel, "@ds omitted"))
     run_job(ingest, db, "dschat_tasks")
@@ -225,7 +239,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
         .get(0) : Int64),
       1,
     )
-    llm.append_responses([
+    llm.inner.append_responses([
       @faux.faux_message(
         [
           @faux.faux_tool_call("codemode", {
@@ -268,7 +282,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       $|const {text}=await tools.orchestrator_read({trigger_id:"\{failure_id}"})
       $|await tools.orchestrator_reply({trigger_id:"\{question_id}",text:"Other answer"})
       $|await tools.orchestrator_reply({trigger_id:"\{failure_id}",text:"DS: "+text})
-    llm.append_responses([
+    llm.inner.append_responses([
       @faux.faux_message(
         [@faux.faux_tool_call("codemode", { "code": mixed })],
         stop_reason=ToolUse,

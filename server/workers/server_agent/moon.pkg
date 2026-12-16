@@ -5,6 +5,7 @@ import {
   "KKKIIO/dstag/session_journal",
   "KKKIIO/dstag/worker_scheduler",
   "KKKIIO/moondark/database",
+  "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/tools",
   "KKKIIO/pi/sdk/tools/bash_tool",
@@ -16,3 +17,8 @@ import {
 }
 
 supported_targets = "native"
+
+import {
+  "KKKIIO/pi/sdk/providers/faux",
+  "KKKIIO/pi/sdk/trajectory_snapshot",
+} for "test"

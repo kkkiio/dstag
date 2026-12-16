@@ -16,7 +16,7 @@ import {
   "KKKIIO/slog@0.1.0",
   "KKKIIO/moondark@0.5.1",
   "KKKIIO/moondark_postgresql@0.5.1",
-  "KKKIIO/pi@0.7.0",
+  "KKKIIO/pi@0.8.0",
   "xziheng/testcontainers@0.2.0",
   "moonbit-community/yaml@0.0.10",
 }
