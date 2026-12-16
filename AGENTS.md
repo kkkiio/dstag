@@ -50,7 +50,7 @@ For membership and event flow, see [dschat](server/dschat/README.md). For routin
 - **Thread** — A source-native, time-ordered consistency boundary grouping related Triggers.
 - **Trigger** — An event in a Channel, including Source activity and Worker outcomes.
 - **Input** — A typed piece of context delivered to a Ticket.
-- **Eval** — A frozen batch of Channel Triggers evaluated in one Router turn.
+- **Eval** — A frozen batch of one Thread's Triggers evaluated in one Router turn.
 - **Decision** — A recorded action or disposition for one primary Trigger in an Eval. Optional Triggers may have no Decision.
 - **Mandate** — The immutable authorization under which a Ticket may be executed.
 - **Ticket** — A unit of authorized work whose state is independent of any particular agent session.

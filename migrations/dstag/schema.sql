@@ -138,6 +138,7 @@ CREATE INDEX IF NOT EXISTS agent_sessions_parent_idx
 CREATE TABLE IF NOT EXISTS evals (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     channel_id BIGINT NOT NULL REFERENCES channels(id),
+    thread_id BIGINT NOT NULL REFERENCES threads(id),
     router_session_id BIGINT NOT NULL REFERENCES agent_sessions(id),
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','completed','failed','cancelled')),
     policy_version VARCHAR(255) NOT NULL,
@@ -145,8 +146,8 @@ CREATE TABLE IF NOT EXISTS evals (
     completed_at TIMESTAMPTZ
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS evals_one_active_per_channel
-    ON evals(channel_id) WHERE status='active';
+CREATE UNIQUE INDEX IF NOT EXISTS evals_one_active_per_thread
+    ON evals(thread_id) WHERE status='active';
 
 CREATE TABLE IF NOT EXISTS eval_triggers (
     eval_id BIGINT NOT NULL REFERENCES evals(id) ON DELETE CASCADE,

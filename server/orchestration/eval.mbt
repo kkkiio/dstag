@@ -23,6 +23,7 @@ pub fn Trigger::required(self : Trigger) -> Bool {
 pub(all) struct Eval {
   id : Int64
   channel_id : Int64
+  thread_id : Int64
   policy_version : String
   triggers : Array[Trigger]
 }
@@ -64,13 +65,15 @@ fn decode_trigger(row : @database.Row) -> Trigger raise {
 }
 
 ///|
-/// Freeze a Channel batch or resume the undecided portion of its active Eval.
+/// Freeze a Thread batch or resume the undecided portion of its active Eval.
+/// Without `thread_id`, selects the earliest active Eval or due Thread in the Channel.
 /// A changed policy or session releases only unhandled Triggers for reassessment.
 /// The caller serializes prompts for the Channel and finishes the Eval after the loop exits.
 pub async fn begin_eval(
   db : @database.DB,
   router : Router,
   policy_version~ : String,
+  thread_id~ : Int64? = None,
   limit~ : Int32 = 32,
 ) -> Eval? {
   require_text(policy_version, "policy version")
@@ -93,34 +96,82 @@ pub async fn begin_eval(
     ignore(
       tx.execute(invalidate, params=[channel, router.session_id, policy_version]),
     )
-    let id : Int64 = match
-      tx.query_opt(
-        "SELECT id FROM evals WHERE channel_id=$1 AND status='active' FOR UPDATE",
-        params=[channel],
-      ) {
-      Some(row) => row.get(0)
+    let target : Int64? = match thread_id {
+      Some(id) => {
+        guard tx.query_opt(
+            (
+              #|SELECT th.id FROM threads th JOIN sources s ON s.id=th.source_id
+              #|WHERE th.id=$1 AND s.channel_id=$2 AND th.status='active' FOR UPDATE OF th
+            ),
+            params=[id, channel],
+          )
+          is Some(_) else {
+          raise InactiveThread
+        }
+        Some(id)
+      }
+      None =>
+        match
+          tx.query_opt(
+            "SELECT thread_id FROM evals WHERE channel_id=$1 AND status='active' ORDER BY started_at,id LIMIT 1",
+            params=[channel],
+          ) {
+          Some(row) => {
+            let id : Int64 = row.get(0)
+            Some(id)
+          }
+          None => {
+            let due =
+              #|SELECT tt.thread_id FROM triggers t
+              #|JOIN trigger_threads tt ON tt.trigger_id=coalesce(t.request_trigger_id,t.id) AND tt.is_primary
+              #|JOIN threads th ON th.id=tt.thread_id
+              #|JOIN sources s ON s.id=th.source_id
+              #|WHERE t.channel_id=$1 AND s.channel_id=$1 AND th.status='active'
+              #|AND t.available_at<=clock_timestamp()
+              #|AND NOT EXISTS (SELECT 1 FROM eval_triggers et WHERE et.trigger_id=t.id AND et.requeued_at IS NULL)
+              #|ORDER BY t.available_at,t.id LIMIT 1
+            match tx.query_opt(due, params=[channel]) {
+              Some(row) => {
+                let id : Int64 = row.get(0)
+                Some(id)
+              }
+              None => None
+            }
+          }
+        }
+    }
+    guard target is Some(thread_id) else { return None }
+    let existing = tx.query_opt(
+      "SELECT id,policy_version FROM evals WHERE channel_id=$1 AND thread_id=$2 AND status='active' FOR UPDATE",
+      params=[channel, thread_id],
+    )
+    let (id, eval_policy_version) : (Int64, String) = match existing {
+      Some(row) => (row.get(0), row.get(1))
       None => {
         let start =
           #|WITH due AS MATERIALIZED (
-          #| SELECT t.id FROM triggers t WHERE t.channel_id=$1 AND t.available_at<=clock_timestamp()
+          #| SELECT t.id FROM triggers t
+          #| JOIN trigger_threads tt ON tt.trigger_id=coalesce(t.request_trigger_id,t.id) AND tt.is_primary
+          #| WHERE t.channel_id=$1 AND tt.thread_id=$2 AND t.available_at<=clock_timestamp()
           #| AND NOT EXISTS (SELECT 1 FROM eval_triggers et WHERE et.trigger_id=t.id AND et.requeued_at IS NULL)
           #| ORDER BY t.available_at,t.id LIMIT $4::int
           #|), batch AS (
-          #| INSERT INTO evals(channel_id,router_session_id,policy_version)
-          #| SELECT $1,$2,$3 WHERE EXISTS (SELECT 1 FROM due) RETURNING id
+          #| INSERT INTO evals(channel_id,thread_id,router_session_id,policy_version)
+          #| SELECT $1,$2,$3,$5 WHERE EXISTS (SELECT 1 FROM due) RETURNING id,policy_version
           #|), frozen AS (
           #| INSERT INTO eval_triggers(eval_id,trigger_id) SELECT batch.id,due.id FROM batch CROSS JOIN due
-          #|) SELECT id FROM batch
+          #|) SELECT id,policy_version FROM batch
         guard tx.query_opt(start, params=[
             channel,
+            thread_id,
             router.session_id,
-            policy_version,
             limit,
+            policy_version,
           ])
           is Some(row) else {
           return None
         }
-        row.get(0)
+        (row.get(0), row.get(1))
       }
     }
     let sql =
@@ -133,7 +184,13 @@ pub async fn begin_eval(
       #|AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.primary_trigger_id=t.id)
       #|ORDER BY t.occurred_at,t.id
     let triggers = tx.query_all(sql, params=[id]).map(decode_trigger)
-    Some({ id, channel_id: channel, policy_version, triggers, })
+    Some({
+      id,
+      channel_id: channel,
+      thread_id,
+      policy_version: eval_policy_version,
+      triggers,
+    })
   })
 }
 

@@ -24,9 +24,6 @@ import {
 }
 
 import {
-  "KKKIIO/moondark_postgresql/database" @pg,
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
   "xziheng/testcontainers/postgres",
 } for "test"
 

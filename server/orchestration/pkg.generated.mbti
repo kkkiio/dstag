@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub async fn begin_eval(@database.DB, Router, policy_version~ : String, limit? : Int32) -> Eval?
+pub async fn begin_eval(@database.DB, Router, policy_version~ : String, thread_id? : Int64?, limit? : Int32) -> Eval?
 
 pub async fn ensure_router(@database.DB, Int64) -> Router
 
@@ -37,6 +37,7 @@ pub(all) enum Addressed {
 pub(all) struct Eval {
   id : Int64
   channel_id : Int64
+  thread_id : Int64
   policy_version : String
   triggers : Array[Trigger]
 }

@@ -1,7 +1,7 @@
 ///|
 let router_routing_prompt : String = (
     #|Routing:
-    #|Each Eval contains events from one or more Threads.
+    #|Each Eval contains events from one Thread.
     #|Ordinary discussion can pass silently. For noisy threads use mute. An explicit human request can authorize new work or a stop.
   ) +
   "\n"

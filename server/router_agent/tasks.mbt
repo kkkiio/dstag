@@ -14,7 +14,11 @@ fn context(batch : @orchestration.Eval) -> String {
     "addressed": t.addressed is Some(_),
     "required": t.required(),
   })
-  let data : Json = { "eval": batch.id.to_string(), "triggers": events }
+  let data : Json = {
+    "eval": batch.id.to_string(),
+    "thread": batch.thread_id.to_string(),
+    "triggers": events,
+  }
   data.stringify()
 }
 
@@ -134,7 +138,7 @@ async fn evaluate(
 
 ///|
 /// Serialize turns per Channel. Each prompt waits for the full AgentLoop,
-/// including tool effects, before acknowledging its frozen batch.
+/// including tool effects, before acknowledging its frozen Thread batch.
 pub fn handler(
   db : @database.DB,
   queues : @jobs.Queues,
