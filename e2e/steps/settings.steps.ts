@@ -184,3 +184,43 @@ Then(
     await expect(panel.getByText(text, { exact: true })).toBeVisible()
   }
 )
+
+When(
+  "{word} adds {string} as a disabled MCP server",
+  async (name: string, server: string) => {
+    await tab(name, "MCP")
+    const { page } = actor(name)
+    await page.getByRole("button", { name: "Add server" }).click()
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill(server)
+    await page
+      .getByRole("checkbox", { name: /Enable for this Channel/ })
+      .uncheck()
+    await page.getByRole("button", { name: "Save server" }).click()
+    await expect(
+      page.getByRole("button", { name: "Edit " + server })
+    ).toBeVisible()
+  }
+)
+Then(
+  "{word} sees {string} disabled in MCP settings",
+  async (name: string, server: string) => {
+    await tab(name, "MCP")
+    const panel = actor(name).page.getByRole("tabpanel", { name: "MCP" })
+    await expect(panel.getByText(server, { exact: true })).toBeVisible()
+    await expect(panel.getByText("Disabled", { exact: true })).toBeVisible()
+  }
+)
+When(
+  "{word} removes the MCP server {string}",
+  async (name: string, server: string) => {
+    const { page } = actor(name)
+    await page.getByRole("button", { name: "Edit " + server }).click()
+    await page.getByRole("button", { name: "Remove", exact: true }).click()
+    await page.getByRole("button", { name: "Confirm removal" }).click()
+  }
+)
+Then("{word} sees no connected MCP servers", async (name: string) => {
+  await expect(
+    actor(name).page.getByText("No servers connected.")
+  ).toBeVisible()
+})

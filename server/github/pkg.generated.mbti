@@ -23,6 +23,8 @@ pub struct App {
   private_key_file : String
   installations : Map[String, Installation]
 }
+pub fn App::credential(Self, String, Array[String]?) -> TokenSource raise
+pub async fn App::repositories(Self, String) -> Array[@json.Json]
 
 #derive(@json.FromJson, @json.ToJson)
 pub struct Grant {
@@ -36,6 +38,11 @@ pub struct Installation {
   id : String
   owner : String
 }
+
+pub struct TokenSource {
+  // private fields
+}
+pub async fn TokenSource::token(Self) -> String
 
 // Type aliases
 

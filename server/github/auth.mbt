@@ -50,6 +50,14 @@ pub struct Access {
   priv app : App
   priv install : Installation
   priv grant : Grant
+  priv source : TokenSource
+}
+
+///|
+pub struct TokenSource {
+  priv app : App
+  priv install : Installation
+  priv body : Json
   priv lock : @semaphore.Semaphore
   priv mut cached : (String, Int64)?
 }
@@ -88,7 +96,16 @@ pub fn Access::new(app : App, grant : Grant) -> Access raise {
       fail("Invalid GitHub permission")
     }
   }
-  { app, install, grant, lock: @semaphore.Semaphore(1), cached: None, }
+  let body : Json = {
+    "repositories": @json.ToJson::to_json(grant.repositories),
+    "permissions": @json.ToJson::to_json(grant.permissions),
+  }
+  {
+    app,
+    install,
+    grant,
+    source: { app, install, body, lock: @semaphore.Semaphore(1), cached: None, },
+  }
 }
 
 ///|
@@ -107,17 +124,14 @@ fn seconds() -> Int64 {
 }
 
 ///|
-async fn Access::issue(self : Access) -> String {
+async fn TokenSource::issue(self : TokenSource) -> String {
   let pem = @fs.read_file(self.app.private_key_file).binary()
   let client = @client.GitHubClient::new(jwt(self.app.app_id, pem, seconds()))
   defer client.close()
   let result = @async.with_timeout(20000, async fn() {
     client.post_json(
       "/app/installations/" + self.install.id + "/access_tokens",
-      {
-        "repositories": @json.ToJson::to_json(self.grant.repositories),
-        "permissions": @json.ToJson::to_json(self.grant.permissions),
-      },
+      self.body,
     )
   })
   guard result is { "token": String(token), .. } &&
@@ -130,12 +144,18 @@ async fn Access::issue(self : Access) -> String {
 
 ///|
 pub async fn Access::token(self : Access) -> String {
+  self.source.token()
+}
+
+///|
+/// Gets an installation token, sharing refreshes only within this exact grant.
+pub async fn TokenSource::token(self : TokenSource) -> String {
   self.cached_token(async fn() { self.issue() })
 }
 
 ///|
-async fn Access::cached_token(
-  self : Access,
+async fn TokenSource::cached_token(
+  self : TokenSource,
   issue : async () -> String,
 ) -> String {
   self.lock.acquire()
@@ -147,4 +167,67 @@ async fn Access::cached_token(
   let token = issue()
   self.cached = Some((token, now + 3300))
   token
+}
+
+///|
+/// Creates an installation credential scoped to the selected repository IDs.
+/// None follows all current and future repositories granted to this installation.
+pub fn App::credential(
+  self : App,
+  installation : String,
+  repositories : Array[String]?,
+) -> TokenSource raise {
+  guard self.installations.get(installation) is Some(install) &&
+    !install.id.is_empty() &&
+    install.id.iter().all(c => c >= '0' && c <= '9') else {
+    fail("Invalid installation")
+  }
+  let body : Json = match repositories {
+    None => {}
+    Some(ids) => {
+      guard !ids.is_empty() && ids.length() <= 500 else {
+        fail("Invalid repository count")
+      }
+      let numbers : Array[Json] = []
+      for id in ids {
+        let n = @string.parse_int64(id)
+        guard n > 0 && n <= 9007199254740991L && n.to_string() == id else {
+          fail("Invalid repository ID")
+        }
+        numbers.push(Json(n.to_double()))
+      }
+      { "repository_ids": numbers }
+    }
+  }
+  { app: self, install, body, lock: @semaphore.Semaphore(1), cached: None, }
+}
+
+///|
+/// Lists repository identities available to the installation without exposing its token.
+pub async fn App::repositories(
+  self : App,
+  installation : String,
+) -> Array[Json] {
+  let client = @client.GitHubClient::new(
+    self.credential(installation, None).token(),
+  )
+  defer client.close()
+  let repos : Array[Json] = []
+  for page = 1; ; page = page + 1 {
+    guard client.get_json(
+        "/installation/repositories?per_page=100&page=\{page}",
+      )
+      is { "repositories": Array(items), .. } else {
+      fail("Invalid repository list")
+    }
+    for item in items {
+      if item is { "id": Number(id, ..), "full_name": String(name), .. } {
+        repos.push({ "id": id.to_int64().to_string(), "name": name })
+      }
+    }
+    if items.length() < 100 {
+      break
+    }
+  }
+  repos
 }

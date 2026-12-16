@@ -1,0 +1,23 @@
+import {
+  "KKKIIO/dstag/channels",
+  "KKKIIO/dstag/dschat",
+  "KKKIIO/dstag/github",
+  "KKKIIO/moondark/database",
+  "KKKIIO/pi/sdk/mcp" @pi_mcp,
+  "KKKIIO/pi/sdk/mcp/client",
+  "KKKIIO/pi/sdk/mcp/http" @remote,
+  "KKKIIO/pi/sdk/tools",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "native"
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/http",
+  ],
+)

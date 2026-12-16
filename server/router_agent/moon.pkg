@@ -1,4 +1,5 @@
 import {
+  "KKKIIO/dstag/mcp",
   "KKKIIO/dstag/channels",
   "KKKIIO/dstag/json_process",
   "KKKIIO/dstag/orchestration",
@@ -17,6 +18,11 @@ import {
 }
 
 import {
+  "moonbitlang/core/async" @core_async,
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/json",
+  "KKKIIO/dstag/github",
   "KKKIIO/pi/sdk/providers/faux",
   "KKKIIO/dstag/dschat" @chat,
   "KKKIIO/dstag/sources/dschat" @source,
@@ -29,3 +35,18 @@ import {
 } for "test"
 
 supported_targets = "native"
+
+pkgtype(kind: "library")
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/http",
+    "moonbitlang/core/async/socket",
+  ],
+  link: {
+    "native": {
+      "cc-link-flags": "-L/opt/homebrew/opt/openssl@3/lib -L/usr/local/opt/openssl@3/lib -lcrypto",
+    },
+  },
+)

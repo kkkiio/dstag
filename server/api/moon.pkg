@@ -1,4 +1,5 @@
 import {
+  "KKKIIO/dstag/mcp",
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/async/http",
@@ -26,3 +27,13 @@ import {
 } for "test"
 
 supported_targets = "native"
+
+pkgtype(kind: "library")
+
+options(
+  link: {
+    "native": {
+      "cc-link-flags": "-L/opt/homebrew/opt/openssl@3/lib -L/usr/local/opt/openssl@3/lib -lcrypto",
+    },
+  },
+)

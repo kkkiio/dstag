@@ -94,3 +94,10 @@ Feature: Choosing how DS participates in a Channel
     And Alice reloads the workspace
     And Alice opens Channel settings
     Then Alice sees "reviewer" disabled with the description "Review the team's release notes"
+
+  Scenario: Pausing and removing a remote tool server
+    When Alice adds "monitor" as a disabled MCP server
+    And Alice reloads the workspace
+    Then Alice sees "monitor" disabled in MCP settings
+    When Alice removes the MCP server "monitor"
+    Then Alice sees no connected MCP servers

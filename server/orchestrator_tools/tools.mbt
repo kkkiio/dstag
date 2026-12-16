@@ -19,6 +19,7 @@ fn tool(
     },
     output_schema: Some({ "type": "object" }),
     exposure: Codemode,
+    execution_mode: Sequential,
     constrained_sampling: JsonSchema(strict=false),
     execute: (_, args, _) => {
       let value = execute(args)

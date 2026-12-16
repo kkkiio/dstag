@@ -53,7 +53,9 @@ export async function start(
     DS_WORKERS_FILE:
       mode === "cloud"
         ? resolve(import.meta.dirname, "../live/workers.yaml")
-        : "",
+        : mode === "bdd"
+          ? resolve(import.meta.dirname, "mcp.yaml")
+          : "",
     DS_PORT: String(port)
   }
   const cwd = resolve(import.meta.dirname, "../../server")

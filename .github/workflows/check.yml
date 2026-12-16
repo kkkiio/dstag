@@ -27,7 +27,6 @@ jobs:
       - name: Test native server
         working-directory: server
         run: |
-          sh prepare-pi.sh
           moon update
           moon check --deny-warn
           moon fmt --check
