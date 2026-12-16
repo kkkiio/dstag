@@ -1,0 +1,67 @@
+# Coverage for the native test suite: `moon test --enable-coverage` → Coveralls,
+# plus the summary on the run page. Ported from pi.mbt's coverage workflow.
+#
+# `continue-on-error` is deliberate: coverage is a report, not a gate. A Coveralls
+# outage or a rejected upload must never block a merge. Add a threshold step below
+# if you want it to gate.
+#
+# `secrets.GITHUB_TOKEN` is used as the Coveralls repo token: it needs no
+# third-party signup and is available even for pull requests from forks.
+
+name: coverage
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      MOON_COVE_REPORT_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+
+      - name: Install toolchains
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          curl -fsSL --retry 3 https://cli.moonbitlang.com/install/unix.sh | bash -s "$(cat .moon-version)"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      # The router sandbox and worker tests spawn Node sidecars from node_modules.
+      # Tests self-provision PostgreSQL containers; ubuntu runners ship Docker.
+      - name: moon test
+        working-directory: server
+        run: |
+          moon update
+          moon test --no-parallelize --target native -p '^KKKIIO/dstag/' --enable-coverage
+
+      - name: coverage report
+        working-directory: server
+        run: |
+          moon coverage report -f summary > coverage_summary.txt
+          cat coverage_summary.txt >> "$GITHUB_STEP_SUMMARY"
+          moon coverage report \
+            -f coveralls \
+            -o coverage.json
+          node ../scripts/filter-coverage.mjs coverage.json
+
+      - name: upload to coveralls
+        uses: coverallsapp/github-action@v2
+        with:
+          file: server/coverage.json
