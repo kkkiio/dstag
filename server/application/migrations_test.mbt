@@ -41,7 +41,7 @@ async test "migrate initializes bookkeeping and is idempotent" {
     assert_eq(records, 1L)
     let thread_evals : Int64 = db
       .query_one(
-        "SELECT count(*) FROM dstag_migrations WHERE name='v0002_thread_evals'",
+        "SELECT count(*) FROM dstag_migrations WHERE name='v0003_thread_evals'",
       )
       .get(0)
     assert_eq(thread_evals, 1L)
@@ -71,7 +71,7 @@ async test "migrate baselines an existing database" {
     let applied : Int64 = db
       .query_one("SELECT count(*) FROM dschat_migrations")
       .get(0)
-    assert_eq(applied, 1L)
+    assert_eq(applied, 2L)
   })
 }
 
@@ -91,6 +91,9 @@ async test "migrate upgrades a legacy database to thread-scoped evals" {
     )
     db.batch_execute(
       (
+        #|ALTER TABLE assignments RENAME COLUMN worker_name TO worker_id;
+        #|ALTER TABLE assignments DROP COLUMN worker_snapshot;
+        #|ALTER TABLE channel_worker_grants RENAME COLUMN worker_name TO worker_id;
         #|INSERT INTO channels(alias,name) VALUES('c','C');
         #|INSERT INTO agent_sessions(channel_id,alias,role) VALUES(1,'router','router');
         #|INSERT INTO sources(channel_id,alias,type,name) VALUES(1,'s','dschat','Chat');
@@ -121,7 +124,15 @@ async test "migrate upgrades a legacy database to thread-scoped evals" {
     )
     assert_eq(
       (db.query_one("SELECT count(*) FROM dstag_migrations").get(0) : Int64),
-      2L,
+      3L,
+    )
+    assert_true(
+      (
+        db
+        .query_one(
+          "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='assignments' AND column_name='worker_name') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='assignments' AND column_name='worker_snapshot')",
+        )
+        .get(0) : Bool),
     )
   })
 }

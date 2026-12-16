@@ -6,7 +6,11 @@ async fn dstag_migrations() -> Array[@migration.Migration] {
       dialect=@migration.Dialect::Postgres,
     ),
     @migration.Migration::load(
-      dir="../migrations/dstag/v0002_thread_evals",
+      dir="../migrations/dstag/v0002_legacy_compat",
+      dialect=@migration.Dialect::Postgres,
+    ),
+    @migration.Migration::load(
+      dir="../migrations/dstag/v0003_thread_evals",
       dialect=@migration.Dialect::Postgres,
     ),
   ]
@@ -17,6 +21,10 @@ async fn dschat_migrations() -> Array[@migration.Migration] {
   [
     @migration.Migration::load(
       dir="../migrations/dschat/v0001_init",
+      dialect=@migration.Dialect::Postgres,
+    ),
+    @migration.Migration::load(
+      dir="../migrations/dschat/v0002_legacy_compat",
       dialect=@migration.Dialect::Postgres,
     ),
   ]
