@@ -30,7 +30,8 @@ Preconditions:
 - **Persistence proof.** Repeat the GET request. The same values are returned.
 - **Partial proof.** Patch only `{"router":{"enabled":true}}`. The purpose, prompt, and presentation values are preserved.
 - **Behavior proof.** With the router disabled, post an `@ds` message. The router model is not invoked and no ticket or assignment is created.
-- **Purpose and prompt proof.** With a Channel purpose and prompt configured, run the router context tests in `server/router_agent`; the captured Router system prompt contains both `Channel purpose:` and `Channel instructions:`.
+- **Purpose proof.** Patch `{"purpose":"Release coordination"}`, then GET the settings; the trimmed purpose is returned.
+- **Instruction behavior proof.** With a Channel purpose and prompt configured, post an `@ds` message; the Router reply follows the configured instruction.
 
 ## Gotchas
 

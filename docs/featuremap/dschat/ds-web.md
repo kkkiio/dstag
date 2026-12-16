@@ -15,25 +15,18 @@ In Channels with the Router enabled, DS can use hosted web search and web fetch 
 - Mention `@ds` with a question that needs current web information, or include a URL to read.
 - Open the resulting thread and read DS's reply.
 
-## Driving it with moon test
+## Driving it with Playwright
 
 Preconditions:
 
-- MoonBit toolchain and server dependencies are installed.
-- Run commands from the repository root.
+- The app is healthy at `http://127.0.0.1:5173/`.
+- `DS_ROUTER_API_KEY` is configured with a DeepSeek flash model.
+- The active Channel has the Router enabled.
 
-- **Hosted tools proof.** Run:
-  ```bash
-  cd server && moon test --no-parallelize --target native -p KKKIIO/dstag/router_agent -f '*router snapshot*'
-  ```
-  The Router snapshot contains `web_search` and `web_fetch` as `kind: hosted` tools alongside `codemode`.
-- **Prompt context proof.** Run:
-  ```bash
-  cd server && moon test --no-parallelize --target native -p KKKIIO/dstag/router_agent -f '*DS handles Worker outcomes*'
-  ```
-  The captured Router system prompt includes the configured Channel purpose.
-- **Full native proof.** Run `just native-test`; all server tests must pass.
-- **Live proof.** With `DS_ROUTER_API_KEY` configured for a DeepSeek flash model, post a `@ds` request asking to read a URL or answer a current-information question; DS should reply in the thread using the web tools.
+- **Web fetch proof.** Post `@ds Read https://example.com and reply with the page title.` and open the thread. DS replies with a natural-language answer containing `Example Domain`.
+- **Web search proof.** Post `@ds Search the web for one current source about DeepSeek and reply with its URL.` and open the thread. DS replies with a natural-language answer containing a source URL.
+- **Clean proof.** The thread shows only the natural DS reply; no tool trace, hosted tool name, or raw search result block appears in chat.
+- **Follow-up proof.** Reply in the same thread with a follow-up question about the previous answer; DS continues the conversation in context.
 
 ## Gotchas
 
