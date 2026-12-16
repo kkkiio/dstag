@@ -20,6 +20,7 @@ After signing in, open **Account settings** from the avatar menu to register a p
 ## Assistant
 
 Set `DS_TEAM_NAME` to change the workspace name. Set `DS_ROUTER_API_KEY` to a DeepSeek API key to enable replies. The default `DS_ROUTER_MODEL` is `deepseek-v4-flash`.
+With a flash model, the Router also has hosted web search and web fetch.
 
 To rename the assistant across all channels, set `DS_ROUTER_NAME=rc1` and restart the server. Mention it with `@rc1`.
 

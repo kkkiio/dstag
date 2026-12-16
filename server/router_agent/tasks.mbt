@@ -1,5 +1,5 @@
 ///|
-fn context(batch : @orchestration.Eval, purpose : String) -> String {
+fn context(batch : @orchestration.Eval) -> String {
   let events : Array[Json] = batch.triggers.map(t => {
     "id": t.id.to_string(),
     "kind": t.kind,
@@ -14,11 +14,7 @@ fn context(batch : @orchestration.Eval, purpose : String) -> String {
     "addressed": t.addressed is Some(_),
     "required": t.required(),
   })
-  let data : Json = {
-    "channel_purpose": purpose,
-    "eval": batch.id.to_string(),
-    "triggers": events,
-  }
+  let data : Json = { "eval": batch.id.to_string(), "triggers": events }
   data.stringify()
 }
 
@@ -46,6 +42,7 @@ async fn prompt(
       llm,
       journal~,
       identity~,
+      purpose~,
       instructions~,
       tools~,
       vm_launcher=async fn() -> &@codemode.VmChannel {
@@ -61,7 +58,7 @@ async fn prompt(
         fail("Router did not finish normally")
       }
     }
-    ask(context(batch, purpose))
+    ask(context(batch))
     let pending =
       #|SELECT t.id FROM eval_triggers et JOIN triggers t ON t.id=et.trigger_id
       #|WHERE et.eval_id=$1 AND ((t.is_human AND t.addressed IS NOT NULL) OR t.assignment_id IS NOT NULL)
