@@ -1,5 +1,7 @@
 # dstag
 
+[![Coverage Status](https://coveralls.io/repos/github/kkkiio/dstag/badge.svg?branch=main)](https://coveralls.io/github/kkkiio/dstag?branch=main)
+
 ![DS Chat conversation and thread](docs/chat.png)
 
 dstag is a shared workspace for teams and agents.
