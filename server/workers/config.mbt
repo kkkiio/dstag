@@ -2,6 +2,7 @@
 #derive(FromJson)
 priv struct Integrations {
   github : @github.App?
+  mcp_urls : Array[String]?
 }
 
 ///|
@@ -68,13 +69,15 @@ pub async fn configure(
   db : @database.DB,
   agents : Map[String, &@worker_scheduler.Agent],
   path : String?,
-) -> Json {
+) -> (Json, @github.App?, Array[String]) {
+  let mut integrations : Integrations? = None
   let grants : Array[Json] = []
   for name, _ in agents {
     grants.push({ "worker_name": name, "snapshot": { "type": name } })
   }
   if path is Some(file) && !file.is_empty() {
     let deployment = parse(@fs.read_file(file).text())
+    integrations = deployment.integrations
     let snapshots : Map[String, Json] = Map([])
     for name, raw in deployment.workers {
       guard !name.trim().is_empty() && !agents.contains(name) else {
@@ -109,5 +112,9 @@ pub async fn configure(
     #|INSERT INTO channel_worker_grants(channel_id,worker_name,snapshot)
     #|SELECT * FROM desired ON CONFLICT(channel_id,worker_name) DO UPDATE SET snapshot=excluded.snapshot
   ignore(db.execute(sync, params=[desired.stringify()]))
-  desired
+  (
+    desired,
+    integrations.bind(i => i.github),
+    integrations.bind(i => i.mcp_urls).unwrap_or([]),
+  )
 }

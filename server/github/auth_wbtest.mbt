@@ -52,11 +52,27 @@ async test "reuse only unexpired tokens within a worker grant" {
   @async.with_task_group() <| group => {
     for _ in 0..<3 {
       group.spawn_bg(() => {
-        assert_eq(access.cached_token(issue), "short-lived-1")
+        assert_eq(access.source.cached_token(issue), "short-lived-1")
       })
     }
   }
-  access.cached = Some(("expired", seconds()))
-  assert_eq(access.cached_token(issue), "short-lived-2")
-  assert_eq(example_access().cached_token(issue), "short-lived-3")
+  access.source.cached = Some(("expired", seconds()))
+  assert_eq(access.source.cached_token(issue), "short-lived-2")
+  assert_eq(example_access().source.cached_token(issue), "short-lived-3")
+}
+
+///|
+test "installation access follows all repositories or a nonempty selection of numeric IDs" {
+  let app = example_access().app
+  assert_eq(app.credential("personal", None).body, Json::empty_object())
+  assert_eq(app.credential("personal", Some(["123", "567"])).body, {
+    "repository_ids": [123, 567],
+  })
+  for ids in [[], ["0"], ["12x"], ["-1"], Array::make(501, "1")] {
+    try app.credential("personal", Some(ids)) catch {
+      _ => ()
+    } noraise {
+      _ => fail("expected an invalid repository scope")
+    }
+  }
 }

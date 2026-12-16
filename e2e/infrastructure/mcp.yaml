@@ -1,0 +1,5 @@
+integrations:
+  mcp_urls:
+    - https://status.example.test/mcp
+workers: {}
+grants: []

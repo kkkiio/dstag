@@ -1,3 +1,4 @@
+import { McpSettings } from "./mcp-settings"
 import { useState, type ReactNode } from "react"
 import { Tabs } from "radix-ui"
 import { Pencil } from "lucide-react"
@@ -116,6 +117,7 @@ export function ChannelSettings({
           "General",
           "Router",
           "Members",
+          "MCP",
           ...(channel.workers.length ? ["Workers"] : [])
         ].map((tab) => (
           <Tabs.Trigger key={tab} value={tab}>
@@ -193,6 +195,9 @@ export function ChannelSettings({
             Show concise details in threads
           </label>
         </fieldset>
+      </Tabs.Content>
+      <Tabs.Content value="MCP" className="ds-preferences">
+        <McpSettings channel={channel.id} />
       </Tabs.Content>
       <Tabs.Content forceMount value="Members">
         {children}

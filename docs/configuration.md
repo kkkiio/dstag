@@ -34,3 +34,21 @@ Copy [workers.example.yaml](../deploy/workers.example.yaml) and keep the workers
 For Compose, set `DS_WORKERS_FILE` to the YAML file on the host and add any required credential mounts to the server service. For Helm, set `server.workersConfigMap` to a ConfigMap containing `workers.yaml`. Each `server.workerSecrets` entry specifies a Secret `name` and a `mountPath`.
 
 Restart the server after changing the file. Channel owners and admins can enable workers and describe when to use them under **Channel settings → Workers**.
+
+## Remote MCP servers
+
+Open **Channel settings → MCP** to add, test, disable or remove a server. Enabled tools are available to the Channel Router. Choose a scope appropriate for every member who can ask the Router for information.
+
+For GitHub, configure `integrations.github` in the workers file and set `DS_WORKSPACE_ADMINS` to a comma-separated list of account IDs from `GET /api/me`. A workspace admin must also be an owner or admin of the Channel to configure its GitHub connection. With no IDs configured, nobody can add a GitHub installation to a Channel.
+
+Choose an installation and select up to 500 repositories, or choose **All repositories** to follow its current and future access. The GitHub App supplies credentials automatically. Each Channel can use a different selection. The default `X-MCP-Readonly: true` header limits the tools GitHub advertises. Removing it can enable writes allowed by the App. Test the connection to inspect the available tools.
+
+For other Streamable HTTP servers, add trusted endpoint URLs to `integrations.mcp_urls` in the same file and restart the server. Channel owners and admins can choose these endpoints and add request headers.
+
+```yaml
+integrations:
+  mcp_urls:
+    - https://tools.example.com/mcp
+```
+
+Custom headers are stored in PostgreSQL. Keep database backups private. Saved credential values are masked in the editor. GitHub installation tokens are short-lived and stay in server memory.

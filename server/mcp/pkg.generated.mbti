@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/mcp"
+
+import {
+  "KKKIIO/dstag/github",
+  "KKKIIO/moondark/database",
+  "KKKIIO/pi/sdk/tools",
+  "moonbitlang/core/async",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+pub suberror ConnectionError {
+  Unavailable
+}
+
+// Types and methods
+pub struct Runtime {
+  // private fields
+}
+pub fn Runtime::new(@async.TaskGroup, github? : @github.App?, admins? : Array[String], urls? : Array[String]) -> Self
+pub async fn Runtime::settings(Self, @database.DB, String, Int64, @json.Json) -> @json.Json
+pub async fn Runtime::tools(Self, Int64, @json.Json) -> Array[@tools.ToolDefinition]
+
+// Type aliases
+
+// Traits

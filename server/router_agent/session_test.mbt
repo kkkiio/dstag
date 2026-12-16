@@ -30,6 +30,7 @@ async test "only CodeMode is exposed and the next session restores messages and 
     parameters: { "type": "object" },
     output_schema: None,
     exposure: Codemode,
+    execution_mode: Sequential,
     constrained_sampling: JsonSchema(strict=true),
     execute: (_, _, _) => fail("unexpected tool call"),
   }

@@ -87,11 +87,17 @@ pub async fn run(
           router: router_queue,
           worker: worker_queue,
         }
-        let grants = @workers.configure(
+        let (grants, github, urls) = @workers.configure(
           db,
           agents,
           @env.get_env_var("DS_WORKERS_FILE"),
         )
+        let admins = @env.get_env_var("DS_WORKSPACE_ADMINS")
+          .unwrap_or("")
+          .split(",")
+          .map(v => v.trim().to_owned())
+          .to_array()
+        let mcp = @mcp.Runtime::new(group, github~, urls~, admins~)
         let worker = @tasks.Worker::new(store=queue, tasks=[
           @dschat.handler(
             db,
@@ -104,7 +110,7 @@ pub async fn run(
         ])
         if llm is Some(llm) {
           let routing = @tasks.Worker::new(store=router_queue, tasks=[
-            @router_agent.handler(db, queues, llm, identity~),
+            @router_agent.handler(db, queues, llm, identity~, mcp=Some(mcp)),
           ])
           group.spawn_bg(no_wait=true, () => routing.run())
         }
@@ -119,6 +125,7 @@ pub async fn run(
           auth,
           queue,
           grants~,
+          mcp=Some(mcp),
           identity~,
           team_name=@env.get_env_var("DS_TEAM_NAME").unwrap_or("DS Chat"),
           secure=@env.get_env_var("DS_LOCAL_HTTP") != Some("1"),

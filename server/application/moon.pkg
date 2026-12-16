@@ -1,4 +1,6 @@
 import {
+  "moonbitlang/core/async",
+  "KKKIIO/dstag/mcp",
   "KKKIIO/dstag/workers",
   "KKKIIO/dstag/channels",
   "KKKIIO/dstag/jobs",
@@ -16,9 +18,12 @@ import {
   "KKKIIO/slog",
   "moonbitlang/core/env",
   "moonbitlang/core/string",
-  "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/moonback",
 }
 
 supported_targets = "native"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+)

@@ -33,18 +33,21 @@ async fn prompt(
   instructions : String,
   purpose : String,
   workers : Json,
+  extra : Array[@tools.ToolDefinition],
 ) -> Unit {
   let journal = @session_journal.PostgresSessionJournal::open(
     db,
     router.session_id,
   )
   @async.with_task_group(group => {
+    let tools = @orchestrator_tools.for_eval(db, queues, router, batch, workers)
+    tools.append(extra)
     let session = new_router_session(
       llm,
       journal~,
       identity~,
       instructions~,
-      tools=@orchestrator_tools.for_eval(db, queues, router, batch, workers),
+      tools~,
       vm_launcher=async fn() -> &@codemode.VmChannel {
         Sandbox(
           @json_process.spawn(group, "node", ["router_agent/sandbox.mjs"]),
@@ -83,11 +86,12 @@ async fn evaluate(
   channel : Int64,
   identity : @channels.RouterName,
   last_attempt : Bool,
+  mcp : @mcp.Runtime?,
 ) -> Unit {
   let settings =
     #|SELECT COALESCE((config->>'router_enabled')::boolean,true),
     #| COALESCE(config->>'router_prompt',''),md5((config - 'inspect' - 'show_progress' - 'purpose')::text || w.descriptions::text),
-    #| COALESCE(config->>'purpose',''),w.descriptions
+    #| COALESCE(config->>'purpose',''),w.descriptions,COALESCE(config->'mcp','{}'::jsonb)
     #|FROM channels c JOIN channel_workers w ON w.channel_id=c.id WHERE c.id=$1
   let router = @orchestration.ensure_router(db, channel)
   while true {
@@ -111,6 +115,10 @@ async fn evaluate(
           instructions,
           purpose,
           row.get(4),
+          match mcp {
+            Some(runtime) => runtime.tools(channel, row.get(5))
+            None => []
+          },
         )
         Ok(())
       } catch {
@@ -134,6 +142,7 @@ pub fn handler(
   db : @database.DB,
   queues : @jobs.Queues,
   llm : &@agent_loop.LLM,
+  mcp~ : @mcp.Runtime? = None,
   identity~ : @channels.RouterName = @channels.default_router,
 ) -> @tasks.TaskHandler {
   @jobs.evaluate.bind((ctx, channel) => {
@@ -145,6 +154,7 @@ pub fn handler(
         channel,
         identity,
         ctx.attempt >= ctx.task_result.max_attempts,
+        mcp,
       )
     })
     Json::null()

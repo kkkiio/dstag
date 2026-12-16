@@ -31,6 +31,13 @@ fn signed_in(
       return res.send_json({ "error": "Sign in required" }, status=401)
     }
     let data = f(req, account.id) catch {
+      @mcp.Unavailable =>
+        return res.send_json(
+          {
+            "error": "Connection failed. Check the endpoint and installation access.",
+          },
+          status=502,
+        )
       @channels.NotFound =>
         return res.send_json(
           { "error": "Not found or no longer available" },
@@ -68,6 +75,7 @@ pub async fn app(
   queue : &@tasks.DBTaskBackend,
   secure~ : Bool,
   grants~ : Json = [],
+  mcp~ : @mcp.Runtime? = None,
   identity~ : @channels.RouterName = @channels.default_router,
   team_name~ : String = "DS Chat",
 ) -> @moonback.App {
@@ -185,6 +193,14 @@ pub async fn app(
         { "id": @dschat.create_channel(db, user, name, grants~).to_string() }
       }),
     )
+    if mcp is Some(runtime) {
+      ctx.post(
+        "/api/channels/:channel/mcp",
+        signed_in((req, user) => {
+          runtime.settings(db, user, id(req.params["channel"]), body(req))
+        }),
+      )
+    }
     ctx.post(
       "/api/channels/:channel/settings",
       signed_in((req, user) => {
