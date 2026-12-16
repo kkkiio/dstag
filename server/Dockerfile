@@ -2,7 +2,7 @@ FROM node:24-bookworm-slim AS base
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl openssh-client && rm -rf /var/lib/apt/lists/*
 
 FROM base AS native
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential libssl-dev && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential git libssl-dev && rm -rf /var/lib/apt/lists/*
 COPY .moon-version /tmp/moon-version
 ENV PATH="/root/.moon/bin:${PATH}"
 RUN curl -fsSL --retry 3 https://cli.moonbitlang.com/install/unix.sh -o /tmp/install.sh && bash /tmp/install.sh "$(cat /tmp/moon-version)" && moon version --all
