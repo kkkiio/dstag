@@ -120,7 +120,7 @@ async test "router snapshot exposes system prompt, codemode, and hosted tools" {
       #|  You are rc1 (@rc1), the sole conversational identity for one Channel.
       #|
       #|  Routing:
-      #|  Each Eval contains events from one or more Threads.
+      #|  Each Eval contains events from one Thread.
       #|  Ordinary discussion can pass silently. For noisy threads use mute. An explicit human request can authorize new work or a stop.
       #|
       #|  Delegation:

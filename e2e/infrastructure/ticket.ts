@@ -32,8 +32,8 @@ export async function acceptedTicket(
     INSERT INTO agent_sessions(channel_id,role,alias)
     SELECT channel_id,'router',gen_random_uuid()::text FROM origin RETURNING *
   ), e AS (
-    INSERT INTO evals(channel_id,router_session_id,status,policy_version,completed_at)
-    SELECT channel_id,id,'completed','bdd',now() FROM r RETURNING *
+    INSERT INTO evals(channel_id,thread_id,router_session_id,status,policy_version,completed_at)
+    SELECT origin.channel_id,origin.thread_id,r.id,'completed','bdd',now() FROM r CROSS JOIN origin RETURNING *
   ), et AS (
     INSERT INTO eval_triggers(eval_id,trigger_id)
     SELECT e.id,origin.trigger_id FROM e CROSS JOIN origin RETURNING *

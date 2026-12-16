@@ -25,7 +25,7 @@
 │   ├── workers/devin_cloud/      # Hosted Devin sessions
 │   ├── workers/server_agent/     # Deployment-defined Pi workers with SSH Bash
 │   └── session_journal/          # PostgreSQL Pi Journal
-├── migrations/                   # PostgreSQL schema files
+├── migrations/                   # Versioned PostgreSQL migrations and schema snapshots
 ├── e2e/                          # Cucumber scenarios for the MoonBit server and Web
 ├── deploy/
 │   ├── README.md                 # Docker Compose and Kubernetes setup
@@ -50,7 +50,7 @@ For membership and event flow, see [dschat](server/dschat/README.md). For routin
 - **Thread** — A source-native, time-ordered consistency boundary grouping related Triggers.
 - **Trigger** — An event in a Channel, including Source activity and Worker outcomes.
 - **Input** — A typed piece of context delivered to a Ticket.
-- **Eval** — A frozen batch of Channel Triggers evaluated in one Router turn.
+- **Eval** — A frozen batch of one Thread's Triggers evaluated in one Router turn.
 - **Decision** — A recorded action or disposition for one primary Trigger in an Eval. Optional Triggers may have no Decision.
 - **Mandate** — The immutable authorization under which a Ticket may be executed.
 - **Ticket** — A unit of authorized work whose state is independent of any particular agent session.
@@ -89,6 +89,21 @@ just build
 With Docker running, use `just dev` to open a development workspace at http://127.0.0.1:5173. Sign in with `alice@example.test` and `dstag-local-dev`. Ctrl+C stops the API and Vite. The isolated PostgreSQL service keeps its data between runs.
 
 For browser tests, start Docker and install Chromium once with `pnpm --dir e2e exec playwright install chromium`. Run `just e2e` for only the Gherkin scenarios, or `just test` for native tests and those scenarios. The suite builds both applications and starts its own PostgreSQL container; it does not use the development database.
+
+### PR Workflow
+
+GitHub PRs are gated by [Codex Review Check](.github/workflows/codex-review-check.yml) (`require-lgtm: true`) and structured by [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
+
+When asked to open or update a PR (e.g. after aligning on a design/spec):
+
+1. **Write a high-signal PR description**: Fill out every section of [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) (`Goal`, `Unknown Unknowns & Plan Drifts`, `Visual Explanation & Live Evidence`) as an implementation report for the human — do not restate file-by-file diffs or routine CI test logs.
+2. **Self-heal CI & Codex Review in the background**:
+   - Wait for checks with `gh pr checks --watch`.
+   - If CI or `Codex Review Gate` fails, inspect the failure with `gh run view <run-id> --log-failed`. Fix valid findings (or reply with reasoning and resolve the thread), push, and trigger `@codex review` as instructed until the current `HEAD` receives an LGTM.
+   - Update the PR description if fixes introduce new plan drifts or findings worth noting.
+3. **Hand off for human merge (or escalate)**:
+   - Once CI and `Codex Review Gate` pass on the current `HEAD`, stop and share the PR URL with the maintainer to review and merge — do **not** merge the PR yourself.
+   - Stop early and discuss with the maintainer if the review loop does not pass after 3 rounds or a finding requires changing the agreed design/spec.
 
 ### Release
 

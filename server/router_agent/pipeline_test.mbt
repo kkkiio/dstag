@@ -268,47 +268,46 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
         .get(0) : Int64),
       1,
     )
-    let other = @chat.post(db, queue, "a", channel, "@ds other question")
-    run_job(ingest, db, "dschat_tasks")
     let failure_id : Int64 = db
       .query_one("SELECT id FROM triggers WHERE kind='worker_failed'")
       .get(0)
+    let failure_reply =
+      $|const {text}=await tools.orchestrator_read({trigger_id:"\{failure_id}"})
+      $|await tools.orchestrator_reply({trigger_id:"\{failure_id}",text:"DS: "+text})
+    llm.inner.append_responses([
+      @faux.faux_message(
+        [@faux.faux_tool_call("codemode", { "code": failure_reply })],
+        stop_reason=ToolUse,
+      ),
+      @faux.faux_message([@faux.faux_text("done")]),
+    ])
+    run_job(route, db, "router_tasks")
+    @source.deliver(db)
+    assert_true(
+      @chat.messages(db, "a", channel, root=Some(investigation))
+      is [{ "content": "DS: Worker could not complete this request.", .. }, _],
+    )
+    let other = @chat.post(db, queue, "a", channel, "@ds other question")
+    run_job(ingest, db, "dschat_tasks")
     let question_id : Int64 = db
       .query_one(
         "SELECT id FROM triggers WHERE content_snapshot='@ds other question'",
       )
       .get(0)
-    let mixed =
-      $|const {text}=await tools.orchestrator_read({trigger_id:"\{failure_id}"})
+    let question_reply =
       $|await tools.orchestrator_reply({trigger_id:"\{question_id}",text:"Other answer"})
-      $|await tools.orchestrator_reply({trigger_id:"\{failure_id}",text:"DS: "+text})
     llm.inner.append_responses([
       @faux.faux_message(
-        [@faux.faux_tool_call("codemode", { "code": mixed })],
+        [@faux.faux_tool_call("codemode", { "code": question_reply })],
         stop_reason=ToolUse,
       ),
       @faux.faux_message([@faux.faux_text("done")]),
     ])
-    assert_true(route.run_once())
-    assert_eq(
-      (
-        db
-        .query_one(
-          "SELECT count(*) FROM decisions d JOIN decisions d2 USING(eval_id) WHERE d.primary_trigger_id=$1 AND d2.primary_trigger_id=$2 AND d.kind='reply' AND d2.kind='reply'",
-          params=[failure_id, question_id],
-        )
-        .get(0) : Int64),
-      1,
-    )
     run_job(route, db, "router_tasks")
     @source.deliver(db)
     assert_true(
       @chat.messages(db, "a", channel, root=Some(other))
       is [{ "content": "Other answer", .. }],
-    )
-    assert_true(
-      @chat.messages(db, "a", channel, root=Some(investigation))
-      is [{ "content": "DS: Worker could not complete this request.", .. }, _],
     )
   })
 }

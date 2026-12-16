@@ -76,7 +76,7 @@ fn selected(
 }
 
 ///|
-/// Bind read and decision tools to a frozen Channel batch. Each action selects
+/// Bind read and decision tools to a frozen Thread batch. Each action selects
 /// its own Trigger, which also determines the reply destination and authority.
 pub fn for_eval(
   db : @database.DB,

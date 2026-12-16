@@ -35,21 +35,31 @@ async fn with_channel(
 }
 
 ///|
-async fn request(
+async fn request_in_thread(
   db : @database.DB,
   source_id : Int64,
+  thread_key : String,
   key : String,
 ) -> @orchestration.IntakeResult {
   @orchestration.ingest(
     db,
     source_id~,
-    thread_key=key,
+    thread_key~,
     event_key=key,
     content="Please fix this",
     actor=Some("user"),
     is_human=true,
     addressed=Some(Mention),
   )
+}
+
+///|
+async fn request(
+  db : @database.DB,
+  source_id : Int64,
+  key : String,
+) -> @orchestration.IntakeResult {
+  request_in_thread(db, source_id, key, key)
 }
 
 ///|
@@ -79,12 +89,12 @@ async fn ordinary(
 ///|
 async test "a frozen Channel batch preserves authority and committed actions across retries" {
   with_channel((db, router, source) => {
-    let a = request(db, source, "one")
-    let b = request(db, source, "two")
-    let c = request(db, source, "three")
+    let a = request_in_thread(db, source, "one", "one")
+    let b = request_in_thread(db, source, "one", "two")
+    let c = request_in_thread(db, source, "one", "three")
     let eval = batch(db, router)
     assert_eq(eval.triggers.length(), 3)
-    let late = request(db, source, "four")
+    let late = request_in_thread(db, source, "one", "four")
     let accepted = @orchestration.route(
       db,
       router,
@@ -199,7 +209,7 @@ async test "linked discussion waits for routing, deduplicates, permits silent co
         "UPDATE triggers SET available_at=now() WHERE available_at>now()",
       ),
     )
-    let explicit = request(db, source, "unrelated")
+    let explicit = request_in_thread(db, source, "one", "unrelated")
     let next = batch(db, router)
     assert_eq(next.triggers.length(), 3)
     try
@@ -354,28 +364,30 @@ async test "cross-Channel delegation rolls back and an explicit stop ends the li
         Ignore(reason="not ours"),
       ),
     )
-    let b = request(db, source, "two")
-    let c = request(db, source, "three")
-    let work = batch(db, router)
+    let b = request_in_thread(db, source, "two", "two")
+    let work_b = batch(db, router)
     ignore(
       @orchestration.route(
         db,
         router,
-        eval_id=work.id,
+        eval_id=work_b.id,
         trigger_id=b.trigger_id,
         Attach(ticket_id~),
       ),
     )
+    @orchestration.finish_eval(db, router, work_b.id)
+    let c = request_in_thread(db, source, "three", "three")
+    let work_c = batch(db, router)
     ignore(
       @orchestration.route(
         db,
         router,
-        eval_id=work.id,
+        eval_id=work_c.id,
         trigger_id=c.trigger_id,
         Stop(ticket_id~, reason="cancelled"),
       ),
     )
-    @orchestration.finish_eval(db, router, work.id)
+    @orchestration.finish_eval(db, router, work_c.id)
     let sql =
       #|SELECT count(*) FROM tickets t JOIN assignments a ON a.ticket_id=t.id JOIN inputs i ON i.ticket_id=t.id
       #|WHERE t.id=$1 AND t.outcome='stopped' AND a.state='ended'
@@ -448,5 +460,21 @@ async test "policy changes and Router replacement requeue work; only one concurr
       assert_not_eq(won, other.wait())
     })
     assert_eq((db.query_one("SELECT count(*) FROM inputs").get(0) : Int64), 1)
+  })
+}
+
+///|
+async test "evals are scoped to one thread" {
+  with_channel((db, router, source) => {
+    let one = request_in_thread(db, source, "one", "one")
+    let two = request_in_thread(db, source, "two", "two")
+    let first = batch(db, router)
+    assert_eq(first.thread_id, one.thread_id)
+    assert_eq(first.triggers.map(t => t.id), [one.trigger_id])
+    @orchestration.finish_eval(db, router, first.id)
+    let second = batch(db, router)
+    assert_eq(second.thread_id, two.thread_id)
+    assert_eq(second.triggers.map(t => t.id), [two.trigger_id])
+    @orchestration.finish_eval(db, router, second.id)
   })
 }

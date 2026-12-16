@@ -3,10 +3,13 @@ package "KKKIIO/dstag/application"
 
 import {
   "KKKIIO/dstag/worker_scheduler",
+  "KKKIIO/moondark/database",
   "KKKIIO/pi/sdk/agent_loop",
 }
 
 // Values
+pub async fn migrate(@database.DB) -> Unit
+
 pub async fn run(llm? : &@agent_loop.LLM?, agents? : Map[String, &@worker_scheduler.Agent]) -> Unit
 
 // Errors
