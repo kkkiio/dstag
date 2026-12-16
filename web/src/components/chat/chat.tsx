@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState } from "react"
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
   CircleCheck,
   CircleAlert,
@@ -183,6 +183,26 @@ function Timeline({
   const [issue, setIssue] = useState("")
   const [thread, setThread] = useState("")
   const parent = feed.items.find((m) => m.id === thread)
+  const [liveRoot, setLiveRoot] = useState(root)
+  useEffect(() => setLiveRoot(root), [root])
+  useEffect(() => {
+    if (!root) return
+    let active = true
+    async function refreshRoot() {
+      try {
+        const [next] = await request<Message[]>(`${base}?message=${root.id}`)
+        if (active && next) setLiveRoot(next)
+      } catch {
+        return
+      }
+    }
+    void refreshRoot()
+    const timer = window.setInterval(refreshRoot, 4000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [base, root])
   const viewport = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const previousHeight = useRef(0)
@@ -227,12 +247,12 @@ function Timeline({
             stick.current = v.scrollHeight - v.scrollTop - v.clientHeight < 80
           }}
         >
-          {root ? (
+          {liveRoot ? (
             <div className="ds-root">
-              <Entry members={channel.members} item={root} />
-              {root.activity && <AgentActivity state={root.activity} />}
-              {channel.showProgress && root.progress && (
-                <AgentDetails state={root.progress} />
+              <Entry members={channel.members} item={liveRoot} />
+              {liveRoot.activity && <AgentActivity state={liveRoot.activity} />}
+              {channel.showProgress && liveRoot.progress && (
+                <AgentDetails state={liveRoot.progress} />
               )}
             </div>
           ) : null}
