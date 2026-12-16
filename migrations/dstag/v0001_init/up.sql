@@ -25,6 +25,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS sources_one_default_per_channel
     ON sources(channel_id)
     WHERE is_default;
 
+CREATE UNIQUE INDEX IF NOT EXISTS sources_one_dschat_per_channel
+    ON sources(channel_id) WHERE type = 'dschat';
+
 CREATE TABLE IF NOT EXISTS threads (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     source_id BIGINT NOT NULL REFERENCES sources(id),
@@ -32,7 +35,8 @@ CREATE TABLE IF NOT EXISTS threads (
     external_key VARCHAR(512) NOT NULL,
     summary TEXT,
     status VARCHAR(32) NOT NULL DEFAULT 'active'
-        CHECK (status IN ('active', 'muted', 'closed')),
+        CHECK (status IN ('active', 'closed')),
+    muted_until TIMESTAMPTZ,
     meta JSONB NOT NULL DEFAULT '{}'::jsonb,
     last_trigger_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -58,7 +62,18 @@ CREATE INDEX IF NOT EXISTS filter_policies_source_active_idx
 
 CREATE TABLE IF NOT EXISTS triggers (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    source_id BIGINT NOT NULL REFERENCES sources(id),
+    channel_id BIGINT NOT NULL REFERENCES channels(id),
+    kind TEXT NOT NULL CHECK (kind IN ('source_event','worker_response','worker_failed','scheduled')),
+    source_id BIGINT REFERENCES sources(id),
+    assignment_id BIGINT,
+    request_trigger_id BIGINT REFERENCES triggers(id),
+    available_at TIMESTAMPTZ,
+    CHECK (
+        (kind='source_event' AND source_id IS NOT NULL AND assignment_id IS NULL AND request_trigger_id IS NULL)
+        OR (kind IN ('worker_response','worker_failed') AND source_id IS NULL AND assignment_id IS NOT NULL
+            AND request_trigger_id IS NOT NULL AND NOT is_human AND addressed IS NULL)
+        OR (kind='scheduled' AND source_id IS NULL AND assignment_id IS NULL AND NOT is_human AND addressed IS NULL)
+    ),
     alias VARCHAR(255) NOT NULL UNIQUE,
     actor VARCHAR(255),
     is_human BOOLEAN NOT NULL DEFAULT FALSE,
@@ -70,6 +85,8 @@ CREATE TABLE IF NOT EXISTS triggers (
     meta JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS triggers_due ON triggers(channel_id, available_at, id) WHERE available_at IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS triggers_source_occurred_at_idx
     ON triggers(source_id, occurred_at);
@@ -120,42 +137,36 @@ CREATE INDEX IF NOT EXISTS agent_sessions_parent_idx
 
 CREATE TABLE IF NOT EXISTS evals (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    thread_id BIGINT NOT NULL REFERENCES threads(id),
-    router_session_id BIGINT REFERENCES agent_sessions(id),
-    primary_trigger_id BIGINT REFERENCES triggers(id),
-    strength VARCHAR(32) NOT NULL
-        CHECK (strength IN ('explicit', 'inferred')),
-    status VARCHAR(32) NOT NULL DEFAULT 'active'
-        CHECK (status IN ('active', 'decided', 'expired', 'cancelled')),
-    actor VARCHAR(255),
-    basis JSONB NOT NULL DEFAULT '{}'::jsonb,
+    channel_id BIGINT NOT NULL REFERENCES channels(id),
+    router_session_id BIGINT NOT NULL REFERENCES agent_sessions(id),
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','completed','failed','cancelled')),
     policy_version VARCHAR(255) NOT NULL,
     started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    delivered_at TIMESTAMPTZ,
-    deadline TIMESTAMPTZ,
     completed_at TIMESTAMPTZ
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS evals_one_active_per_thread
-    ON evals(thread_id)
-    WHERE status = 'active';
+CREATE UNIQUE INDEX IF NOT EXISTS evals_one_active_per_channel
+    ON evals(channel_id) WHERE status='active';
 
 CREATE TABLE IF NOT EXISTS eval_triggers (
     eval_id BIGINT NOT NULL REFERENCES evals(id) ON DELETE CASCADE,
     trigger_id BIGINT NOT NULL REFERENCES triggers(id) ON DELETE CASCADE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    requeued_at TIMESTAMPTZ,
     PRIMARY KEY (eval_id, trigger_id)
 );
 
-CREATE INDEX IF NOT EXISTS eval_triggers_trigger_idx
-    ON eval_triggers(trigger_id);
+CREATE UNIQUE INDEX IF NOT EXISTS eval_triggers_claimed
+    ON eval_triggers(trigger_id) WHERE requeued_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS decisions (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    eval_id BIGINT NOT NULL UNIQUE REFERENCES evals(id),
-    thread_id BIGINT NOT NULL REFERENCES threads(id),
+    eval_id BIGINT NOT NULL REFERENCES evals(id),
+    primary_trigger_id BIGINT NOT NULL UNIQUE,
+    thread_id BIGINT REFERENCES threads(id),
+    FOREIGN KEY (eval_id,primary_trigger_id) REFERENCES eval_triggers(eval_id,trigger_id),
     kind VARCHAR(32) NOT NULL
-        CHECK (kind IN ('accept', 'reopen', 'stop', 'ignore', 'unavailable')),
+        CHECK (kind IN ('accept', 'attach', 'mute', 'stop', 'ignore', 'reply', 'unavailable')),
     strength VARCHAR(32) NOT NULL
         CHECK (strength IN ('explicit', 'inferred')),
     policy_version VARCHAR(255) NOT NULL,
@@ -166,6 +177,12 @@ CREATE TABLE IF NOT EXISTS decisions (
 
 CREATE INDEX IF NOT EXISTS decisions_thread_idx
     ON decisions(thread_id, decided_at);
+
+CREATE TABLE IF NOT EXISTS decision_triggers (
+    decision_id BIGINT NOT NULL REFERENCES decisions(id),
+    trigger_id BIGINT NOT NULL REFERENCES triggers(id),
+    PRIMARY KEY (decision_id,trigger_id)
+);
 
 CREATE TABLE IF NOT EXISTS mandates (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -203,10 +220,11 @@ CREATE INDEX IF NOT EXISTS tickets_open_idx
     ON tickets(channel_id, updated_at)
     WHERE status = 'open';
 
+CREATE INDEX IF NOT EXISTS tickets_channel_page_idx ON tickets(channel_id, id DESC);
+
 CREATE TABLE IF NOT EXISTS thread_subscriptions (
     thread_id BIGINT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
     ticket_id BIGINT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
-    is_context BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     dropped_at TIMESTAMPTZ,
     drop_reason TEXT,
@@ -223,10 +241,8 @@ CREATE TABLE IF NOT EXISTS assignments (
     alias VARCHAR(255) NOT NULL UNIQUE,
     state VARCHAR(32) NOT NULL DEFAULT 'pending'
         CHECK (state IN ('pending', 'running', 'ended')),
-    report_state VARCHAR(32)
-        CHECK (report_state IS NULL OR report_state IN ('progress', 'waiting', 'ready', 'blocked', 'failed', 'dropped')),
-    report_summary TEXT,
-    reported_at TIMESTAMPTZ,
+    worker_name TEXT NOT NULL,
+    worker_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
     delivery_error TEXT,
     delivery_failed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -244,9 +260,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS assignments_one_active_per_ticket
 CREATE INDEX IF NOT EXISTS assignments_session_idx
     ON assignments(agent_session_id);
 
+CREATE INDEX IF NOT EXISTS assignments_ticket_history_idx ON assignments(ticket_id, id DESC);
+
+DO $$ BEGIN
+    ALTER TABLE triggers ADD CONSTRAINT triggers_assignment_fk
+        FOREIGN KEY (assignment_id) REFERENCES assignments(id);
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE INDEX IF NOT EXISTS triggers_assignment_history ON triggers(assignment_id,id DESC)
+    WHERE assignment_id IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS inputs (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     ticket_id BIGINT NOT NULL REFERENCES tickets(id),
+    decision_id BIGINT NOT NULL REFERENCES decisions(id),
+    failed_at TIMESTAMPTZ,
     kind VARCHAR(32) NOT NULL
         CHECK (kind IN ('trigger', 'policy_changed', 'reopen', 'resumed', 'text', 'note')),
     trigger_id BIGINT REFERENCES triggers(id),
@@ -264,95 +293,18 @@ CREATE TABLE IF NOT EXISTS inputs (
 
 CREATE INDEX IF NOT EXISTS inputs_ticket_undelivered_idx
     ON inputs(ticket_id, created_at)
-    WHERE delivered_at IS NULL;
+    WHERE delivered_at IS NULL AND failed_at IS NULL;
 
 CREATE INDEX IF NOT EXISTS inputs_trigger_idx
     ON inputs(trigger_id);
 
-CREATE TABLE IF NOT EXISTS session_logs (
+CREATE TABLE IF NOT EXISTS memory_raw_logs (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
-    sequence INTEGER NOT NULL CHECK (sequence > 0),
-    entry_id VARCHAR(255) NOT NULL,
-    parent_entry_id VARCHAR(255),
-    entry_type VARCHAR(32) NOT NULL
-        CHECK (entry_type IN (
-            'message',
-            'thinking_level_change',
-            'model_change',
-            'usage',
-            'compaction',
-            'branch_summary',
-            'custom',
-            'custom_message',
-            'context_edit',
-            'label',
-            'session_info'
-        )),
-    custom_type VARCHAR(255),
-    role VARCHAR(64),
-    content TEXT,
-    raw_data JSONB NOT NULL,
-    truncated BOOLEAN NOT NULL DEFAULT FALSE,
-    truncation JSONB,
-    entry_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT session_logs_session_sequence_unique UNIQUE (session_id, sequence),
-    CONSTRAINT session_logs_session_entry_unique UNIQUE (session_id, entry_id),
-    CONSTRAINT session_logs_custom_type_alignment CHECK (
-        (entry_type IN ('custom', 'custom_message') AND custom_type IS NOT NULL)
-        OR (entry_type NOT IN ('custom', 'custom_message') AND custom_type IS NULL)
-    )
+    role VARCHAR(64) NOT NULL CHECK (role IN ('user', 'assistant', 'toolResult')),
+    content TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
-CREATE INDEX IF NOT EXISTS session_logs_session_entry_at_idx
-    ON session_logs(session_id, entry_at);
-
-CREATE INDEX IF NOT EXISTS session_logs_entry_type_idx
-    ON session_logs(entry_type, custom_type);
-
-CREATE INDEX IF NOT EXISTS session_logs_content_fts_idx
-    ON session_logs USING GIN (to_tsvector('english', COALESCE(content, '')));
-
-CREATE OR REPLACE VIEW session_log_session_summaries AS
-SELECT
-    s.id AS session_id,
-    s.channel_id,
-    s.alias AS session_alias,
-    s.role,
-    s.status,
-    s.summary,
-    s.created_at,
-    s.updated_at,
-    s.ended_at,
-    COUNT(l.id)::integer AS entry_count,
-    MIN(l.entry_at) AS first_entry_at,
-    MAX(l.entry_at) AS last_entry_at,
-    COALESCE(MAX(l.entry_at), s.updated_at) AS activity_at,
-    latest.content AS latest_content,
-    latest.truncated AS latest_truncated
-FROM agent_sessions s
-LEFT JOIN session_logs l ON l.session_id = s.id
-LEFT JOIN LATERAL (
-    SELECT sl.content, sl.truncated
-    FROM session_logs sl
-    WHERE sl.session_id = s.id
-      AND sl.content IS NOT NULL
-    ORDER BY sl.sequence DESC
-    LIMIT 1
-) latest ON TRUE
-GROUP BY
-    s.id,
-    s.channel_id,
-    s.alias,
-    s.role,
-    s.status,
-    s.summary,
-    s.created_at,
-    s.updated_at,
-    s.ended_at,
-    latest.content,
-    latest.truncated;
 
 CREATE TABLE IF NOT EXISTS outbox_messages (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -380,3 +332,39 @@ CREATE INDEX IF NOT EXISTS outbox_messages_pending_idx
 
 CREATE INDEX IF NOT EXISTS outbox_messages_thread_idx
     ON outbox_messages(thread_id, created_at);
+
+CREATE TABLE IF NOT EXISTS session_entries (
+    session_id BIGINT NOT NULL
+        REFERENCES agent_sessions(id) ON DELETE CASCADE,
+    seq BIGINT GENERATED ALWAYS AS IDENTITY,
+    entry_id TEXT NOT NULL,
+    entry_data JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    PRIMARY KEY (session_id, seq),
+    UNIQUE (session_id, entry_id),
+
+    CHECK (jsonb_typeof(entry_data) = 'object'),
+    CHECK ((entry_data->'id' = to_jsonb(entry_id)) IS TRUE),
+    CHECK ((jsonb_typeof(entry_data->'type') = 'string') IS TRUE)
+);
+
+CREATE TABLE IF NOT EXISTS channel_worker_grants (
+    channel_id BIGINT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    worker_name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    PRIMARY KEY (channel_id, worker_name)
+);
+
+CREATE OR REPLACE VIEW channel_workers AS
+SELECT c.id AS channel_id,
+       ARRAY(SELECT worker_name FROM channel_worker_grants WHERE channel_id=c.id AND enabled ORDER BY worker_name) AS enabled,
+       COALESCE((SELECT jsonb_object_agg(worker_name, concat_ws(' — ',
+           snapshot->>'type', snapshot->>'environment',
+           CASE WHEN snapshot ? 'github' THEN concat('GitHub ', snapshot#>>'{github,owner}', '/',
+               snapshot#>>'{github,grant,repositories}', ' ', snapshot#>>'{github,grant,permissions}') END,
+           NULLIF(description,'')))
+           FROM channel_worker_grants WHERE channel_id=c.id AND enabled),'{}') AS descriptions
+FROM channels c;
