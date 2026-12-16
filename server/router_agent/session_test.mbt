@@ -176,3 +176,212 @@ async test "router snapshot exposes system prompt, codemode, and hosted tools" {
     ),
   )
 }
+
+///|
+fn call_frame(id : Int32, name : String, args : String) -> Json {
+  { "type": "call", "id": id, "target": "tool", "name": name, "args": args }
+}
+
+///|
+/// Plays back a read-then-reply tool conversation: the first result triggers
+/// the reply call frame carrying `reply_args`, the second completes the script.
+priv struct FollowupVm {
+  inbox : @aqueue.Queue[Json]
+  reply_args : String
+  mut results : Int32
+}
+
+///|
+impl @codemode.VmChannel for FollowupVm with fn send(self, data) {
+  if data is { "type": "result", .. } {
+    self.results += 1
+    if self.results == 1 {
+      self.inbox.put(call_frame(2, "orchestrator_reply", self.reply_args))
+    } else if self.results == 2 {
+      self.inbox.put({ "type": "done", "ok": true, "writes": "[]" })
+    }
+  }
+}
+
+///|
+impl @codemode.VmChannel for FollowupVm with fn recv(self) {
+  self.inbox.get()
+}
+
+///|
+impl @codemode.VmChannel for FollowupVm with fn close(self) {
+  self.inbox.close()
+}
+
+///|
+async fn FollowupVm::new(reply_args : String) -> &@codemode.VmChannel {
+  let inbox = @aqueue.Queue(kind=@aqueue.Unbounded)
+  inbox.put(call_frame(1, "orchestrator_read", "{}"))
+  FollowupVm::{ inbox, reply_args, results: 0, }
+}
+
+///|
+fn json_tool_result(value : Json) -> @agent_loop.ToolResult {
+  {
+    content: [Text(value.stringify())],
+    details: {},
+    is_error: false,
+    structured_content: Some(value),
+    usage: None,
+  }
+}
+
+///|
+async test "router snapshot continues a thread follow-up after its own direct answer" {
+  let journal = @agent_session.InMemorySessionJournal()
+  let replies : Array[Json] = []
+  let read : @tools.ToolDefinition = {
+    name: "orchestrator_read",
+    label: "Read",
+    description: "Read routing context",
+    prompt_guidelines: [],
+    parameters: { "type": "object" },
+    output_schema: Some({ "type": "object" }),
+    exposure: Codemode,
+    execution_mode: Sequential,
+    constrained_sampling: JsonSchema(strict=false),
+    execute: (_, _, _) => {
+      let history : Array[Json] = [
+        {
+          "id": "3",
+          "text": "你能大概画个线框图,让我知道模块之间的关系和职责吗",
+          "actor": "ziheng",
+        },
+        {
+          "id": "1",
+          "text": "@ds dsh 仓库有 cua 相关的源码吗?",
+          "actor": "ziheng",
+        },
+      ]
+      json_tool_result({
+        "tickets": [],
+        "thread": history,
+        "trigger_id": "3",
+        "kind": "source_event",
+        "text": "你能大概画个线框图,让我知道模块之间的关系和职责吗",
+      })
+    },
+  }
+  let reply : @tools.ToolDefinition = {
+    name: "orchestrator_reply",
+    label: "Reply",
+    description: "Reply in the source conversation",
+    prompt_guidelines: [],
+    parameters: { "type": "object" },
+    output_schema: Some({ "type": "object" }),
+    exposure: Codemode,
+    execution_mode: Sequential,
+    constrained_sampling: JsonSchema(strict=false),
+    execute: (_, args, _) => {
+      replies.push(args)
+      json_tool_result({ "decision_id": "9", "ticket_id": Json::null() })
+    },
+  }
+  let llm = @faux.FauxLLM()
+  let answer =
+    #|const context = await tools.orchestrator_read({})
+    #|await tools.orchestrator_reply({trigger_id: context.trigger_id, text: "CUA 在 dsh 里是内置能力"})
+  let diagram =
+    #|const context = await tools.orchestrator_read({})
+    #|await tools.orchestrator_reply({trigger_id: context.trigger_id, text: "线框图如下"})
+  llm.set_responses([
+    @faux.faux_message(
+      [@faux.faux_tool_call("codemode", { "code": answer }, id="vm-1")],
+      stop_reason=ToolUse,
+    ),
+    @faux.faux_message([@faux.faux_text("answered")]),
+    @faux.faux_message(
+      [@faux.faux_tool_call("codemode", { "code": diagram }, id="vm-2")],
+      stop_reason=ToolUse,
+    ),
+    @faux.faux_message([@faux.faux_text("continued")]),
+  ])
+  let payloads = [
+    "{\"trigger_id\":\"1\",\"text\":\"CUA 在 dsh 里是内置能力\"}", "{\"trigger_id\":\"3\",\"text\":\"线框图如下\"}",
+  ]
+  let executions = Ref(0)
+  let session = @router_agent.new_router_session(
+    llm,
+    journal~,
+    vm_launcher=async fn() -> &@codemode.VmChannel {
+      let payload = payloads[executions.val]
+      executions.val += 1
+      FollowupVm::new(payload)
+    },
+    tools=[read, reply],
+    identity=@channels.RouterName::parse("ds"),
+  )
+  session.prompt([
+    {
+      content: [
+        Text(
+          "{\"eval\":\"1\",\"thread\":\"1\",\"triggers\":[{\"id\":\"1\",\"kind\":\"source_event\",\"thread\":\"1\",\"ticket\":null,\"assignment\":null,\"request\":null,\"actor\":\"ziheng\",\"human\":true,\"text\":\"@ds dsh 仓库有 cua 相关的源码吗?\",\"time\":\"2026-12-16T18:59:00Z\",\"addressed\":true,\"required\":true}]}",
+        ),
+      ],
+      timestamp: 1,
+    },
+  ])
+  session.prompt([
+    {
+      content: [
+        Text(
+          "{\"eval\":\"2\",\"thread\":\"1\",\"triggers\":[{\"id\":\"3\",\"kind\":\"source_event\",\"thread\":\"1\",\"ticket\":null,\"assignment\":null,\"request\":null,\"actor\":\"ziheng\",\"human\":true,\"text\":\"你能大概画个线框图,让我知道模块之间的关系和职责吗\",\"time\":\"2026-12-16T20:17:00Z\",\"addressed\":false,\"required\":false}]}",
+        ),
+      ],
+      timestamp: 2,
+    },
+  ])
+  assert_true(replies[0] is { "trigger_id": "1", .. })
+  assert_true(replies[1] is { "trigger_id": "3", .. })
+  inspect(
+    @trajectory_snapshot.Snapshot::from_entries(journal.get_entries()).to_yaml(),
+    content=(
+      #|messages:
+      #|  - user: |-
+      #|      {"eval":"1","thread":"1","triggers":[{"id":"1","kind":"source_event","thread":"1","ticket":null,"assignment":null,"request":null,"actor":"ziheng","human":true,"text":"@ds dsh 仓库有 cua 相关的源码吗?","time":"2026-12-16T18:59:00Z","addressed":true,"required":true}]}
+      #|
+      #|  - assistant:
+      #|      - tool_call: codemode
+      #|        code: |-
+      #|          const context = await tools.orchestrator_read({})
+      #|          await tools.orchestrator_reply({trigger_id: context.trigger_id, text: "CUA 在 dsh 里是内置能力"})
+      #|
+      #|  - tool_result: codemode
+      #|    calls:
+      #|      - orchestrator_read({}) -> ok
+      #|      - orchestrator_reply({"trigger_id":"1","text":"CUA 在 dsh 里是内置能力"}) -> ok
+      #|    output: |
+      #|      Script completed
+      #|      Wall time 0.0 seconds
+      #|      Output:
+      #|
+      #|  - assistant: answered
+      #|
+      #|  - user: |-
+      #|      {"eval":"2","thread":"1","triggers":[{"id":"3","kind":"source_event","thread":"1","ticket":null,"assignment":null,"request":null,"actor":"ziheng","human":true,"text":"你能大概画个线框图,让我知道模块之间的关系和职责吗","time":"2026-12-16T20:17:00Z","addressed":false,"required":false}]}
+      #|
+      #|  - assistant:
+      #|      - tool_call: codemode
+      #|        code: |-
+      #|          const context = await tools.orchestrator_read({})
+      #|          await tools.orchestrator_reply({trigger_id: context.trigger_id, text: "线框图如下"})
+      #|
+      #|  - tool_result: codemode
+      #|    calls:
+      #|      - orchestrator_read({}) -> ok
+      #|      - orchestrator_reply({"trigger_id":"3","text":"线框图如下"}) -> ok
+      #|    output: |
+      #|      Script completed
+      #|      Wall time 0.0 seconds
+      #|      Output:
+      #|
+      #|  - assistant: continued
+      #|
+    ),
+  )
+}

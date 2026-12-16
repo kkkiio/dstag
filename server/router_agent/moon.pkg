@@ -34,6 +34,7 @@ import {
   "KKKIIO/moondark_postgresql/tasks" @pg_tasks,
   "moonbitlang/async/fs",
   "xziheng/testcontainers/postgres",
+  "moonbitlang/core/async/aqueue",
 } for "test"
 
 supported_targets = "native"
@@ -43,6 +44,7 @@ pkgtype(kind: "library")
 options(
   "allow-experimental-packages": [
     "moonbitlang/core/async",
+    "moonbitlang/core/async/aqueue",
     "moonbitlang/core/async/http",
     "moonbitlang/core/async/socket",
   ],
