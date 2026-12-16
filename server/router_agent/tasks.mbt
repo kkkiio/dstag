@@ -95,13 +95,10 @@ async fn mark_activity_complete(
     if cancelled {
       continue
     }
-    let trigger_failed = if failed {
-      true
-    } else {
-      match decisions.get(trigger.id) {
-        Some("unavailable") | None => true
-        _ => false
-      }
+    let trigger_failed = match decisions.get(trigger.id) {
+      Some("unavailable") => true
+      Some(_) => false
+      None => failed
     }
     let emoji = if trigger_failed { "❌" } else { "✅" }
     set_trigger_reaction(db, channel, trigger, agent, emoji, true) catch {
@@ -221,15 +218,29 @@ async fn evaluate(
         if last_attempt && !cancelled {
           @orchestration.finish_eval(db, router, batch.id, failed=true)
         }
-        mark_activity_complete(
-          db,
-          channel,
-          batch,
-          identity.handle,
-          failed=last_attempt && !cancelled,
-          cancelled~,
-        ) catch {
-          _ => ()
+        if cancelled {
+          @async.protect_from_cancel(() => {
+            mark_activity_complete(
+              db,
+              channel,
+              batch,
+              identity.handle,
+              failed=true,
+              cancelled~,
+            ) catch {
+              _ => ()
+            }
+          })
+        } else {
+          mark_activity_complete(
+            db,
+            channel,
+            batch,
+            identity.handle,
+            failed=true,
+          ) catch {
+            _ => ()
+          }
         }
         raise e
       }
