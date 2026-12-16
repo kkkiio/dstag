@@ -96,8 +96,11 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     let route = @tasks.Worker::new(store=router, tasks=[
       @router_agent.handler(db, queues, llm),
     ])
+    let nonce : String = db.query_one("SELECT gen_random_uuid()::text").get(0)
+    let history = "/tmp/dstag-\{nonce}.json"
+    defer @fs.remove(history, allow_missing=true)
     let agent = @devin_cloud.DevinCloud::new(command="node", args=[
-      "workers/devin_cloud/test_agent.mjs",
+      "workers/devin_cloud/test_agent.mjs", history,
     ])
     let dispatch = @tasks.Worker::new(store=worker, tasks=[
       @worker_scheduler.handler(db, queues, { "devin_cloud": agent }),
@@ -135,6 +138,17 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     assert_true(
       @chat.messages(db, "a", channel) is [{ "progress": "working", .. }, ..],
     )
+    assert_true(dispatch.run_once())
+    assert_eq(
+      (
+        db
+        .query_one("SELECT count(*) FROM inputs WHERE delivered_at IS NOT NULL")
+        .get(0) : Int64),
+      0L,
+    )
+    ignore(
+      db.execute("UPDATE worker_tasks SET run_after=NULL WHERE status='ready'"),
+    )
     run_job(dispatch, db, "worker_tasks")
     assert_true(
       @chat.messages(db, "a", channel) is [{ "progress": "working", .. }, ..],
@@ -165,6 +179,17 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     assert_false(dispatch.run_once())
     @async.sleep(3100)
     run_job(route, db, "router_tasks")
+    assert_true(dispatch.run_once())
+    assert_eq(
+      (
+        db
+        .query_one("SELECT count(*) FROM inputs WHERE delivered_at IS NOT NULL")
+        .get(0) : Int64),
+      2L,
+    )
+    ignore(
+      db.execute("UPDATE worker_tasks SET run_after=NULL WHERE status='ready'"),
+    )
     run_job(dispatch, db, "worker_tasks")
     assert_eq(
       (

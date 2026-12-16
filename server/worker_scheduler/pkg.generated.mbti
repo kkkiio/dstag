@@ -12,6 +12,9 @@ import {
 pub fn handler(@database.DB, @jobs.Queues, Map[String, &Agent]) -> @tasks.TaskHandler
 
 // Errors
+pub(all) suberror WorkerStopped {
+  WorkerStopped(String)
+}
 
 // Types and methods
 pub struct Turn {
@@ -26,7 +29,12 @@ pub struct Turn {
   inputs : Array[@json.Json]
   ids : Array[Int64]
   remote : String?
+  submission : String?
+  delivered : Bool
+  // private fields
 }
+pub async fn Turn::accept_submission(Self, String) -> Unit
+pub async fn Turn::begin_submission(Self) -> String
 
 // Type aliases
 

@@ -1,19 +1,31 @@
 import { createInterface } from "node:readline"
 import assert from "node:assert/strict"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 
 const sessionId = "cloud-session"
-let loaded = false
+const file = process.argv[2]
+const history = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : []
 let configured = false
 let cancelled = false
 function send(frame) {
   process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...frame }) + "\n")
+}
+function update(update) {
+  send({ method: "session/update", params: { sessionId, update } })
+}
+function state(state, stopReason) {
+  update({ sessionUpdate: "state_update", state, stopReason })
+}
+function answer(text) {
+  update({ sessionUpdate: "agent_message", content: [{ type: "text", text }] })
 }
 for await (const line of createInterface({ input: process.stdin })) {
   const { method, params, id } = JSON.parse(line)
   let result = {}
   switch (method) {
     case "initialize":
-      result = { protocolVersion: 1, agentCapabilities: { loadSession: true } }
+      assert.equal(params.protocolVersion, 2)
+      result = { protocolVersion: 2, capabilities: {} }
       break
     case "session/new":
       result = { sessionId }
@@ -23,13 +35,22 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.equal(params.value, "devin-swe21-high")
       configured = true
       break
-    case "session/load":
+    case "session/resume":
       assert.equal(params.sessionId, sessionId)
-      loaded = true
+      if (params.replayFrom) {
+        assert.equal(params.replayFrom.type, "start")
+        for (const { key, text } of history) {
+          update({
+            sessionUpdate: "user_message_chunk",
+            _meta: { "cognition.ai/clientMessageId": key }
+          })
+          answer(text)
+        }
+      }
+      state("idle")
       break
     case "session/prompt": {
       assert.equal(params.sessionId, sessionId)
-      assert.ok(configured || loaded)
       const job = JSON.parse(params.prompt[0].text.split("\n").at(-1))
       if (job.mandate === "@ds investigate") {
         send({ id, error: { code: -32000, message: "Private diagnostic" } })
@@ -38,30 +59,21 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.equal(job.channel_purpose, "Browser compatibility")
       assert.equal(job.mandate, "@ds fix the redirect")
       assert.equal(job.inputs.length, 1)
-      assert.equal(
-        job.inputs[0].text,
-        loaded ? "Also check Safari" : job.mandate
-      )
-      for (const text of [loaded ? "Safari" : "Redirect", " checked"]) {
-        send({
-          method: "session/update",
-          params: {
-            sessionId,
-            update: {
-              sessionUpdate: "agent_message_chunk",
-              content: { type: "text", text }
-            }
-          }
-        })
-      }
-      result = { stopReason: "end_turn" }
-      break
+      assert.equal(job.inputs[0].text, configured ? job.mandate : "Also check Safari")
+      const key = params._meta["cognition.ai/clientMessageId"]
+      assert.ok(key && key === params.idempotencyKey)
+      history.push({ key, text: configured ? "Redirect checked" : "Safari checked" })
+      writeFileSync(file, JSON.stringify(history))
+      state("running")
+      if (!configured) send({ id, result: { _meta: {} } })
+      process.exit(0)
     }
     case "session/cancel":
       cancelled = true
       continue
     case "session/close":
-      assert.ok(loaded && cancelled)
+      assert.ok(cancelled)
+      assert.equal(history.length, 2)
       break
     default:
       throw Error(method)

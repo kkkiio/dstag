@@ -12,6 +12,15 @@ pub struct Turn {
   inputs : Array[Json]
   ids : Array[Int64]
   remote : String?
+  submission : String?
+  delivered : Bool
+  priv db : @database.DB
+}
+
+///|
+/// The provider reported a terminal failure which reconnecting cannot resolve.
+pub(all) suberror WorkerStopped {
+  WorkerStopped(String)
 }
 
 ///|
@@ -27,7 +36,8 @@ async fn prepare(db : @database.DB, ticket : Int64) -> Turn? {
   db.with_transaction(tx => {
     let lookup =
       #|SELECT a.id,t.title,m.scope,s.state_snapshot->>'remote_id',a.agent_session_id,t.channel_id,
-      #| COALESCE(c.config->>'purpose',''),a.worker_name,EXISTS(SELECT FROM channel_worker_grants g WHERE g.channel_id=t.channel_id AND g.worker_name=a.worker_name AND g.enabled AND g.snapshot=a.worker_snapshot)
+      #| COALESCE(c.config->>'purpose',''),a.worker_name,EXISTS(SELECT FROM channel_worker_grants g WHERE g.channel_id=t.channel_id AND g.worker_name=a.worker_name AND g.enabled AND g.snapshot=a.worker_snapshot),
+      #| s.state_snapshot->>'pending_input',s.state_snapshot->>'submission'
       #|FROM tickets t JOIN mandates m ON m.id=t.mandate_id
       #|JOIN channels c ON c.id=t.channel_id
       #|JOIN assignments a ON a.ticket_id=t.id
@@ -40,10 +50,12 @@ async fn prepare(db : @database.DB, ticket : Int64) -> Turn? {
     let assignment : Int64 = row.get(0)
     let pending =
       #|SELECT i.id,json_build_object('id',i.id::text,'kind',i.kind,'context',i.is_context,
-      #| 'text',COALESCE(tr.content_snapshot,i.note,i.payload::text))
+      #| 'text',COALESCE(tr.content_snapshot,i.note,i.payload::text)),i.delivered_at IS NOT NULL
       #|FROM inputs i LEFT JOIN triggers tr ON tr.id=i.trigger_id
-      #|WHERE i.ticket_id=$1 AND i.delivered_at IS NULL AND i.failed_at IS NULL ORDER BY i.created_at,i.id LIMIT 1
-    let rows = tx.query_all(pending, params=[ticket])
+      #|WHERE i.ticket_id=$1 AND i.failed_at IS NULL AND
+      #| CASE WHEN $2::text IS NULL THEN i.delivered_at IS NULL ELSE i.id=$2::bigint END
+      #| ORDER BY i.created_at,i.id LIMIT 1
+    let rows = tx.query_all(pending, params=[ticket, (row.get(9) : String?)])
     guard !rows.is_empty() else { return None }
     let session : Int64 = match (row.get(4) : Int64?) {
       Some(id) => id
@@ -75,6 +87,9 @@ async fn prepare(db : @database.DB, ticket : Int64) -> Turn? {
       purpose: row.get(6),
       scope: row.get(2),
       remote: row.get(3),
+      db,
+      submission: row.get(10),
+      delivered: rows[0].get(2),
       ids: rows.map(r => r.get(0)),
       inputs: rows.map(r => r.get(1)),
     })
@@ -92,6 +107,29 @@ async fn bind_session(
     #|FROM assignments a WHERE a.id=$1 AND a.agent_session_id=s.id AND a.state='running'
     #|AND s.state_snapshot->>'remote_id' IS NULL RETURNING s.id
   ignore(db.query_one(sql, params=[assignment, remote]))
+}
+
+///|
+/// Persist an Input's submission identity before writing to a remote connection.
+/// A lost acknowledgement must be reconciled against this key before any retry.
+pub async fn Turn::begin_submission(self : Turn) -> String {
+  let sql =
+    #|UPDATE agent_sessions s SET state_snapshot=s.state_snapshot ||
+    #| jsonb_build_object('pending_input',$2::bigint,'submission',gen_random_uuid()),updated_at=now()
+    #|FROM assignments a WHERE a.id=$1 AND a.agent_session_id=s.id AND a.state='running'
+    #|AND NOT (s.state_snapshot ? 'pending_input') RETURNING s.state_snapshot->>'submission'
+  self.db.query_one(sql, params=[self.assignment, self.ids[0]]).get(0)
+}
+
+///|
+/// Record remote acceptance independently of the eventual worker outcome.
+pub async fn Turn::accept_submission(self : Turn, key : String) -> Unit {
+  let sql =
+    #|UPDATE inputs i SET delivered_at=COALESCE(i.delivered_at,now()),delivered_to_assignment_id=a.id
+    #|FROM assignments a JOIN agent_sessions s ON s.id=a.agent_session_id
+    #|WHERE a.id=$1 AND a.state='running' AND i.id=$2 AND i.ticket_id=a.ticket_id
+    #|AND s.state_snapshot->>'submission'=$3 AND i.failed_at IS NULL RETURNING i.id
+  ignore(self.db.query_one(sql, params=[self.assignment, self.ids[0], key]))
 }
 
 ///|
@@ -117,9 +155,9 @@ async fn finish_turn(
     let ticket : Int64 = row.get(1)
     let outcome =
       #|WITH delivered AS (
-      #| UPDATE inputs SET delivered_to_assignment_id=$1,delivered_at=CASE WHEN NOT $4 THEN now() END,
+      #| UPDATE inputs SET delivered_to_assignment_id=$1,delivered_at=CASE WHEN NOT $4 THEN COALESCE(delivered_at,now()) ELSE delivered_at END,
       #| failed_at=CASE WHEN $4 THEN now() END
-      #| WHERE ticket_id=$2 AND id=$3 AND delivered_at IS NULL AND failed_at IS NULL
+      #| WHERE ticket_id=$2 AND id=$3 AND (delivered_at IS NULL OR delivered_to_assignment_id=$1) AND failed_at IS NULL
       #| RETURNING id,trigger_id
       #|)
       #|INSERT INTO triggers(channel_id,kind,assignment_id,request_trigger_id,alias,occurred_at,content_snapshot,available_at)
@@ -141,7 +179,7 @@ async fn finish_turn(
       .get(0)
     ignore(
       tx.execute(
-        "UPDATE agent_sessions SET status=$2,updated_at=now() WHERE id=$1",
+        "UPDATE agent_sessions SET status=$2,state_snapshot=state_snapshot-'submission'-'pending_input',updated_at=now() WHERE id=$1",
         params=[session, if failed { "waiting" } else { "idle" }],
       ),
     )
@@ -233,8 +271,16 @@ pub fn handler(
           if @async.is_being_cancelled() {
             raise e
           }
-          if ctx.attempt >= ctx.task_result.max_attempts {
-            finish_turn(db, queues, turn, e.to_string(), failed=true)
+          if e is WorkerStopped(_) ||
+            ctx.attempt >= ctx.task_result.max_attempts {
+            let reason = match e {
+              WorkerStopped(reason) => reason
+              _ => e.to_string()
+            }
+            finish_turn(db, queues, turn, reason, failed=true)
+            if e is WorkerStopped(_) {
+              return
+            }
           } else {
             let failure =
               #|WITH failed AS (
