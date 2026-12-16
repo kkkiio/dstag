@@ -5,14 +5,6 @@ async fn dstag_migrations() -> Array[@migration.Migration] {
       dir="../migrations/dstag/v0001_init",
       dialect=@migration.Dialect::Postgres,
     ),
-    @migration.Migration::load(
-      dir="../migrations/dstag/v0002_legacy_compat",
-      dialect=@migration.Dialect::Postgres,
-    ),
-    @migration.Migration::load(
-      dir="../migrations/dstag/v0003_thread_evals",
-      dialect=@migration.Dialect::Postgres,
-    ),
   ]
 }
 
@@ -23,10 +15,6 @@ async fn dschat_migrations() -> Array[@migration.Migration] {
       dir="../migrations/dschat/v0001_init",
       dialect=@migration.Dialect::Postgres,
     ),
-    @migration.Migration::load(
-      dir="../migrations/dschat/v0002_legacy_compat",
-      dialect=@migration.Dialect::Postgres,
-    ),
   ]
 }
 
@@ -34,13 +22,9 @@ async fn dschat_migrations() -> Array[@migration.Migration] {
 async fn apply_migrations(
   conn : @database.Conn,
   name : String,
-  probe_table : String,
   schema_path : String,
   migrations : Array[@migration.Migration],
 ) -> Unit {
-  let existing : Bool = conn
-    .query_one("SELECT to_regclass($1::text) IS NOT NULL", params=[probe_table])
-    .get(0)
   let migrator = @migration.Migrator::new(
     conn~,
     dialect=@migration.Dialect::Postgres,
@@ -49,14 +33,11 @@ async fn apply_migrations(
   )
   let statuses = migrator.status(migrations[:])
   if statuses.iter().all(status => !status.applied) {
-    if existing {
-      migrator.bootstrap(schema="SELECT 1", migrations=migrations[:1])
-    } else {
-      let schema = @fs.read_file(schema_path).text()
-      migrator.bootstrap(schema~, migrations=migrations[:])
-    }
+    let schema = @fs.read_file(schema_path).text()
+    migrator.bootstrap(schema~, migrations=migrations[:])
+  } else {
+    ignore(migrator.up(migrations[:]))
   }
-  ignore(migrator.up(migrations[:]))
 }
 
 ///|
@@ -74,14 +55,12 @@ pub async fn migrate(db : @database.DB) -> Unit {
     apply_migrations(
       conn,
       "dstag",
-      "channels",
       "../migrations/dstag/schema.sql",
       dstag_migrations(),
     )
     apply_migrations(
       conn,
       "dschat",
-      "dschat_messages",
       "../migrations/dschat/schema.sql",
       dschat_migrations(),
     )
