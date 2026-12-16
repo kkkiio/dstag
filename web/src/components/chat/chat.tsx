@@ -187,10 +187,11 @@ function Timeline({
   useEffect(() => setLiveRoot(root), [root])
   useEffect(() => {
     if (!root) return
+    const rootId = root.id
     let active = true
     async function refreshRoot() {
       try {
-        const [next] = await request<Message[]>(`${base}?message=${root.id}`)
+        const [next] = await request<Message[]>(`${base}?message=${rootId}`)
         if (active && next) setLiveRoot(next)
       } catch {
         return
