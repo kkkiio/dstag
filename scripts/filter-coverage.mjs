@@ -1,7 +1,3 @@
-// Rewrite a Coveralls-format coverage.json produced inside server/, in place:
-// drop paths that don't need coverage (cmd entrypoints) and prefix the rest
-// with `server/` so Coveralls matches repository paths.
-// Usage: node scripts/filter-coverage.mjs coverage.json
 import { readFileSync, writeFileSync } from "node:fs";
 
 const file = process.argv[2];
