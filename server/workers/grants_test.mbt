@@ -13,38 +13,61 @@ async test "Channel owners can select only deployment-authorized workers" {
     db.batch_execute(@fs.read_file("../migrations/dschat/schema.sql").text())
     db.batch_execute(
       (
-        #|INSERT INTO "user"(id,name,email,"emailVerified") VALUES('a','Alice','alice@example.test',true)
+        #|INSERT INTO "user"(id,name,email,"emailVerified") VALUES('a','Alice','alice@example.test',true),('b','Bob','bob@example.test',true)
       ),
     )
     let channel = @dschat.create_channel(db, "a", "ops")
     let file = Some("../e2e/live/workers.yaml")
-    ignore(@workers.configure(db, {}, file))
-    let patch : Json = {
-      "workers": {
-        "ops": { "enabled": true, "description": "Check workloads" },
-      },
+    let (catalog, _, _) = @workers.configure(db, {}, file)
+    assert_true(
+      @dschat.list_channels(db, "a", catalog~)
+      is [
+        {
+          "workers": [
+            { "name": "devin", "assigned": False, "editable": True, .. },
+          ],
+          ..
+        },
+      ],
+    )
+    let add : Json = {
+      "workers": { "devin": { "add": true, "description": "Check workloads" } },
     }
-    try @dschat.update_settings(db, "a", channel, patch) catch {
+    @dschat.add_member(db, "a", channel, "bob@example.test")
+    try
+      @dschat.update_settings(
+        db,
+        "b",
+        channel,
+        add,
+        catalog~,
+        workspace_admin=true,
+      )
+    catch {
       @dschat.Forbidden => ()
       e => raise e
     } noraise {
-      _ => fail("unauthorized worker")
+      _ => fail("Member changed Worker settings")
     }
-    let patch : Json = {
-      "workers": {
-        "devin": { "enabled": true, "description": "Check workloads" },
-      },
-    }
-    @dschat.update_settings(db, "a", channel, patch)
+    @dschat.update_settings(db, "a", channel, add, catalog~)
+    @dschat.update_settings(
+      db,
+      "a",
+      channel,
+      { "workers": { "devin": { "enabled": false } } },
+      catalog~,
+    )
+    let (after, _, _) = @workers.configure(db, {}, file)
     assert_true(
-      @dschat.list_channels(db, "a")
+      @dschat.list_channels(db, "a", catalog=after)
       is [
         {
           "workers": [
             {
               "name": "devin",
+              "assigned": True,
+              "enabled": False,
               "description": "Check workloads",
-              "enabled": True,
               ..
             },
           ],
@@ -52,25 +75,69 @@ async test "Channel owners can select only deployment-authorized workers" {
         },
       ],
     )
-    @dschat.update_settings(db, "a", channel, {
-      "workers": { "devin": { "enabled": false } },
-    })
-    ignore(@workers.configure(db, {}, file))
+    catalog["ops"] = {
+      snapshot: { "type": "server_agent", "host": "internal" },
+      channel_managed: false,
+    }
+    let ops : Json = { "workers": { "ops": { "add": true } } }
+    try @dschat.update_settings(db, "a", channel, ops, catalog~) catch {
+      @dschat.Forbidden => ()
+      e => raise e
+    } noraise {
+      _ => fail("Owner added restricted Worker")
+    }
+    @dschat.update_settings(
+      db,
+      "a",
+      channel,
+      ops,
+      catalog~,
+      workspace_admin=true,
+    )
     assert_true(
-      @dschat.list_channels(db, "a")
+      @dschat.list_channels(db, "a", catalog~)
       is [
         {
           "workers": [
-            {
-              "name": "devin",
-              "description": "Check workloads",
-              "enabled": False,
-              ..
-            },
+            _,
+            { "name": "ops", "editable": False, "enabled": True, .. },
           ],
           ..
         },
       ],
+    )
+    let patches : Array[Json] = [
+      { "workers": { "ops": null } },
+      { "workers": { "ops": { "enabled": false } } },
+      { "workers": { "ops": { "description": "change" } } },
+    ]
+    for patch in patches {
+      try @dschat.update_settings(db, "a", channel, patch, catalog~) catch {
+        @dschat.Forbidden => ()
+        e => raise e
+      } noraise {
+        _ => fail("Owner changed restricted Worker")
+      }
+    }
+    @dschat.update_settings(
+      db,
+      "a",
+      channel,
+      { "workers": { "ops": null } },
+      catalog~,
+      workspace_admin=true,
+    )
+    @dschat.update_settings(
+      db,
+      "a",
+      channel,
+      { "workers": { "devin": null } },
+      catalog~,
+    )
+    ignore(@workers.configure(db, {}, file))
+    assert_true(
+      @dschat.list_channels(db, "a", catalog~)
+      is [{ "workers": [{ "name": "devin", "assigned": False, .. }], .. }],
     )
   })
 }

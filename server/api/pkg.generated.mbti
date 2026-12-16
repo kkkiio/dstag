@@ -7,12 +7,11 @@ import {
   "KKKIIO/moondark/auth",
   "KKKIIO/moondark/database",
   "KKKIIO/moondark/tasks",
-  "moonbitlang/core/json",
   "moonbitlang/moonback",
 }
 
 // Values
-pub async fn app(@database.DB, @auth.Auth, &@tasks.DBTaskBackend, secure~ : Bool, grants? : @json.Json, mcp? : @mcp.Runtime?, identity? : @channels.RouterName, team_name? : String) -> @moonback.App
+pub async fn app(@database.DB, @auth.Auth, &@tasks.DBTaskBackend, secure~ : Bool, catalog? : Map[String, @channels.WorkerDefinition], admins? : Array[String], mcp? : @mcp.Runtime?, identity? : @channels.RouterName, team_name? : String) -> @moonback.App
 
 // Errors
 

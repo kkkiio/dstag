@@ -9,7 +9,6 @@ pub async fn create_channel(
   db : @database.DB,
   user : String,
   name : String,
-  grants~ : Json = [],
 ) -> Int64 {
   let name = name.trim().to_owned()
   guard name.length() <= 80 else { raise @channels.InvalidRequest }
@@ -31,31 +30,37 @@ pub async fn create_channel(
         params=[channel_id, user],
       ),
     )
-    ignore(
-      tx.execute(
-        (
-          #|INSERT INTO channel_worker_grants(channel_id,worker_name,snapshot)
-          #|SELECT $1,worker_name,snapshot FROM jsonb_to_recordset($2::jsonb) AS g(channel_id bigint,worker_name text,snapshot jsonb)
-          #|WHERE channel_id=$1 OR channel_id IS NULL
-        ),
-        params=[channel_id, grants.stringify()],
-      ),
-    )
     channel_id
   })
 }
 
 ///|
 /// Lists only the signed-in user's current memberships.
-pub async fn list_channels(db : @database.DB, user : String) -> Array[Json] {
+pub async fn list_channels(
+  db : @database.DB,
+  user : String,
+  catalog~ : Map[String, @channels.WorkerDefinition] = Map([]),
+  workspace_admin~ : Bool = false,
+) -> Array[Json] {
   let sql =
+    #|WITH available AS (
+    #| SELECT key AS worker_name,value->'snapshot' AS snapshot FROM jsonb_each($2::jsonb)
+    #| WHERE $3::boolean OR (value->>'channel_managed')::boolean)
     #|SELECT json_build_object('id',c.id::text,'name',c.name,'role',m.role,
     #|  'workers',COALESCE((SELECT json_agg(json_build_object('name',g.worker_name,
+    #|    'assigned',g.assigned,'editable',g.editable,
     #|    'type',g.snapshot->>'type','model',g.snapshot->>'model','thinking',g.snapshot->>'thinking',
     #|    'environment',g.snapshot->>'environment','transport',g.snapshot->>'transport',
     #|    'github',CASE WHEN g.snapshot ? 'github' THEN json_build_object('owner',g.snapshot#>>'{github,owner}',
     #|      'repositories',g.snapshot#>'{github,grant,repositories}','permissions',g.snapshot#>'{github,grant,permissions}') END,'description',g.description,'enabled',g.enabled) ORDER BY g.worker_name)
-    #|   FROM channel_worker_grants g WHERE g.channel_id=c.id AND m.role IN ('owner','admin')),'[]'),
+    #|   FROM (
+    #|     SELECT a.worker_name,a.snapshot,a.description,a.enabled,true AS assigned,
+    #|       EXISTS(SELECT FROM available w WHERE w.worker_name=a.worker_name) AS editable
+    #|     FROM channel_worker_grants a WHERE a.channel_id=c.id
+    #|     UNION ALL
+    #|     SELECT w.worker_name,w.snapshot,'',false,false,true FROM available w
+    #|     WHERE NOT EXISTS(SELECT FROM channel_worker_grants a WHERE a.channel_id=c.id AND a.worker_name=w.worker_name)
+    #|   ) g WHERE m.role IN ('owner','admin')),'[]'),
     #|  'purpose',COALESCE(c.config->>'purpose',''),
     #|  'routerEnabled',COALESCE((c.config->>'router_enabled')::boolean,true),
     #|  'routerPrompt',CASE WHEN m.role IN ('owner','admin') THEN COALESCE(c.config->>'router_prompt','') END,
@@ -66,7 +71,13 @@ pub async fn list_channels(db : @database.DB, user : String) -> Array[Json] {
     #|    WHERE a.channel_id=c.id AND a.dropped_at IS NULL))
     #|FROM channels c JOIN dschat_channel_members m ON m.channel_id=c.id
     #|WHERE m.user_id=$1 AND m.dropped_at IS NULL ORDER BY c.name,c.id
-  db.query_all(sql, params=[user]).map(row => row.get(0))
+  db
+  .query_all(sql, params=[
+    user,
+    @json.ToJson::to_json(catalog).stringify(),
+    workspace_admin,
+  ])
+  .map(row => row.get(0))
 }
 
 ///|
@@ -119,6 +130,8 @@ pub async fn update_settings(
   user : String,
   channel : Int64,
   settings : Json,
+  catalog~ : Map[String, @channels.WorkerDefinition] = Map([]),
+  workspace_admin~ : Bool = false,
 ) -> Unit {
   db.with_transaction(tx => {
     let role = authorize(tx, user, channel)
@@ -138,15 +151,45 @@ pub async fn update_settings(
       if key == "workers" {
         guard value is Object(changes) else { raise @channels.InvalidRequest }
         for name, change in changes {
+          guard catalog.get(name) is Some(definition) &&
+            (workspace_admin || definition.channel_managed) else {
+            raise Forbidden
+          }
+          if change is Null {
+            ignore(
+              tx.execute(
+                "DELETE FROM channel_worker_grants WHERE channel_id=$1 AND worker_name=$2",
+                params=[channel, name],
+              ),
+            )
+            continue
+          }
           guard change is Object(settings) && !settings.is_empty() else {
             raise @channels.InvalidRequest
           }
           for field, v in settings {
             match (field, v) {
+              ("add", True) => ()
               ("enabled", True | False) => ()
               ("description", String(text)) if text.length() <= 1000 => ()
               _ => raise @channels.InvalidRequest
             }
+          }
+          if settings.contains("add") {
+            let insert =
+              #|INSERT INTO channel_worker_grants(channel_id,worker_name,snapshot,enabled,description)
+              #|VALUES($1,$2,$3::jsonb,COALESCE(($4::jsonb->>'enabled')::boolean,true),COALESCE(trim($4::jsonb->>'description'),''))
+              #|ON CONFLICT DO NOTHING RETURNING worker_name
+            guard tx.query_opt(insert, params=[
+                channel,
+                name,
+                definition.snapshot.stringify(),
+                change.stringify(),
+              ])
+              is Some(_) else {
+              raise @channels.InvalidRequest
+            }
+            continue
           }
           guard tx.query_opt(
               (

@@ -26,6 +26,12 @@ pub struct RouterName {
 }
 pub fn RouterName::parse(String) -> Self raise
 
+#derive(@json.ToJson)
+pub(all) struct WorkerDefinition {
+  snapshot : @json.Json
+  channel_managed : Bool
+}
+
 // Type aliases
 
 // Traits

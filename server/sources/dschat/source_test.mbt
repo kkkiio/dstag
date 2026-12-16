@@ -15,9 +15,19 @@ async test "Chat snapshots cross the queue once; Decisions appear as read-only w
       #|INSERT INTO "user"(id,name,email,"emailVerified") VALUES
       #|('a','Alice','alice@example.test',true),('b','Bob','bob@example.test',true)
     ignore(db.execute(users))
-    let channel = @chat.create_channel(db, "a", "team", grants=[
-      { "worker_name": "devin_cloud", "snapshot": { "type": "devin_cloud" } },
-    ])
+    let channel = @chat.create_channel(db, "a", "team")
+    @chat.update_settings(
+      db,
+      "a",
+      channel,
+      { "workers": { "devin_cloud": { "add": true } } },
+      catalog={
+        "devin_cloud": {
+          snapshot: { "type": "devin_cloud" },
+          channel_managed: true,
+        },
+      },
+    )
     let other = @chat.create_channel(db, "a", "other")
     let queue = @pg_tasks.PostgresTaskBackend::new(db, table="dschat_tasks")
     let worker = @tasks.Worker::new(store=queue, tasks=[@dschat.handler(db)])

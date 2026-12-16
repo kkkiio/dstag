@@ -25,7 +25,10 @@ To rename the assistant across all channels, set `DS_ROUTER_NAME=rc1` and restar
 
 ## Workers
 
-Copy [workers.example.yaml](../deploy/workers.example.yaml) and keep the workers you need. Use the number in `/channels/1` as the Channel ID in `grants`. Each grant lists the workers that Channel may use.
+Copy [workers.example.yaml](../deploy/workers.example.yaml) and keep the workers you need. Set `configurable_by` on each worker to choose who can add, edit, disable or remove it in a Channel.
+
+- `workspace_admin` (default) requires both a workspace admin listed in `DS_WORKSPACE_ADMINS` and an owner or admin role in that Channel. Use this for privileged workers such as SSH agents.
+- `channel_admin` lets any Channel owner or admin configure the worker. Choose this only when every Channel may use the worker’s credentials, repository access and billing account.
 
 - `server_agent` uses an SSH environment. Mount the SSH key and known hosts file at the configured paths. Supply the model key through the variable named by `api_key_env`.
 - `devin_cloud` uses a [Devin account](../server/workers/devin_cloud/README.md).
@@ -33,7 +36,7 @@ Copy [workers.example.yaml](../deploy/workers.example.yaml) and keep the workers
 
 For Compose, set `DS_WORKERS_FILE` to the YAML file on the host and add any required credential mounts to the server service. For Helm, set `server.workersConfigMap` to a ConfigMap containing `workers.yaml`. Each `server.workerSecrets` entry specifies a Secret `name` and a `mountPath`.
 
-Restart the server after changing the file. Channel owners and admins can enable workers and describe when to use them under **Channel settings → Workers**.
+Restart the server after changing the file. Choose **Channel settings → Workers → Add worker**, select a worker, and describe when the Router should use it. New Channels start empty. Disabling preserves the description. Removing a worker from the deployment clears its selections across all Channels. Changing who can configure a worker leaves existing selections in place.
 
 ## Remote MCP servers
 

@@ -43,7 +43,8 @@ Feature: Choosing how DS participates in a Channel
     Then Alice sees no Tickets
 
   Scenario: DS follows the Channel's instructions
-    Given Alice sets the Channel instruction to "Begin every reply with Ops:"
+    Given Alice adds the worker "reviewer"
+    And Alice sets the Channel instruction to "Begin every reply with Ops:"
     And Alice returns to Chat from settings
     When Alice posts "@ds summarize this discussion"
     And Alice opens the thread for "@ds summarize this discussion"
@@ -88,12 +89,19 @@ Feature: Choosing how DS participates in a Channel
     Then Alice sees the Channel purpose "Coordinate incident response"
 
   Scenario: A worker keeps its description while disabled
+    Given Alice adds the worker "reviewer"
     When Alice describes "reviewer" as "Review the team's release notes"
     And Alice disables "reviewer"
     And Alice returns to Chat from settings
     And Alice reloads the workspace
     And Alice opens Channel settings
     Then Alice sees "reviewer" disabled with the description "Review the team's release notes"
+
+    When Alice removes the worker "reviewer"
+    And Alice returns to Chat from settings
+    And Alice reloads the workspace
+    And Alice opens Channel settings
+    Then Alice sees no workers in the Channel
 
   Scenario: Pausing and removing a remote tool server
     When Alice adds "monitor" as a disabled MCP server
