@@ -62,6 +62,13 @@ for await (const line of createInterface({ input: process.stdin })) {
     case "session/prompt": {
       assert.equal(params.sessionId, sessionId)
       const job = JSON.parse(params.prompt[0].text.split("\n").at(-1))
+      if (job.mandate === "@ds quick check") {
+        state("running")
+        send({ id, result })
+        answer("All clear")
+        state("idle", "end_turn")
+        continue
+      }
       if (job.mandate === "@ds investigate") {
         state("running")
         send({ id, result })

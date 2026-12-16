@@ -42,10 +42,7 @@ fn Watch::update(self : Watch, id : String, event : Json) -> Unit {
       | "user_message",
       "_meta": { "cognition.ai/clientMessageId": String(key), .. },
       ..
-    } if self.key == Some(key) => {
-      self.matched = true
-      self.answer = ""
-    }
+    } if self.key == Some(key) => self.matched = true
     { "sessionUpdate": "user_message_chunk" | "user_message", .. } if self.matched =>
       self.superseded = true
     { "sessionUpdate": "agent_message", "content": Array(parts), .. } if self.matched => {
@@ -147,6 +144,7 @@ async fn DevinCloud::observe(
         None => {
           let key = turn.begin_submission()
           watch.key = Some(key)
+          watch.matched = true
           watch.active = false
           watch.idle = false
           let request : Json = {
@@ -167,7 +165,6 @@ async fn DevinCloud::observe(
             }),
           )
           turn.accept_submission(key)
-          watch.matched = true
         }
         Some(key) =>
           if replay {

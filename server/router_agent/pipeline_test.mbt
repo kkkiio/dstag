@@ -341,5 +341,29 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       @chat.messages(db, "a", channel, root=Some(other))
       is [{ "content": "Other answer", .. }],
     )
+    let quick = @chat.post(db, queue, "a", channel, "@ds quick check")
+    for
+      code in [
+        "await tools.orchestrator_route({action:'accept',title:'Quick check',acknowledgement:'Checking'})",
+        response,
+      ] {
+      llm.inner.append_responses([
+        @faux.faux_message(
+          [@faux.faux_tool_call("codemode", { "code": code })],
+          stop_reason=ToolUse,
+        ),
+        @faux.faux_message([@faux.faux_text("done")]),
+      ])
+    }
+    run_job(ingest, db, "dschat_tasks")
+    run_job(route, db, "router_tasks")
+    @source.deliver(db)
+    run_job(dispatch, db, "worker_tasks")
+    run_job(route, db, "router_tasks")
+    @source.deliver(db)
+    assert_true(
+      @chat.messages(db, "a", channel, root=Some(quick))
+      is [{ "content": "DS: All clear", .. }, _],
+    )
   })
 }
