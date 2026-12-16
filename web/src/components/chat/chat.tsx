@@ -25,6 +25,23 @@ const progressStates = {
   stopped: [CircleStop, "Request stopped"]
 } as const
 
+function AgentActivity({ state }: { state: "received" | "working" }) {
+  const router = useContext(RouterContext)
+  return (
+    <div
+      className="ds-progress ds-activity"
+      data-state={state}
+      role="status"
+      aria-label="Agent activity"
+    >
+      <Clock size={15} aria-hidden="true" />
+      {state === "working"
+        ? `${router.label} is typing…`
+        : `${router.label} is thinking…`}
+    </div>
+  )
+}
+
 function AgentDetails({ state }: { state: keyof typeof progressStates }) {
   const router = useContext(RouterContext)
   const [Icon, label] = progressStates[state]
@@ -44,13 +61,19 @@ function AgentDetails({ state }: { state: keyof typeof progressStates }) {
 type Message = {
   root: string | null
   progress: keyof typeof progressStates | null
+  activity: "received" | "working" | null
   id: string
   author: string
   kind: "user" | "agent" | "system"
   content: string
   time: string
   replies: number
-  reactions: { emoji: string; count: number; active: boolean }[]
+  reactions: {
+    emoji: string
+    count: number
+    active: boolean
+    agents?: string[]
+  }[]
 }
 type Props = { user: string; channel: Channel }
 
@@ -99,6 +122,9 @@ function Entry({
             className="ds-reaction"
             aria-pressed={r.active}
             disabled={!react}
+            title={
+              r.agents?.length ? `${r.agents.join(", ")} reacted` : undefined
+            }
             onClick={() => react?.(r.emoji)}
           >
             {r.emoji} {r.count}
@@ -204,6 +230,7 @@ function Timeline({
           {root ? (
             <div className="ds-root">
               <Entry members={channel.members} item={root} />
+              {root.activity && <AgentActivity state={root.activity} />}
               {channel.showProgress && root.progress && (
                 <AgentDetails state={root.progress} />
               )}
@@ -265,6 +292,7 @@ function Timeline({
                         }
                   }
                 />
+                {m.activity && <AgentActivity state={m.activity} />}
               </div>
             )
           })}

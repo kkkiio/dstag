@@ -65,6 +65,6 @@ async test "migrate baselines an existing database" {
     let applied : Int64 = db
       .query_one("SELECT count(*) FROM dschat_migrations")
       .get(0)
-    assert_eq(applied, 1L)
+    assert_eq(applied, 2L)
   })
 }

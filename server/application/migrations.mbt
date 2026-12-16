@@ -15,6 +15,10 @@ async fn dschat_migrations() -> Array[@migration.Migration] {
       dir="../migrations/dschat/v0001_init",
       dialect=@migration.Dialect::Postgres,
     ),
+    @migration.Migration::load(
+      dir="../migrations/dschat/v0002_reaction_actors",
+      dialect=@migration.Dialect::Postgres,
+    ),
   ]
 }
 

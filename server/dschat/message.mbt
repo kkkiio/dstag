@@ -104,10 +104,35 @@ pub async fn messages(
       #|     AND t.is_human AND d.kind IN ('accept','attach','stop','reply','unavailable')
       #|   ORDER BY d.decided_at DESC,d.id DESC LIMIT 1
       #| ) END,
+      #| 'activity',CASE WHEN m.thread_root_id IS NULL THEN (
+      #|   SELECT CASE
+      #|     WHEN EXISTS (
+      #|       SELECT 1 FROM sources s JOIN threads th ON th.source_id=s.id
+      #|       JOIN trigger_threads tt ON tt.thread_id=th.id AND tt.is_primary
+      #|       JOIN triggers t ON t.id=tt.trigger_id
+      #|       JOIN eval_triggers et ON et.trigger_id=t.id AND et.requeued_at IS NULL
+      #|       JOIN evals e ON e.id=et.eval_id AND e.thread_id=th.id AND e.status='active'
+      #|       WHERE s.channel_id=m.channel_id AND s.type='dschat' AND th.external_key=m.id::text
+      #|       AND t.is_human AND t.addressed IS NOT NULL
+      #|       AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.primary_trigger_id=t.id)
+      #|     ) THEN 'working'
+      #|     WHEN EXISTS (
+      #|       SELECT 1 FROM sources s JOIN threads th ON th.source_id=s.id
+      #|       JOIN trigger_threads tt ON tt.thread_id=th.id AND tt.is_primary
+      #|       JOIN triggers t ON t.id=tt.trigger_id
+      #|       WHERE s.channel_id=m.channel_id AND s.type='dschat' AND th.external_key=m.id::text
+      #|       AND t.is_human AND t.addressed IS NOT NULL AND t.available_at IS NOT NULL
+      #|       AND t.available_at <= clock_timestamp()
+      #|       AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.primary_trigger_id=t.id)
+      #|     ) THEN 'received'
+      #|     ELSE NULL END
+      #| ) ELSE NULL END,
       #| 'replies',(SELECT count(*) FROM dschat_messages r
       #|   WHERE r.channel_id=m.channel_id AND r.thread_root_id=m.id AND r.deleted_at IS NULL),
       #| 'reactions',COALESCE((SELECT json_agg(r ORDER BY emoji) FROM (
-      #|   SELECT emoji,count(*) AS count,bool_or(user_id=$4) AS active
+      #|   SELECT emoji,count(*) AS count,
+      #|     bool_or(actor_type='user' AND actor_id=$4) AS active,
+      #|     COALESCE(array_agg(DISTINCT actor_id) FILTER (WHERE actor_type='agent'),'{}') AS agents
       #|   FROM dschat_message_reactions WHERE message_id=m.id GROUP BY emoji
       #| ) r),'[]'::json))
       #|FROM dschat_messages m JOIN channels c ON c.id=m.channel_id LEFT JOIN "user" u ON u.id=m.author_id
@@ -140,7 +165,7 @@ pub async fn react(
   message : Int64,
   emoji : String,
 ) -> Unit {
-  guard ["👍", "❤️", "🎉", "👀", "✅"].contains(emoji) else {
+  guard ["👍", "❤️", "🎉", "👀", "✅", "❌"].contains(emoji) else {
     raise @channels.InvalidRequest
   }
   db.with_transaction(tx => {
@@ -151,10 +176,46 @@ pub async fn react(
     }
     let toggle =
       #|WITH removed AS (
-      #| DELETE FROM dschat_message_reactions WHERE message_id=$1 AND user_id=$2 AND emoji=$3 RETURNING id
+      #| DELETE FROM dschat_message_reactions WHERE message_id=$1 AND actor_type='user' AND actor_id=$2 AND emoji=$3 RETURNING id
       #|)
-      #|INSERT INTO dschat_message_reactions(message_id,user_id,emoji)
-      #|SELECT $1,$2,$3 WHERE NOT EXISTS (SELECT 1 FROM removed)
+      #|INSERT INTO dschat_message_reactions(message_id,actor_type,actor_id,emoji)
+      #|SELECT $1,'user',$2,$3 WHERE NOT EXISTS (SELECT 1 FROM removed)
     ignore(tx.execute(toggle, params=[message, user, emoji]))
+  })
+}
+
+///|
+/// Adds or removes an agent's reaction on a Channel message.
+pub async fn set_agent_reaction(
+  db : @database.DB,
+  channel : Int64,
+  message : Int64,
+  agent : String,
+  emoji : String,
+  active : Bool,
+) -> Unit {
+  guard ["👍", "❤️", "🎉", "👀", "✅", "❌"].contains(emoji) else {
+    raise @channels.InvalidRequest
+  }
+  db.with_transaction(tx => {
+    let lock = "SELECT id FROM dschat_messages WHERE id=$1 AND channel_id=$2 AND deleted_at IS NULL FOR UPDATE"
+    guard tx.query_opt(lock, params=[message, channel]) is Some(_) else {
+      raise @channels.NotFound
+    }
+    if active {
+      ignore(
+        tx.execute(
+          "INSERT INTO dschat_message_reactions(message_id,actor_type,actor_id,emoji) VALUES($1,'agent',$2,$3) ON CONFLICT DO NOTHING",
+          params=[message, agent, emoji],
+        ),
+      )
+    } else {
+      ignore(
+        tx.execute(
+          "DELETE FROM dschat_message_reactions WHERE message_id=$1 AND actor_type='agent' AND actor_id=$2 AND emoji=$3",
+          params=[message, agent, emoji],
+        ),
+      )
+    }
   })
 }
