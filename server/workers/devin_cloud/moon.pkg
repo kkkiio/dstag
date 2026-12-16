@@ -1,5 +1,5 @@
 import {
-  "KKKIIO/dstag/json_process",
+  "KKKIIO/dstag/acp_client",
   "KKKIIO/dstag/worker_scheduler",
   "moonbitlang/async",
   "moonbitlang/core/env",
