@@ -25,6 +25,8 @@ pub async fn post(@database.DB, &@tasks.DBTaskBackend, String, Int64, String, id
 
 pub async fn react(@database.DB, String, Int64, Int64, String) -> Unit
 
+pub async fn set_agent_reaction(@database.DB, Int64, Int64, String, String, Bool) -> Unit
+
 pub async fn update_settings(@database.DB, String, Int64, @json.Json, catalog? : Map[String, @channels.WorkerDefinition], workspace_admin? : Bool) -> Unit
 
 // Errors

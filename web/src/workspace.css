@@ -659,3 +659,7 @@ form .ds-primary,
   flex-shrink: 0;
   accent-color: var(--pine);
 }
+
+.ds-activity {
+  font-style: italic;
+}

@@ -11,6 +11,7 @@ pub(all) struct Trigger {
   addressed : Addressed?
   content : String
   occurred_at : String
+  message_id : String?
 }
 
 ///|
@@ -61,6 +62,7 @@ fn decode_trigger(row : @database.Row) -> Trigger raise {
     ticket_id: row.get(8),
     assignment_id: row.get(9),
     request_id: row.get(10),
+    message_id: row.get(11),
   }
 }
 
@@ -176,7 +178,7 @@ pub async fn begin_eval(
     }
     let sql =
       #|SELECT t.id,t.actor,t.is_human,t.addressed,t.content_snapshot,t.occurred_at::text,
-      #| t.kind,tt.thread_id,a.ticket_id,t.assignment_id,t.request_trigger_id
+      #| t.kind,tt.thread_id,a.ticket_id,t.assignment_id,t.request_trigger_id,t.meta->>'message_id'
       #|FROM eval_triggers et JOIN triggers t ON t.id=et.trigger_id
       #|LEFT JOIN assignments a ON a.id=t.assignment_id
       #|LEFT JOIN trigger_threads tt ON tt.trigger_id=coalesce(t.request_trigger_id,t.id) AND tt.is_primary

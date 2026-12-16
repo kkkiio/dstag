@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState } from "react"
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
   CircleCheck,
   CircleAlert,
@@ -25,6 +25,21 @@ const progressStates = {
   stopped: [CircleStop, "Request stopped"]
 } as const
 
+function AgentActivity({ state }: { state: "working" }) {
+  const router = useContext(RouterContext)
+  return (
+    <div
+      className="ds-progress ds-activity"
+      data-state={state}
+      role="status"
+      aria-label="Agent activity"
+    >
+      <Clock size={15} aria-hidden="true" />
+      {`${router.label} is typing…`}
+    </div>
+  )
+}
+
 function AgentDetails({ state }: { state: keyof typeof progressStates }) {
   const router = useContext(RouterContext)
   const [Icon, label] = progressStates[state]
@@ -44,13 +59,19 @@ function AgentDetails({ state }: { state: keyof typeof progressStates }) {
 type Message = {
   root: string | null
   progress: keyof typeof progressStates | null
+  activity: "working" | null
   id: string
   author: string
   kind: "user" | "agent" | "system"
   content: string
   time: string
   replies: number
-  reactions: { emoji: string; count: number; active: boolean }[]
+  reactions: {
+    emoji: string
+    count: number
+    active: boolean
+    agents?: string[]
+  }[]
 }
 type Props = { user: string; channel: Channel }
 
@@ -99,6 +120,9 @@ function Entry({
             className="ds-reaction"
             aria-pressed={r.active}
             disabled={!react}
+            title={
+              r.agents?.length ? `${r.agents.join(", ")} reacted` : undefined
+            }
             onClick={() => react?.(r.emoji)}
           >
             {r.emoji} {r.count}
@@ -157,6 +181,27 @@ function Timeline({
   const [issue, setIssue] = useState("")
   const [thread, setThread] = useState("")
   const parent = feed.items.find((m) => m.id === thread)
+  const [liveRoot, setLiveRoot] = useState(root)
+  useEffect(() => setLiveRoot(root), [root])
+  useEffect(() => {
+    if (!root) return
+    const rootId = root.id
+    let active = true
+    async function refreshRoot() {
+      try {
+        const [next] = await request<Message[]>(`${base}?message=${rootId}`)
+        if (active && next) setLiveRoot(next)
+      } catch {
+        return
+      }
+    }
+    void refreshRoot()
+    const timer = window.setInterval(refreshRoot, 4000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [base, root])
   const viewport = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const previousHeight = useRef(0)
@@ -201,11 +246,12 @@ function Timeline({
             stick.current = v.scrollHeight - v.scrollTop - v.clientHeight < 80
           }}
         >
-          {root ? (
+          {liveRoot ? (
             <div className="ds-root">
-              <Entry members={channel.members} item={root} />
-              {channel.showProgress && root.progress && (
-                <AgentDetails state={root.progress} />
+              <Entry members={channel.members} item={liveRoot} />
+              {liveRoot.activity && <AgentActivity state={liveRoot.activity} />}
+              {channel.showProgress && liveRoot.progress && (
+                <AgentDetails state={liveRoot.progress} />
               )}
             </div>
           ) : null}
@@ -265,6 +311,7 @@ function Timeline({
                         }
                   }
                 />
+                {m.activity && <AgentActivity state={m.activity} />}
               </div>
             )
           })}

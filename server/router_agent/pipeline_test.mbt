@@ -118,6 +118,16 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       @chat.messages(db, "a", channel, root=Some(root))
       is [{ "content": "On it", .. }],
     )
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT count(*) FROM dschat_message_reactions WHERE message_id=$1 AND actor_type='agent' AND actor_id='ds' AND emoji='✅'",
+          params=[root],
+        )
+        .get(0) : Int64),
+      1L,
+    )
     assert_true(
       @chat.messages(db, "a", channel) is [{ "progress": Null, .. }, ..],
     )

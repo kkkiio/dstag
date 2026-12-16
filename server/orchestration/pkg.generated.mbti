@@ -80,6 +80,7 @@ pub(all) struct Trigger {
   addressed : Addressed?
   content : String
   occurred_at : String
+  message_id : String?
 }
 pub fn Trigger::required(Self) -> Bool
 

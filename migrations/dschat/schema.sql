@@ -159,11 +159,12 @@ CREATE INDEX IF NOT EXISTS dschat_drafts_user_channel_idx
 CREATE TABLE IF NOT EXISTS dschat_message_reactions (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     message_id BIGINT NOT NULL REFERENCES dschat_messages(id),
-    user_id TEXT NOT NULL REFERENCES "user"(id),
+    actor_type TEXT NOT NULL CHECK (actor_type IN ('user', 'agent')),
+    actor_id TEXT NOT NULL,
     emoji VARCHAR(64) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT dschat_message_reactions_unique
-        UNIQUE (message_id, user_id, emoji)
+    CONSTRAINT dschat_message_reactions_actor_emoji_key
+        UNIQUE (message_id, actor_type, actor_id, emoji)
 );
 
 CREATE TABLE IF NOT EXISTS router_tasks (LIKE dschat_tasks INCLUDING ALL);

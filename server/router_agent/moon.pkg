@@ -1,6 +1,7 @@
 import {
   "KKKIIO/dstag/mcp",
   "KKKIIO/dstag/channels",
+  "KKKIIO/dstag/dschat" @chat,
   "KKKIIO/dstag/json_process",
   "KKKIIO/dstag/orchestration",
   "KKKIIO/dstag/jobs",
@@ -9,6 +10,7 @@ import {
   "KKKIIO/moondark/database",
   "KKKIIO/moondark/tasks",
   "moonbitlang/core/env",
+  "moonbitlang/core/string",
   "moonbitlang/async",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",
@@ -26,7 +28,6 @@ import {
   "KKKIIO/dstag/github",
   "KKKIIO/pi/sdk/providers/faux",
   "KKKIIO/pi/sdk/trajectory_snapshot",
-  "KKKIIO/dstag/dschat" @chat,
   "KKKIIO/dstag/sources/dschat" @source,
   "KKKIIO/dstag/worker_scheduler",
   "KKKIIO/dstag/workers/devin_cloud",

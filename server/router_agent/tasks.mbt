@@ -23,6 +23,91 @@ fn context(batch : @orchestration.Eval) -> String {
 }
 
 ///|
+fn trigger_message_id(trigger : @orchestration.Trigger) -> Int64? {
+  guard trigger.is_human && trigger.addressed is Some(_) else { return None }
+  match trigger.message_id {
+    Some(raw) => Some(@string.parse_int64(raw)) catch { _ => None }
+    None => None
+  }
+}
+
+///|
+async fn set_trigger_reaction(
+  db : @database.DB,
+  channel : Int64,
+  trigger : @orchestration.Trigger,
+  agent : String,
+  emoji : String,
+  active : Bool,
+) -> Unit {
+  guard trigger_message_id(trigger) is Some(message_id) else { return }
+  ignore(
+    @chat.set_agent_reaction(db, channel, message_id, agent, emoji, active) catch {
+      _ => ()
+    },
+  )
+}
+
+///|
+async fn mark_activity_start(
+  db : @database.DB,
+  channel : Int64,
+  batch : @orchestration.Eval,
+  agent : String,
+) -> Unit {
+  for trigger in batch.triggers {
+    guard trigger_message_id(trigger) is Some(_) else { continue }
+    for emoji in ["👀", "✅", "❌"] {
+      set_trigger_reaction(db, channel, trigger, agent, emoji, false) catch {
+        _ => ()
+      }
+    }
+    set_trigger_reaction(db, channel, trigger, agent, "👀", true) catch {
+      _ => ()
+    }
+  }
+}
+
+///|
+async fn mark_activity_complete(
+  db : @database.DB,
+  channel : Int64,
+  batch : @orchestration.Eval,
+  agent : String,
+  failed~ : Bool,
+  cancelled~ : Bool = false,
+) -> Unit {
+  let decisions : Map[Int64, String] = Map([])
+  for
+    row in db.query_all(
+      "SELECT primary_trigger_id,kind FROM decisions WHERE eval_id=$1",
+      params=[batch.id],
+    ) {
+    let id : Int64 = row.get(0)
+    let kind : String = row.get(1)
+    decisions.set(id, kind)
+  }
+  for trigger in batch.triggers {
+    guard trigger_message_id(trigger) is Some(_) else { continue }
+    set_trigger_reaction(db, channel, trigger, agent, "👀", false) catch {
+      _ => ()
+    }
+    if cancelled {
+      continue
+    }
+    let trigger_failed = match decisions.get(trigger.id) {
+      Some("unavailable") => true
+      Some(_) => false
+      None => failed
+    }
+    let emoji = if trigger_failed { "❌" } else { "✅" }
+    set_trigger_reaction(db, channel, trigger, agent, emoji, true) catch {
+      _ => ()
+    }
+  }
+}
+
+///|
 async fn prompt(
   db : @database.DB,
   queues : @jobs.Queues,
@@ -105,6 +190,9 @@ async fn evaluate(
       return
     }
     if !batch.triggers.is_empty() {
+      mark_activity_start(db, channel, batch, identity.handle) catch {
+        _ => ()
+      }
       let outcome : Result[Unit, Error] = try {
         prompt(
           db,
@@ -126,13 +214,43 @@ async fn evaluate(
         e => Err(e)
       }
       if outcome is Err(e) {
-        if last_attempt && !@async.is_being_cancelled() {
+        let cancelled = @async.is_being_cancelled()
+        if last_attempt && !cancelled {
           @orchestration.finish_eval(db, router, batch.id, failed=true)
+        }
+        if cancelled {
+          @async.protect_from_cancel(() => {
+            mark_activity_complete(
+              db,
+              channel,
+              batch,
+              identity.handle,
+              failed=true,
+              cancelled~,
+            ) catch {
+              _ => ()
+            }
+          })
+        } else {
+          mark_activity_complete(
+            db,
+            channel,
+            batch,
+            identity.handle,
+            failed=true,
+          ) catch {
+            _ => ()
+          }
         }
         raise e
       }
     }
     @orchestration.finish_eval(db, router, batch.id)
+    if !batch.triggers.is_empty() {
+      mark_activity_complete(db, channel, batch, identity.handle, failed=false) catch {
+        _ => ()
+      }
+    }
   }
 }
 
