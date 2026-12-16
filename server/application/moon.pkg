@@ -19,7 +19,6 @@ import {
   "KKKIIO/slog",
   "moonbitlang/core/env",
   "moonbitlang/core/string",
-  "moonbitlang/async/fs",
   "moonbitlang/moonback",
 }
 
