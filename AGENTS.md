@@ -94,6 +94,6 @@ For browser tests, start Docker and install Chromium once with `pnpm --dir e2e e
 
 Use the version in `server/moon.mod` for the Git tag and Helm `appVersion`, both prefixed with `v`. Keep `.moon-version` in sync with the tested compiler. Run `just container-test` with Docker and Node.js 24 to build and test a disposable Compose installation.
 
-A push to main runs the test suite and builds both images on native AMD64 and ARM64 runners. Container images publishes `snapshot` and `sha-<commit>` after all checks pass. Snapshot builds do not create a Release.
+Pushing a version tag runs the test suite and builds both images on native AMD64 and ARM64 runners. Container images publishes the version tag and `sha-<commit>` after all checks pass.
 
-When a stable release is requested, set the chart appVersion to match the server version, verify main, then push the matching version tag. Verify both manifests, then prepare a draft GitHub release containing both digest references. Publishing the stable release promotes those same manifests to `latest`.
+When a stable release is requested, set the chart appVersion to match the server version, commit to main, then push the matching version tag. Verify both manifests, then prepare a draft GitHub release containing both digest references. Publishing the stable release promotes those same manifests to `latest`.
