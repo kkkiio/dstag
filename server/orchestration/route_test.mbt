@@ -478,3 +478,69 @@ async test "evals are scoped to one thread" {
     @orchestration.finish_eval(db, router, second.id)
   })
 }
+
+///|
+async test "follow-up replies stay scheduled after a direct answer completes without a Ticket" {
+  with_channel((db, router, source) => {
+    let mention = request_in_thread(db, source, "qa", "qa-root")
+    let eval = batch(db, router)
+    ignore(
+      @orchestration.route(
+        db,
+        router,
+        eval_id=eval.id,
+        trigger_id=mention.trigger_id,
+        Reply(text="answer"),
+      ),
+    )
+    @orchestration.finish_eval(db, router, eval.id)
+    assert_eq((db.query_one("SELECT count(*) FROM tickets").get(0) : Int64), 0)
+    let follow = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="qa",
+      event_key="followup",
+      content="and what about the driver",
+      is_human=true,
+    )
+    assert_true(
+      db.query_opt(
+        "SELECT id FROM triggers WHERE id=$1 AND available_at IS NOT NULL",
+        params=[follow.trigger_id],
+      )
+      is Some(_),
+    )
+    ignore(
+      db.execute(
+        "UPDATE triggers SET available_at=now() WHERE available_at>now()",
+      ),
+    )
+    let next = batch(db, router)
+    assert_eq(next.triggers.map(t => t.id), [follow.trigger_id])
+    ignore(
+      @orchestration.route(
+        db,
+        router,
+        eval_id=next.id,
+        trigger_id=follow.trigger_id,
+        Reply(text="the driver is upstream"),
+      ),
+    )
+    @orchestration.finish_eval(db, router, next.id)
+    let plain = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="never-engaged",
+      event_key="plain",
+      content="just chatting",
+      is_human=true,
+    )
+    assert_true(
+      db.query_opt(
+        "SELECT id FROM triggers WHERE id=$1 AND available_at IS NULL",
+        params=[plain.trigger_id],
+      )
+      is Some(_),
+    )
+  })
+}
