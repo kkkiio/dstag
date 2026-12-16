@@ -289,10 +289,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     run_job(ingest, db, "dschat_tasks")
     run_job(route, db, "router_tasks")
     @source.deliver(db)
-    ignore(
-      db.execute("UPDATE worker_tasks SET max_attempts=1 WHERE status='ready'"),
-    )
-    assert_true(dispatch.run_once())
+    run_job(dispatch, db, "worker_tasks")
     assert_true(
       @chat.messages(db, "a", channel) is [{ "progress": "failed", .. }, ..],
     )

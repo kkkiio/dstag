@@ -44,8 +44,18 @@ for await (const line of createInterface({ input: process.stdin })) {
             sessionUpdate: "user_message_chunk",
             _meta: { "cognition.ai/clientMessageId": key }
           })
-          answer(text)
+          if (history.length === 1) {
+            state("running")
+            send({ id, result })
+            answer("Checking the redirect")
+            await new Promise(resolve => setImmediate(resolve))
+            answer(text)
+            state("idle", "end_turn")
+          } else {
+            answer(text)
+          }
         }
+        if (history.length === 1) continue
       }
       state("idle")
       break
@@ -53,7 +63,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.equal(params.sessionId, sessionId)
       const job = JSON.parse(params.prompt[0].text.split("\n").at(-1))
       if (job.mandate === "@ds investigate") {
-        send({ id, error: { code: -32000, message: "Private diagnostic" } })
+        state("running")
+        send({ id, result })
+        answer("Private diagnostic")
+        state("idle", "error")
         continue
       }
       assert.equal(job.channel_purpose, "Browser compatibility")
@@ -66,7 +79,8 @@ for await (const line of createInterface({ input: process.stdin })) {
       writeFileSync(file, JSON.stringify(history))
       state("running")
       if (!configured) send({ id, result: { _meta: {} } })
-      process.exit(0)
+      process.stdout.end(() => process.exit(0))
+      break
     }
     case "session/cancel":
       cancelled = true
