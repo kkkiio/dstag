@@ -74,7 +74,8 @@ pub async fn app(
   auth : @auth.Auth,
   queue : &@tasks.DBTaskBackend,
   secure~ : Bool,
-  grants~ : Json = [],
+  catalog~ : Map[String, @channels.WorkerDefinition] = Map([]),
+  admins~ : Array[String] = [],
   mcp~ : @mcp.Runtime? = None,
   identity~ : @channels.RouterName = @channels.default_router,
   team_name~ : String = "DS Chat",
@@ -180,7 +181,12 @@ pub async fn app(
           "passkeys": origin is Some(_),
           "teamName": team_name,
           "router": { "handle": identity.handle, "label": identity.label },
-          "channels": @dschat.list_channels(db, user),
+          "channels": @dschat.list_channels(
+            db,
+            user,
+            catalog~,
+            workspace_admin=admins.contains(user),
+          ),
         }
       }),
     )
@@ -190,7 +196,7 @@ pub async fn app(
         guard body(req) is { "name": String(name), .. } else {
           raise @channels.InvalidRequest
         }
-        { "id": @dschat.create_channel(db, user, name, grants~).to_string() }
+        { "id": @dschat.create_channel(db, user, name).to_string() }
       }),
     )
     if mcp is Some(runtime) {
@@ -204,7 +210,14 @@ pub async fn app(
     ctx.post(
       "/api/channels/:channel/settings",
       signed_in((req, user) => {
-        @dschat.update_settings(db, user, id(req.params["channel"]), body(req))
+        @dschat.update_settings(
+          db,
+          user,
+          id(req.params["channel"]),
+          body(req),
+          catalog~,
+          workspace_admin=admins.contains(user),
+        )
         { "ok": true }
       }),
     )

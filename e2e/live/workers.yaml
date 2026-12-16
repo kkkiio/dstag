@@ -1,7 +1,5 @@
 workers:
   devin:
     type: devin_cloud
+    configurable_by: channel_admin
     model: devin-swe21-high
-grants:
-  - channel: "1"
-    workers: [devin]

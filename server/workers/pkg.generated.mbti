@@ -2,14 +2,14 @@
 package "KKKIIO/dstag/workers"
 
 import {
+  "KKKIIO/dstag/channels",
   "KKKIIO/dstag/github",
   "KKKIIO/dstag/worker_scheduler",
   "KKKIIO/moondark/database",
-  "moonbitlang/core/json",
 }
 
 // Values
-pub async fn configure(@database.DB, Map[String, &@worker_scheduler.Agent], String?) -> (@json.Json, @github.App?, Array[String])
+pub async fn configure(@database.DB, Map[String, &@worker_scheduler.Agent], String?) -> (Map[String, @channels.WorkerDefinition], @github.App?, Array[String])
 
 // Errors
 

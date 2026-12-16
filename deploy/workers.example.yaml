@@ -18,6 +18,7 @@ environments:
 workers:
   lab-ops:
     type: server_agent
+    configurable_by: workspace_admin
     environment: lab
     model: opencode-go/glm-5.3
     thinking: high
@@ -32,9 +33,5 @@ workers:
         actions: read
   devin:
     type: devin_cloud
+    configurable_by: channel_admin
     model: devin-swe21-high
-grants:
-- channel: '1'
-  workers:
-  - lab-ops
-  - devin

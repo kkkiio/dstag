@@ -87,7 +87,7 @@ pub async fn run(
           router: router_queue,
           worker: worker_queue,
         }
-        let (grants, github, urls) = @workers.configure(
+        let (catalog, github, urls) = @workers.configure(
           db,
           agents,
           @env.get_env_var("DS_WORKERS_FILE"),
@@ -124,7 +124,8 @@ pub async fn run(
           db,
           auth,
           queue,
-          grants~,
+          catalog~,
+          admins~,
           mcp=Some(mcp),
           identity~,
           team_name=@env.get_env_var("DS_TEAM_NAME").unwrap_or("DS Chat"),

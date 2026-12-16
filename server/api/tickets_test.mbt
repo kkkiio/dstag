@@ -15,9 +15,19 @@ async test "Web Ticket reads require current dschat membership on both routes" {
       #|INSERT INTO "user"(id,name,email,"emailVerified") VALUES
       #|('a','Alice','alice@example.test',true),('b','Bob','bob@example.test',true)
     ignore(db.execute(users))
-    let channel = @dschat.create_channel(db, "a", "team", grants=[
-      { "worker_name": "reviewer", "snapshot": { "type": "server_agent" } },
-    ])
+    let channel = @dschat.create_channel(db, "a", "team")
+    @dschat.update_settings(
+      db,
+      "a",
+      channel,
+      { "workers": { "reviewer": { "add": true } } },
+      catalog={
+        "reviewer": {
+          snapshot: { "type": "server_agent" },
+          channel_managed: true,
+        },
+      },
+    )
     let source_id : Int64 = db
       .query_one("SELECT id FROM sources WHERE channel_id=$1", params=[channel])
       .get(0)

@@ -3,6 +3,9 @@ Feature: Asking DS for help
   Background:
     Given Alice signs in
     And Alice creates the Channel "operations"
+    And Alice opens Channel settings
+    And Alice adds the worker "reviewer"
+    And Alice returns to Chat from settings
 
   Scenario: Talking to teammates without asking DS to start work
     When Alice posts "The deployment failed"

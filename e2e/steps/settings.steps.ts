@@ -224,3 +224,25 @@ Then("{word} sees no connected MCP servers", async (name: string) => {
     actor(name).page.getByText("No servers connected.")
   ).toBeVisible()
 })
+
+When("{word} adds the worker {string}", async (name: string, label: string) => {
+  await tab(name, "Workers")
+  const { page } = actor(name)
+  await page.getByRole("button", { name: "Add worker" }).click()
+  await page.getByRole("combobox", { name: "Worker" }).selectOption(label)
+  await page.getByRole("button", { name: "Save worker" }).click()
+  await expect(worker(name, label).getByRole("checkbox")).toBeChecked()
+})
+When(
+  "{word} removes the worker {string}",
+  async (name: string, label: string) => {
+    const panel = worker(name, label)
+    await panel.getByRole("button", { name: "Remove worker" }).click()
+    await panel.getByRole("button", { name: "Confirm removal" }).click()
+    await expect(panel).toHaveCount(0)
+  }
+)
+Then("{word} sees no workers in the Channel", async (name: string) => {
+  await tab(name, "Workers")
+  await expect(actor(name).page.getByText("No workers added.")).toBeVisible()
+})

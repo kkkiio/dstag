@@ -19,7 +19,10 @@ Feature: Asking DS about a dependency
 
   @cloud
   Scenario: Decide whether a MySQL integration is worth planning
-    Given Alice posts "We are evaluating MoonDark for a service that uses MySQL."
+    Given Alice opens Channel settings
+    And Alice adds the worker "devin"
+    And Alice returns to Chat from settings
+    And Alice posts "We are evaluating MoonDark for a service that uses MySQL."
     When Alice opens the thread for "We are evaluating MoonDark for a service that uses MySQL."
     Then Alice receives no reply
     When Bob asks DS to investigate MySQL support on MoonDark's latest main without making changes

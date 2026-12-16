@@ -1,7 +1,7 @@
 import { McpSettings } from "./mcp-settings"
 import { useState, type ReactNode } from "react"
 import { Tabs } from "radix-ui"
-import { Pencil } from "lucide-react"
+import { Pencil, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import type { Channel, Viewer } from "@/lib/channel-api"
@@ -11,7 +11,12 @@ export type SettingsPatch = Partial<
     Channel,
     "purpose" | "routerPrompt" | "inspect" | "routerEnabled" | "showProgress"
   >
-> & { workers?: Record<string, { enabled?: boolean; description?: string }> }
+> & {
+  workers?: Record<
+    string,
+    { add?: true; enabled?: boolean; description?: string } | null
+  >
+}
 
 function TextSetting({
   label,
@@ -113,13 +118,7 @@ export function ChannelSettings({
   return (
     <Tabs.Root defaultValue="General" className="ds-settings-content">
       <Tabs.List aria-label="Channel settings" className="ds-tabs">
-        {[
-          "General",
-          "Router",
-          "Members",
-          "MCP",
-          ...(channel.workers.length ? ["Workers"] : [])
-        ].map((tab) => (
+        {["General", "Router", "Members", "MCP", "Workers"].map((tab) => (
           <Tabs.Trigger key={tab} value={tab}>
             {tab}
           </Tabs.Trigger>
@@ -202,88 +201,224 @@ export function ChannelSettings({
       <Tabs.Content forceMount value="Members">
         {children}
       </Tabs.Content>
-      {channel.workers.length > 0 && (
-        <Tabs.Content value="Workers" className="ds-preferences">
-          {channel.workers.map(
-            ({
-              name,
-              type,
-              model,
-              thinking,
-              environment,
-              transport,
-              github,
-              description,
-              enabled
-            }) => (
-              <div role="group" aria-label={name} key={name}>
-                <label className="ds-option">
-                  <input
-                    type="checkbox"
-                    aria-label={"Enable " + name}
-                    checked={enabled}
-                    disabled={pending}
-                    onChange={(e) =>
-                      void save({
-                        workers: { [name]: { enabled: e.target.checked } }
-                      })
-                    }
-                  />
-                  <span className="min-w-0 wrap-anywhere">
-                    {name}
-                    <small>
-                      {type === "server_agent"
-                        ? "Server Agent"
-                        : type === "devin_cloud"
-                          ? "Devin Cloud"
-                          : type}
-                    </small>
-                  </span>
-                </label>
-                <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-sm wrap-anywhere [&_dt]:text-muted-foreground">
-                  {model && (
-                    <>
-                      <dt>Model</dt>
-                      <dd>{model}</dd>
-                    </>
-                  )}
-                  {thinking && (
-                    <>
-                      <dt>Thinking</dt>
-                      <dd className="capitalize">{thinking}</dd>
-                    </>
-                  )}
-                  {environment && (
-                    <>
-                      <dt>Environment</dt>
-                      <dd>
-                        {environment} · {transport?.toUpperCase()}
-                      </dd>
-                    </>
-                  )}
-                  {github && (
-                    <>
-                      <dt>GitHub</dt>
-                      <dd>
-                        {github.repositories.map((repo) => (
-                          <div key={repo}>
-                            {github.owner}/{repo}
-                          </div>
-                        ))}
-                        <div className="mt-1 text-xs text-muted-foreground">
-                          {Object.entries(github.permissions)
-                            .map(
-                              ([key, value]) =>
-                                key.replaceAll("_", " ") +
-                                " · " +
-                                (value === "write" ? "read & write" : value)
-                            )
-                            .join(" / ")}
-                        </div>
-                      </dd>
-                    </>
-                  )}
-                </dl>
+      <Tabs.Content value="Workers" className="ds-preferences">
+        <WorkerSettings
+          key={channel.id}
+          workers={channel.workers}
+          save={save}
+          pending={pending}
+        />
+      </Tabs.Content>
+    </Tabs.Root>
+  )
+}
+
+type Worker = Channel["workers"][number]
+
+function workerType(type: string) {
+  return type === "server_agent"
+    ? "Server Agent"
+    : type === "devin_cloud"
+      ? "Devin Cloud"
+      : type
+}
+
+function WorkerDetails({
+  model,
+  thinking,
+  environment,
+  transport,
+  github
+}: Worker) {
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-sm wrap-anywhere [&_dt]:text-muted-foreground">
+      {model && (
+        <>
+          <dt>Model</dt>
+          <dd>{model}</dd>
+        </>
+      )}
+      {thinking && (
+        <>
+          <dt>Thinking</dt>
+          <dd className="capitalize">{thinking}</dd>
+        </>
+      )}
+      {environment && (
+        <>
+          <dt>Environment</dt>
+          <dd>
+            {environment} · {transport?.toUpperCase()}
+          </dd>
+        </>
+      )}
+      {github && (
+        <>
+          <dt>GitHub</dt>
+          <dd>
+            {github.repositories.map((repo) => (
+              <div key={repo}>
+                {github.owner}/{repo}
+              </div>
+            ))}
+            <div className="mt-1 text-xs text-muted-foreground">
+              {Object.entries(github.permissions)
+                .map(
+                  ([key, value]) =>
+                    key.replaceAll("_", " ") +
+                    " · " +
+                    (value === "write" ? "read & write" : value)
+                )
+                .join(" / ")}
+            </div>
+          </dd>
+        </>
+      )}
+    </dl>
+  )
+}
+
+function WorkerSettings({
+  workers,
+  save,
+  pending
+}: {
+  workers: Worker[]
+  save: (patch: SettingsPatch) => Promise<boolean>
+  pending: boolean
+}) {
+  const [adding, setAdding] = useState(false)
+  const [selected, setSelected] = useState("")
+  const [description, setDescription] = useState("")
+  const [enabled, setEnabled] = useState(true)
+  const [removing, setRemoving] = useState<string | null>(null)
+  const assigned = workers.filter((w) => w.assigned)
+  const available = workers.filter((w) => !w.assigned && w.editable)
+  const choice = available.find((w) => w.name === selected)
+  if (adding && choice)
+    return (
+      <form
+        className="space-y-5 py-5 text-sm"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          if (
+            await save({
+              workers: { [choice.name]: { add: true, enabled, description } }
+            })
+          )
+            setAdding(false)
+        }}
+      >
+        <h2 className="font-semibold">Add worker</h2>
+        <label className="block">
+          Worker
+          <select
+            className="mt-2 block w-full rounded-md border bg-background p-2"
+            value={choice.name}
+            disabled={pending}
+            onChange={(e) => setSelected(e.target.value)}
+          >
+            {available.map((w) => (
+              <option key={w.name} value={w.name}>
+                {w.name} · {workerType(w.type)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <WorkerDetails {...choice} />
+        <label className="block">
+          Description
+          <Textarea
+            className="mt-2"
+            value={description}
+            maxLength={1000}
+            disabled={pending}
+            placeholder="When should this worker be used?"
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </label>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={enabled}
+            disabled={pending}
+            onChange={(e) => setEnabled(e.target.checked)}
+          />
+          Enable for this Channel
+        </label>
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={pending}
+            onClick={() => setAdding(false)}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" disabled={pending}>
+            Save worker
+          </Button>
+        </div>
+      </form>
+    )
+  return (
+    <div className="text-sm">
+      <section className="flex items-center justify-between gap-2 py-5">
+        <h2 className="font-semibold">Channel workers</h2>
+        {available.length > 0 && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pending}
+            onClick={() => {
+              setSelected(available[0].name)
+              setDescription("")
+              setEnabled(true)
+              setRemoving(null)
+              setAdding(true)
+            }}
+          >
+            <Plus />
+            Add worker
+          </Button>
+        )}
+      </section>
+      {!assigned.length && (
+        <p className="py-5 text-muted-foreground">
+          {available.length
+            ? "No workers added."
+            : "No workers available for this account."}
+        </p>
+      )}
+      {assigned.map((w) => {
+        const { name, enabled, editable, description } = w
+        return (
+          <div
+            role="group"
+            aria-label={name}
+            key={name}
+            className="border-b pb-5"
+          >
+            <label className="ds-option">
+              <input
+                type="checkbox"
+                aria-label={"Enable " + name}
+                checked={enabled}
+                disabled={pending || !editable}
+                onChange={(e) =>
+                  void save({
+                    workers: { [name]: { enabled: e.target.checked } }
+                  })
+                }
+              />
+              <span className="min-w-0 wrap-anywhere">
+                {name}
+                <small>{workerType(w.type)}</small>
+              </span>
+            </label>
+            <WorkerDetails {...w} />
+            {editable ? (
+              <>
                 <TextSetting
                   label="Description"
                   value={description}
@@ -294,11 +429,54 @@ export function ChannelSettings({
                     save({ workers: { [name]: { description: value } } })
                   }
                 />
+                {removing === name ? (
+                  <div className="flex flex-wrap items-center gap-2 pt-3">
+                    <span className="mr-auto wrap-anywhere">
+                      Remove {name} from this Channel?
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={pending}
+                      onClick={() => setRemoving(null)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      disabled={pending}
+                      onClick={async () => {
+                        if (await save({ workers: { [name]: null } }))
+                          setRemoving(null)
+                      }}
+                    >
+                      Confirm removal
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="mt-3 text-destructive"
+                    disabled={pending}
+                    onClick={() => setRemoving(name)}
+                  >
+                    Remove worker
+                  </Button>
+                )}
+              </>
+            ) : (
+              <div className="mt-4 space-y-2">
+                <p className="whitespace-pre-wrap wrap-anywhere">
+                  {description}
+                </p>
+                <small>Managed by a workspace admin</small>
               </div>
-            )
-          )}
-        </Tabs.Content>
-      )}
-    </Tabs.Root>
+            )}
+          </div>
+        )
+      })}
+    </div>
   )
 }

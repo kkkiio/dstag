@@ -7,6 +7,8 @@ export type Channel = {
   members: string[]
   purpose: string
   workers: {
+    assigned: boolean
+    editable: boolean
     name: string
     type: string
     model: string | null
