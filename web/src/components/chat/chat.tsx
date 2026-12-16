@@ -25,7 +25,7 @@ const progressStates = {
   stopped: [CircleStop, "Request stopped"]
 } as const
 
-function AgentActivity({ state }: { state: "received" | "working" }) {
+function AgentActivity({ state }: { state: "working" }) {
   const router = useContext(RouterContext)
   return (
     <div
@@ -35,9 +35,7 @@ function AgentActivity({ state }: { state: "received" | "working" }) {
       aria-label="Agent activity"
     >
       <Clock size={15} aria-hidden="true" />
-      {state === "working"
-        ? `${router.label} is typing…`
-        : `${router.label} is thinking…`}
+      {`${router.label} is typing…`}
     </div>
   )
 }
@@ -61,7 +59,7 @@ function AgentDetails({ state }: { state: keyof typeof progressStates }) {
 type Message = {
   root: string | null
   progress: keyof typeof progressStates | null
-  activity: "received" | "working" | null
+  activity: "working" | null
   id: string
   author: string
   kind: "user" | "agent" | "system"

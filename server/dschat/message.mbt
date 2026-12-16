@@ -105,27 +105,16 @@ pub async fn messages(
       #|   ORDER BY d.decided_at DESC,d.id DESC LIMIT 1
       #| ) END,
       #| 'activity',CASE WHEN m.thread_root_id IS NULL THEN (
-      #|   SELECT CASE
-      #|     WHEN EXISTS (
-      #|       SELECT 1 FROM sources s JOIN threads th ON th.source_id=s.id
-      #|       JOIN trigger_threads tt ON tt.thread_id=th.id AND tt.is_primary
-      #|       JOIN triggers t ON t.id=tt.trigger_id
-      #|       JOIN eval_triggers et ON et.trigger_id=t.id AND et.requeued_at IS NULL
-      #|       JOIN evals e ON e.id=et.eval_id AND e.thread_id=th.id AND e.status='active'
-      #|       WHERE s.channel_id=m.channel_id AND s.type='dschat' AND th.external_key=m.id::text
-      #|       AND t.is_human AND t.addressed IS NOT NULL
-      #|       AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.primary_trigger_id=t.id)
-      #|     ) THEN 'working'
-      #|     WHEN EXISTS (
-      #|       SELECT 1 FROM sources s JOIN threads th ON th.source_id=s.id
-      #|       JOIN trigger_threads tt ON tt.thread_id=th.id AND tt.is_primary
-      #|       JOIN triggers t ON t.id=tt.trigger_id
-      #|       WHERE s.channel_id=m.channel_id AND s.type='dschat' AND th.external_key=m.id::text
-      #|       AND t.is_human AND t.addressed IS NOT NULL AND t.available_at IS NOT NULL
-      #|       AND t.available_at <= clock_timestamp()
-      #|       AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.primary_trigger_id=t.id)
-      #|     ) THEN 'received'
-      #|     ELSE NULL END
+      #|   SELECT CASE WHEN EXISTS (
+      #|     SELECT 1 FROM sources s JOIN threads th ON th.source_id=s.id
+      #|     JOIN trigger_threads tt ON tt.thread_id=th.id AND tt.is_primary
+      #|     JOIN triggers t ON t.id=tt.trigger_id
+      #|     JOIN eval_triggers et ON et.trigger_id=t.id AND et.requeued_at IS NULL
+      #|     JOIN evals e ON e.id=et.eval_id AND e.thread_id=th.id AND e.status='active'
+      #|     WHERE s.channel_id=m.channel_id AND s.type='dschat' AND th.external_key=m.id::text
+      #|     AND t.is_human AND t.addressed IS NOT NULL
+      #|     AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.primary_trigger_id=t.id)
+      #|   ) THEN 'working' ELSE NULL END
       #| ) ELSE NULL END,
       #| 'replies',(SELECT count(*) FROM dschat_messages r
       #|   WHERE r.channel_id=m.channel_id AND r.thread_root_id=m.id AND r.deleted_at IS NULL),
