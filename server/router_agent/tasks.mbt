@@ -186,6 +186,7 @@ async fn prompt(
         )
       },
     )
+    @memory.attach(db, session, router.channel_id, router.session_id)
     let ask = async fn(content : Array[@agent_loop.InputMessageContent]) {
       session.prompt([{ content, timestamp: @env.now(), }])
       guard session.messages().last()

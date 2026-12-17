@@ -47,7 +47,7 @@ fn build(
         _ => {}
       }
       (
-        @devin_cloud.DevinCloud::new(model~, options~),
+        @devin_cloud.DevinCloud::new(model~, options~, db=Some(db)),
         { "type": "devin_cloud", "model": model, "options": options },
       )
     }

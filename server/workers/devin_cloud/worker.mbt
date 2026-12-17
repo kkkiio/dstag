@@ -4,20 +4,25 @@ pub struct DevinCloud {
   priv command : String
   priv args : Array[String]
   priv options : Map[String, String]
+  priv db : @database.DB?
 }
 
 ///|
 /// Launch Devin Cloud through ACP. Use the CLI's devin_version identifier
 /// and optional organization, repository, platform or persona configuration.
+/// `db` enables best-effort memory capture of the agent's prompts, replies
+/// and tool calls under the Assignment's AgentSession alias; without it the
+/// worker runs without recording.
 pub fn DevinCloud::new(
   command~ : String = "devin",
   args~ : Array[String] = ["acp", "--cloud"],
   model~ : String = "devin-swe21-high",
   options~ : Map[String, String] = {},
+  db~ : @database.DB? = None,
 ) -> DevinCloud {
   let selected = options.copy()
   selected["devin_version"] = model
-  { command, args, options: selected, }
+  { command, args, options: selected, db, }
 }
 
 ///|
@@ -30,6 +35,8 @@ priv struct Watch {
   mut idle : Bool
   mut reason : String?
   mut answer : String
+  capturing : Bool
+  buffer : Array[(String, String)]
   changed : @async.Queue[Unit]
 }
 
@@ -53,6 +60,26 @@ fn Watch::update(self : Watch, id : String, event : Json) -> Unit {
         }
       }
       self.answer = text.to_string().trim().to_owned()
+      if self.capturing {
+        self.buffer.push(("assistant", self.answer))
+      }
+    }
+    {
+      "sessionUpdate": "tool_call",
+      "title": String(title),
+      "content": Array(parts),
+      ..
+    } if self.matched && self.capturing => {
+      let text = StringBuilder()
+      text.write_string("tool_call: ")
+      text.write_string(title)
+      for part in parts {
+        if part is { "type": "text", "text": String(value), .. } {
+          text.write_string("\n")
+          text.write_string(value)
+        }
+      }
+      self.buffer.push(("toolResult", text.to_string()))
     }
     { "sessionUpdate": "state_update", "state": String(state), .. } => {
       self.idle = state == "idle"
@@ -70,7 +97,12 @@ fn Watch::update(self : Watch, id : String, event : Json) -> Unit {
 }
 
 ///|
-fn Watch::new(session : String?, key : String?, matched : Bool) -> Watch {
+fn Watch::new(
+  session : String?,
+  key : String?,
+  matched : Bool,
+  capturing~ : Bool = false,
+) -> Watch {
   {
     session,
     key,
@@ -80,6 +112,8 @@ fn Watch::new(session : String?, key : String?, matched : Bool) -> Watch {
     idle: false,
     reason: None,
     answer: "",
+    capturing,
+    buffer: [],
     changed: @async.Queue(kind=DiscardLatest(1)),
   }
 }
@@ -91,11 +125,38 @@ async fn DevinCloud::observe(
   bind : async (String) -> Unit,
   replay~ : Bool,
 ) -> String? {
+  // Memory capture covers only the fresh turn being issued now: replayed
+  // history after a reconnect is never re-recorded, and a lost buffer is
+  // accepted as best-effort.
+  let capture : (@database.DB, String)? = match self.db {
+    Some(db) => {
+      let key = @memory.session_alias(db, turn.session) catch { _ => "" }
+      if key.is_empty() {
+        None
+      } else {
+        Some((db, key))
+      }
+    }
+    None => None
+  }
   let watch = Watch::new(
     turn.remote,
     turn.submission,
     turn.delivered && !replay,
+    capturing=capture is Some(_) && turn.submission is None,
   )
+  // Whatever the turn's fate — success, a stop reason, supersession or a
+  // transport failure — the buffered content was genuinely produced, so it
+  // reaches memory before the outcome propagates.
+  defer (if capture is Some((db, memory_key)) && !watch.buffer.is_empty() {
+    @async.protect_from_cancel(() => {
+      for entry in watch.buffer {
+        @memory.log(db, turn.channel, memory_key, entry.0, entry.1)
+      }
+    }) catch {
+      _ => ()
+    }
+  })
   @acp_client.with_client(
     self.command,
     self.args,
@@ -175,6 +236,9 @@ async fn DevinCloud::observe(
               "prompt": prompt,
             }),
           )
+          if capture is Some((db, memory_key)) {
+            @memory.log(db, turn.channel, memory_key, "user", task)
+          }
           turn.accept_submission(key)
         }
         Some(key) =>

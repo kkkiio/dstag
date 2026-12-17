@@ -101,9 +101,11 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     let nonce : String = db.query_one("SELECT gen_random_uuid()::text").get(0)
     let history = "/tmp/dstag-\{nonce}.json"
     defer @fs.remove(history, allow_missing=true)
-    let agent = @devin_cloud.DevinCloud::new(command="node", args=[
-      "workers/devin_cloud/test_agent.mjs", history,
-    ])
+    let agent = @devin_cloud.DevinCloud::new(
+      command="node",
+      args=["workers/devin_cloud/test_agent.mjs", history],
+      db=Some(db),
+    )
     let dispatch = @tasks.Worker::new(
       store=queue,
       queue_name=@jobs.worker_queue("devin_cloud"),
@@ -402,5 +404,119 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       @chat.messages(db, "a", channel, root=Some(quick))
       is [{ "content": "DS: All clear", .. }, _],
     )
+  })
+}
+
+///|
+async test "Router and Worker sessions are mirrored into Channel memory" {
+  let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
+  defer @async.protect_from_cancel(() => container.cleanup())
+  @async.with_task_group(group => {
+    let (db, executor) = @pg.open_db(
+      container.connection_string(ssl_mode="disable"),
+    )
+    group.spawn_bg(no_wait=true, () => executor.run())
+    db.ready()
+    defer db.close()
+    db.batch_execute(@fs.read_file("../migrations/dstag/schema.sql").text())
+    db.batch_execute(@fs.read_file("../migrations/dschat/schema.sql").text())
+    let users =
+      #|INSERT INTO "user"(id,name,email,"emailVerified") VALUES ('a','Alice','alice@example.test',true)
+    ignore(db.execute(users))
+    let channel = @chat.create_channel(db, "a", "team")
+    @chat.update_settings(
+      db,
+      "a",
+      channel,
+      { "workers": { "devin_cloud": { "add": true } } },
+      catalog={
+        "devin_cloud": {
+          snapshot: { "type": "devin_cloud" },
+          channel_managed: true,
+        },
+      },
+    )
+    @chat.update_settings(db, "a", channel, { "purpose": "Memory capture" })
+    let queue = @pg_tasks.PostgresTaskBackend::new(db, table="dschat_tasks")
+    let queues : @jobs.Queues = { tasks: queue, }
+    let ingest = @tasks.Worker::new(store=queue, queue_name=@jobs.chat_queue, tasks=[
+      @source.handler(db, queues=Some(queues)),
+    ])
+    let llm = @faux.FauxLLM()
+    let accept =
+      #|const context = await tools.orchestrator_read({})
+      #|if (context.thread[0].text !== "@ds investigate") throw Error("missing trigger")
+      #|await tools.orchestrator_route({action:"accept",title:"Investigation",acknowledgement:"Checking"})
+    llm.append_responses([
+      @faux.faux_message(
+        [@faux.faux_tool_call("codemode", { "code": accept })],
+        stop_reason=ToolUse,
+      ),
+      @faux.faux_message([@faux.faux_text("done")]),
+    ])
+    let route = @tasks.Worker::new(store=queue, queue_name=@jobs.router_queue, tasks=[
+      @router_agent.handler(db, queues, llm),
+    ])
+    let nonce : String = db.query_one("SELECT gen_random_uuid()::text").get(0)
+    let history = "/tmp/dstag-\{nonce}.json"
+    defer @fs.remove(history, allow_missing=true)
+    let agent = @devin_cloud.DevinCloud::new(
+      command="node",
+      args=["workers/devin_cloud/test_agent.mjs", history],
+      db=Some(db),
+    )
+    let dispatch = @tasks.Worker::new(
+      store=queue,
+      queue_name=@jobs.worker_queue("devin_cloud"),
+      tasks=[@worker_scheduler.handler(db, queues, { "devin_cloud": agent })],
+    )
+    ignore(@chat.post(db, queue, "a", channel, "@ds investigate"))
+    run_job(ingest, db, @chat.created.name)
+    run_job(route, db, @jobs.evaluate.name)
+    run_job(dispatch, db, @jobs.dispatch.name)
+    let failure_id : Int64 = db
+      .query_one("SELECT id FROM triggers WHERE kind='worker_failed'")
+      .get(0)
+    let failure_reply =
+      $|const {text}=await tools.orchestrator_read({trigger_id:"\{failure_id}"})
+      $|await tools.orchestrator_reply({trigger_id:"\{failure_id}",text:"DS: "+text})
+    llm.append_responses([
+      @faux.faux_message(
+        [@faux.faux_tool_call("codemode", { "code": failure_reply })],
+        stop_reason=ToolUse,
+      ),
+      @faux.faux_message([@faux.faux_text("done")]),
+    ])
+    run_job(route, db, @jobs.evaluate.name)
+    @source.deliver(db)
+    let has = fn(
+      rows : Array[(String, String)],
+      role : String,
+      needle : String,
+    ) -> Bool {
+      for entry in rows {
+        let (row_role, content) = entry
+        if row_role == role && content.contains(needle) {
+          return true
+        }
+      }
+      false
+    }
+    let router_rows = db
+      .query_all(
+        "SELECT role, content FROM memory_raw_logs WHERE session_key LIKE 'router-%' ORDER BY id",
+      )
+      .map(row => ((row.get(0) : String), (row.get(1) : String)))
+    assert_true(has(router_rows, "user", "@ds investigate"))
+    assert_true(has(router_rows, "toolResult", ""))
+    assert_true(has(router_rows, "assistant", "done"))
+    let worker_rows = db
+      .query_all(
+        "SELECT role, content FROM memory_raw_logs WHERE session_key LIKE 'worker-%' ORDER BY id",
+      )
+      .map(row => ((row.get(0) : String), (row.get(1) : String)))
+    assert_true(has(worker_rows, "user", "@ds investigate"))
+    assert_true(has(worker_rows, "toolResult", "tool_call: shell"))
+    assert_true(has(worker_rows, "assistant", "Private diagnostic"))
   })
 }

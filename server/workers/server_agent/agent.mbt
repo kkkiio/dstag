@@ -61,6 +61,7 @@ impl @worker_scheduler.Agent for Worker with fn run(self, turn, bind~) {
     }
     self.env.execute(p, token)
   })
+  @memory.attach(self.db, session, turn.channel, turn.session)
   let prompt = @xml_prompt.worker_task_prompt(
     assignment=turn.assignment,
     title=turn.title,
