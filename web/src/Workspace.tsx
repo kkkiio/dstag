@@ -11,6 +11,7 @@ import { EmailField } from "@/components/email-field"
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import {
   ArrowLeft,
+  BookOpen,
   ChevronDown,
   Hash,
   LogOut,
@@ -38,6 +39,7 @@ import {
 } from "@/lib/channel-api"
 import { Chat, SearchResults } from "@/components/chat/chat"
 import { Tickets } from "@/components/tickets"
+import { Wiki } from "@/components/wiki"
 import { passkey } from "@/lib/passkeys"
 import "./workspace.css"
 
@@ -261,6 +263,7 @@ export function App() {
       setModal(null)
       setIssue("")
       setTickets(false)
+      setShowWiki(false)
       setFilter("")
     }
     window.addEventListener("popstate", navigate)
@@ -275,6 +278,7 @@ export function App() {
     setIssue("")
   }
   const [showTickets, setTickets] = useState(false)
+  const [showWiki, setShowWiki] = useState(false)
   const [sidebar, setSidebar] = useState(false)
   const [modal, setModal] = useState<"create" | null>(null)
   const [filter, setFilter] = useState("")
@@ -293,12 +297,14 @@ export function App() {
     navigate(id ? `/channels/${id}` : "/", !id)
     setSidebar(false)
     setTickets(false)
+    setShowWiki(false)
     setFilter("")
   }
   useEffect(() => {
     const clear = () => {
       setViewer(null)
       setTickets(false)
+      setShowWiki(false)
       setFilter("")
       setModal(null)
       setIssue("")
@@ -324,7 +330,8 @@ export function App() {
   if (!viewer) return <Login reload={reload} />
   const channel =
     viewer.channels.find((c) => c.id === selected) ?? viewer.channels[0]
-  const tickets = channel?.inspect && showTickets
+  const tickets = channel?.inspect && showTickets && !showWiki
+  const wiki = channel?.wiki && showWiki && !query
   const settings =
     route?.[2] === "/settings" &&
     channel?.id === selected &&
@@ -604,31 +611,50 @@ export function App() {
             </header>
             {channel ? (
               <>
-                {channel.inspect && !query && (
+                {(channel.inspect || channel.wiki) && !query && (
                   <nav aria-label="Channel views" className="ds-tabs">
                     <button
-                      aria-current={!tickets}
+                      aria-current={!tickets && !wiki}
                       onClick={() => {
                         setTickets(false)
+                        setShowWiki(false)
                         setFilter("")
                       }}
                     >
                       <MessageSquareText size={16} />
                       Chat
                     </button>
-                    <button
-                      aria-current={tickets}
-                      onClick={() => {
-                        setTickets(true)
-                        setFilter("")
-                      }}
-                    >
-                      <Ticket size={17} />
-                      Tickets
-                    </button>
+                    {channel.inspect && (
+                      <button
+                        aria-current={tickets}
+                        onClick={() => {
+                          setTickets(true)
+                          setShowWiki(false)
+                          setFilter("")
+                        }}
+                      >
+                        <Ticket size={17} />
+                        Tickets
+                      </button>
+                    )}
+                    {channel.wiki && (
+                      <button
+                        aria-current={wiki}
+                        onClick={() => {
+                          setTickets(false)
+                          setShowWiki(true)
+                          setFilter("")
+                        }}
+                      >
+                        <BookOpen size={16} />
+                        Wiki
+                      </button>
+                    )}
                   </nav>
                 )}
-                {tickets ? (
+                {wiki ? (
+                  <Wiki key={channel.id} channel={channel} />
+                ) : tickets ? (
                   <Tickets key={channel.id} channel={channel} filter={filter} />
                 ) : (
                   <RouterContext value={viewer.router}>

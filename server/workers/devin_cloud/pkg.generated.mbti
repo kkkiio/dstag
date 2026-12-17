@@ -3,6 +3,7 @@ package "KKKIIO/dstag/workers/devin_cloud"
 
 import {
   "KKKIIO/dstag/worker_scheduler",
+  "KKKIIO/moondark/database",
 }
 
 // Values
@@ -13,7 +14,7 @@ import {
 pub struct DevinCloud {
   // private fields
 }
-pub fn DevinCloud::new(command? : String, args? : Array[String], model? : String, options? : Map[String, String]) -> Self
+pub fn DevinCloud::new(command? : String, args? : Array[String], model? : String, options? : Map[String, String], db? : @database.DB?) -> Self
 pub impl @worker_scheduler.Agent for DevinCloud
 
 // Type aliases

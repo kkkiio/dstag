@@ -173,6 +173,8 @@ async fn prompt(
   @async.with_task_group(group => {
     let tools = @orchestrator_tools.for_eval(db, queues, router, batch, workers)
     tools.append(extra)
+    tools.append(@memory.for_eval(db, router.channel_id))
+    tools.append(@memory.wiki_for_eval(db, router.channel_id))
     let session = new_router_session(
       llm,
       journal~,
@@ -186,6 +188,7 @@ async fn prompt(
         )
       },
     )
+    @memory.attach(db, session, router.channel_id, router.session_id)
     let ask = async fn(content : Array[@agent_loop.InputMessageContent]) {
       session.prompt([{ content, timestamp: @env.now(), }])
       guard session.messages().last()

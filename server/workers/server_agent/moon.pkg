@@ -1,5 +1,6 @@
 import {
   "KKKIIO/dstag/github",
+  "KKKIIO/dstag/memory",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/cmp",
   "KKKIIO/dstag/session_journal",

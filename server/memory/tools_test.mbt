@@ -53,7 +53,9 @@ async fn search(tool : @tools.ToolDefinition, args : Json) -> Array[Json] {
 async test "memory_search_logs searches Chinese and English within one channel" {
   with_memory_channels((db, alpha, beta) => {
     let tools = @memory.for_eval(db, alpha)
-    assert_eq(tools.length(), 1)
+    assert_eq(tools.map(tool => tool.name), [
+      "memory_search_logs", "memory_list_sessions", "memory_read_logs",
+    ])
     let tool = tools[0]
     assert_eq(tool.name, "memory_search_logs")
     assert_true(
@@ -116,5 +118,105 @@ async test "memory_search_logs searches Chinese and English within one channel" 
     assert_eq(beta_hits.length(), 1)
     let beta_zh = search(other_channel, { "query": "登录", "limit": 10 })
     assert_eq(beta_zh.length(), 1)
+  })
+}
+
+///|
+async fn invoke(
+  tool : @tools.ToolDefinition,
+  args : Json,
+  key : String,
+) -> Array[Json] {
+  let result = (tool.execute)("call", args, (_, _) => ())
+  assert_false(result.is_error)
+  guard result.structured_content is Some(Object(fields)) else {
+    fail("Expected structured content")
+  }
+  guard fields.get(key) is Some(Array(rows)) else { fail("Expected \{key}") }
+  rows
+}
+
+///|
+async test "memory_list_sessions and memory_read_logs stay channel-scoped and bounded" {
+  with_memory_channels((db, alpha, beta) => {
+    @memory.log(
+      db,
+      alpha,
+      "router-1",
+      "toolResult",
+      Array::make(3000, "y").join(""),
+    )
+    let tools = @memory.for_eval(db, alpha)
+    let list = tools[1]
+    assert_eq(list.name, "memory_list_sessions")
+    let sessions = invoke(list, { "limit": 10 }, "sessions")
+    assert_eq(
+      sessions.map(row => {
+        guard row is { "session_key": String(key), .. } else {
+          fail("Expected session_key")
+        }
+        key
+      }),
+      ["router-1", "router-2", "router-3"],
+    )
+    guard sessions[0]
+      is {
+        "session_key": String(_),
+        "messages": String("3"),
+        "first_seen": String(_),
+        "last_seen": String(_),
+        ..
+      } else {
+      fail("Expected session activity bounds")
+    }
+    guard invoke(list, { "limit": 2 }, "sessions").length() == 2 else {
+      fail("Expected bounded session list")
+    }
+    let other = invoke(
+      @memory.for_eval(db, beta)[1],
+      { "limit": 10 },
+      "sessions",
+    )
+    guard other
+      is [{ "session_key": String("router-b"), "messages": String("2"), .. }] else {
+      fail("Expected only the caller's sessions")
+    }
+    let read = tools[2]
+    assert_eq(read.name, "memory_read_logs")
+    let messages = invoke(
+      read,
+      { "session_key": "router-1", "limit": 50 },
+      "messages",
+    )
+    assert_eq(
+      messages.map(row => {
+        guard row is { "role": String(role), .. } else { fail("Expected role") }
+        role
+      }),
+      ["user", "assistant", "toolResult"],
+    )
+    guard messages[2]
+      is { "role": String("toolResult"), "content": String(content), .. } else {
+      fail("Expected truncated tool result")
+    }
+    assert_eq(content.length(), 2048)
+    guard invoke(
+        read,
+        { "session_key": "router-1", "limit": 1, "offset": 1 },
+        "messages",
+      )
+      is [{ "role": String("assistant"), .. }] else {
+      fail("Expected offset reads")
+    }
+    guard invoke(read, { "session_key": "router-b" }, "messages") is [] else {
+      fail("Expected no rows from another Channel")
+    }
+    let rejected : Bool = try {
+      ignore((read.execute)("call", { "session_key": "  " }, (_, _) => ()))
+      false
+    } catch {
+      _ => true
+    }
+    assert_true(rejected)
   })
 }

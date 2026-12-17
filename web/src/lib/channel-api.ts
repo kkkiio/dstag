@@ -27,6 +27,7 @@ export type Channel = {
   routerPrompt: string | null
   showProgress: boolean
   inspect: boolean
+  wiki: boolean
 }
 export const RouterContext = createContext({ handle: "ds", label: "DS" })
 

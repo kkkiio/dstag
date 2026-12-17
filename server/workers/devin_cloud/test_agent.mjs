@@ -86,6 +86,11 @@ for await (const line of createInterface({ input: process.stdin })) {
       if (job.mandate === "@ds investigate") {
         state("running")
         send({ id, result })
+        update({
+          sessionUpdate: "tool_call",
+          title: "shell",
+          content: [{ type: "text", text: "ls -la" }]
+        })
         answer("Private diagnostic")
         state("idle", "error")
         continue

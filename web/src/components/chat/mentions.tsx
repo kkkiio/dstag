@@ -195,11 +195,11 @@ function safeUrl(value: string | undefined, protocols: readonly string[]) {
 const linkProtocols = ["http:", "https:", "mailto:"]
 const imageProtocols = ["http:", "https:"]
 
-function safeLinkUrl(value: string | undefined) {
+export function safeLinkUrl(value: string | undefined) {
   return safeUrl(value, linkProtocols)
 }
 
-function safeImageUrl(value: string | undefined) {
+export function safeImageUrl(value: string | undefined) {
   return safeUrl(value, imageProtocols)
 }
 

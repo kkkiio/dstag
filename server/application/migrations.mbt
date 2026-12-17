@@ -9,6 +9,10 @@ async fn dstag_migrations() -> Array[@migration.Migration] {
       dir="../migrations/dstag/v0002_memory_raw_logs",
       dialect=@migration.Dialect::Postgres,
     ),
+    @migration.Migration::load(
+      dir="../migrations/dstag/v0003_memory_wiki_files",
+      dialect=@migration.Dialect::Postgres,
+    ),
   ]
 }
 

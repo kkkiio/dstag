@@ -6,6 +6,7 @@ import {
   "KKKIIO/dstag/json_process",
   "KKKIIO/dstag/orchestration",
   "KKKIIO/dstag/jobs",
+  "KKKIIO/dstag/memory",
   "KKKIIO/dstag/orchestrator_tools",
   "KKKIIO/dstag/session_journal",
   "KKKIIO/dstag/xml_prompt",
