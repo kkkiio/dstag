@@ -20,13 +20,40 @@ Use this skill when adding or updating MoonBit snapshot tests in dstag.
 
 | 场景 | 用 | 原因 |
 | ---- | -- | ---- |
-| Router/Worker trajectory、system prompt、tools、session messages | `@trajectory_snapshot` + `inspect(...to_yaml())` | 这是 dstag 目前的 canonical readable rendering，能隐藏 timestamps、ids、usage 等实现噪音，同时保留完整语义轨迹。 |
+| Router/Worker trajectory、system prompt、tools、session messages | `@trajectory_snapshot` + 文件快照 `t.snapshot(...)` | 这是 dstag 的 canonical readable rendering，能隐藏 timestamps、ids、usage 等实现噪音，同时保留完整语义轨迹；输出较长，写入 `__snapshot__` 文件而不是内联在测试文件里。 |
+| 短小、单值的结构化输出 | `inspect(value, content=...)` / `json_inspect(value)` | 输出本身只有几行，内联 `content=` 让断言和预期在同一屏，读起来最快。 |
 | 完整文本、XML、Markdown、JSONL 输出 | `inspect(value)` | 文本形状本身就是契约。 |
 | `Json` 或 JSON 本身就是真实输出契约的结构 | `json_inspect(value)` | 直接展示实际 JSON，适合 reviewer 阅读。 |
 | 内部结构化对象，且 JSON 不是生产契约 | `derive(Debug)` + `debug_inspect(value)` | 直接读对象形状，不引入临时 projection，也不暗示它有 JSON API 契约。 |
 | 计数、id、状态等等量关系 | `assert_eq(a, b)` | 有明确预期时最直接。 |
 | 布尔分类/判定函数 | `assert_true(f(x))` / `assert_false(f(x))` | 谓词本身就是被测契约。 |
 | 输出中某个独立数据库 invariant | 直接查询后 `assert_eq` | invariant 本身就是测试主题时可读；不要重复 snapshot 已经覆盖的信息。 |
+
+## 长输出写入快照文件，不内联
+
+trajectory、多轮 session messages、system prompt 这类输出往往几十上百行。它们可读性很好，但内联成 `content=(...)` 会让测试文件被基线文本淹没，真正的 Arrange/Act 被挤到看不见。这类输出用 MoonBit 的文件快照 API 写到 `__snapshot__` 目录：
+
+```moonbit
+async test "router followup trajectory" (t : @test.Test) {
+  // Arrange + Act 与普通测试相同
+  session.prompt([{ content: [Text(eval_prompt(...))], timestamp: 1 }])
+  let yaml = @trajectory_snapshot.Snapshot::from_entries(
+    journal.get_entries(),
+    system_prompt=session.system_prompt(),
+    tools=session.tool_definitions(),
+  ).to_yaml()
+  t.write(yaml)
+  t.snapshot(filename="router_followup_trajectory.yaml")
+}
+```
+
+要点：
+
+- 测试块带 `(t : @test.Test)` 参数（`async test` 同样支持）；用 `t.write` / `t.writeln` 追加内容，最后一步调用 `t.snapshot(filename=...)`，它会 raise，必须是测试的最后一条语句。
+- 基线落在 `<package>/__snapshot__/<filename>`，随 git 提交，reviewer 用 `git diff` 直接读 diff。
+- `filename` 要语义化并匹配内容格式（`.yaml` / `.txt` / `.md`），一个文件对应一个被测行为，不要把多个不相关的断言挤进同一个快照文件。
+- moon.pkg 需要在 test imports 里加 `"moonbitlang/core/test"`。注意带参数的测试只能写在 `*_test.mbt`（黑盒）文件里；写在普通 `.mbt` 里会被当作 internal test 编译，找不到 `@test` 导入。
+- 短输出仍然内联：`inspect(x, content=...)` 让预期值和断言同屏。只有当基线长到干扰阅读时才搬进文件。
 
 禁止用这些写法替代输出契约：
 
@@ -55,10 +82,10 @@ Use this skill when adding or updating MoonBit snapshot tests in dstag.
 
 ## Agent trajectory 的标准模式
 
-Router 和 Worker session 的快照优先使用 `@trajectory_snapshot`：
+Router 和 Worker session 的快照优先使用 `@trajectory_snapshot`，渲染结果通过 `t.snapshot` 写入 `__snapshot__` 文件：
 
 ```moonbit
-async test "router snapshot exposes system prompt, codemode, and hosted tools" {
+async test "router snapshot exposes system prompt, codemode, and hosted tools" (t : @test.Test) {
   let journal = @agent_session.InMemorySessionJournal()
   let llm = @faux.FauxLLM()
   llm.set_responses([@faux.faux_message([@faux.faux_text("done")])])
@@ -72,15 +99,15 @@ async test "router snapshot exposes system prompt, codemode, and hosted tools" {
     instructions="Keep replies internal.",
   )
   session.prompt([{ content: [Text("route")], timestamp: 1, }])
-  inspect(
+  t.write(
     @trajectory_snapshot.Snapshot::from_entries(
       journal.get_entries(),
       system_prompt=session.system_prompt(),
       tools=session.tool_definitions(),
       hosted_tools=session.hosted_tools(),
     ).to_yaml(),
-    content=(...),
   )
+  t.snapshot(filename="router_session.yaml")
 }
 ```
 
@@ -119,6 +146,8 @@ cd server &&
     -f 'router snapshot*'
 ```
 
+`--update` 会同时创建或更新 `<package>/__snapshot__/` 下的快照文件；文件快照与内联 `content=` 基线的更新方式相同。
+
 涉及数据库测试时先启动 Docker。更新后运行：
 
 ```bash
@@ -128,7 +157,7 @@ just check
 
 然后：
 
-1. 用 `git diff` 逐项审查 snapshot 变化。
+1. 用 `git diff` 逐项审查 snapshot 变化，包括 `__snapshot__/` 下新增或改动的基线文件。
 2. 确认每个变化都是预期行为变化，而不是时间、id、路径、顺序等噪音。
 3. 把 snapshot 更新与行为变更放在同一个 commit。
 4. 不要为了“让测试过”而批量更新不相关快照。
