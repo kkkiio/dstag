@@ -84,6 +84,75 @@ async fn mark_activity_complete(
 }
 
 ///|
+fn attachment_manifest(
+  entries : Array[(Int64, @attachments.ImageData)],
+) -> String {
+  let children : Array[String] = entries.map(entry => {
+    let (trigger_id, image) = entry
+    @xml_prompt.element("attachment", attrs=[
+      @xml_prompt.attr("trigger", trigger_id.to_string()),
+      @xml_prompt.attr("id", image.id),
+      @xml_prompt.attr("name", image.name),
+      @xml_prompt.attr("content_type", image.content_type),
+      @xml_prompt.attr("size", image.size.to_string()),
+    ])
+  })
+  @xml_prompt.element("attachments", children~)
+}
+
+///|
+fn attachment_marker(
+  trigger_id : Int64,
+  image : @attachments.ImageData,
+) -> String {
+  @xml_prompt.element("attachment_image", attrs=[
+    @xml_prompt.attr("trigger", trigger_id.to_string()),
+    @xml_prompt.attr("id", image.id),
+  ])
+}
+
+///|
+async fn load_eval_images(
+  db : @database.DB,
+  files : &@files.FileStore?,
+  batch : @orchestration.Eval,
+) -> Array[(Int64, @attachments.ImageData)] {
+  let entries : Array[(Int64, @attachments.ImageData)] = []
+  guard files is Some(store) else { return entries }
+  let message_ids : Array[Int64] = []
+  for trigger in batch.triggers {
+    guard trigger.message_id is Some(raw) else { continue }
+    let id : Int64? = Some(@string.parse_int64(raw)) catch { _ => None }
+    guard id is Some(message_id) else { continue }
+    message_ids.push(message_id)
+  }
+  if message_ids.is_empty() {
+    return entries
+  }
+  let images = @attachments.load_base64(db, store, message_ids)
+  let by_message : Map[Int64, Array[@attachments.ImageData]] = Map([])
+  for image in images {
+    match by_message.get(image.message_id) {
+      Some(list) => list.push(image)
+      None => by_message.set(image.message_id, [image])
+    }
+  }
+  for trigger in batch.triggers {
+    guard trigger.message_id is Some(raw) else { continue }
+    let id : Int64? = Some(@string.parse_int64(raw)) catch { _ => None }
+    guard id is Some(message_id) else { continue }
+    match by_message.get(message_id) {
+      Some(list) =>
+        for image in list {
+          entries.push((trigger.id, image))
+        }
+      None => ()
+    }
+  }
+  entries
+}
+
+///|
 async fn prompt(
   db : @database.DB,
   queues : @jobs.Queues,
@@ -95,6 +164,7 @@ async fn prompt(
   purpose : String,
   workers : Json,
   extra : Array[@tools.ToolDefinition],
+  files : &@files.FileStore?,
 ) -> Unit {
   let journal = @session_journal.PostgresSessionJournal::open(
     db,
@@ -116,14 +186,26 @@ async fn prompt(
         )
       },
     )
-    let ask = async fn(text : String) {
-      session.prompt([{ content: [Text(text)], timestamp: @env.now(), }])
+    let ask = async fn(content : Array[@agent_loop.InputMessageContent]) {
+      session.prompt([{ content, timestamp: @env.now(), }])
       guard session.messages().last()
         is Some(Assistant({ stop_reason: Stop, .. })) else {
         fail("Router did not finish normally")
       }
     }
-    ask(@xml_prompt.eval_context(batch))
+    let images = load_eval_images(db, files, batch)
+    let initial : Array[@agent_loop.InputMessageContent] = [
+      Text(@xml_prompt.eval_context(batch)),
+    ]
+    if !images.is_empty() {
+      initial.push(Text(attachment_manifest(images)))
+      for entry in images {
+        let (trigger_id, image) = entry
+        initial.push(Text(attachment_marker(trigger_id, image)))
+        initial.push(Image(data=image.base64, mime_type=image.content_type))
+      }
+    }
+    ask(initial)
     let pending =
       #|SELECT t.id FROM eval_triggers et JOIN triggers t ON t.id=et.trigger_id
       #|WHERE et.eval_id=$1 AND ((t.is_human AND t.addressed IS NOT NULL) OR t.assignment_id IS NOT NULL)
@@ -132,7 +214,7 @@ async fn prompt(
       .query_all(pending, params=[batch.id])
       .map(r => (r.get(0) : Int64).to_string())
     if !missing.is_empty() {
-      ask(@xml_prompt.unresolved_followup(missing))
+      ask([Text(@xml_prompt.unresolved_followup(missing))])
     }
   })
 }
@@ -146,6 +228,7 @@ async fn evaluate(
   identity : @channels.RouterName,
   last_attempt : Bool,
   mcp : @mcp.Runtime?,
+  files : &@files.FileStore?,
 ) -> Unit {
   let settings =
     #|SELECT COALESCE((config->>'router_enabled')::boolean,true),
@@ -181,6 +264,7 @@ async fn evaluate(
             Some(runtime) => runtime.tools(channel, row.get(5))
             None => []
           },
+          files,
         )
         Ok(())
       } catch {
@@ -236,6 +320,7 @@ pub fn handler(
   llm : &@agent_loop.LLM,
   mcp~ : @mcp.Runtime? = None,
   identity~ : @channels.RouterName = @channels.default_router,
+  files~ : &@files.FileStore? = None,
 ) -> @tasks.TaskHandler {
   @jobs.evaluate.bind((ctx, channel) => {
     @jobs.serialized(
@@ -254,6 +339,7 @@ pub fn handler(
           identity,
           ctx.attempt >= ctx.task_result.max_attempts,
           mcp,
+          files,
         )
       },
     )

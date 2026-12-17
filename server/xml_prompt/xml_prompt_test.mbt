@@ -44,6 +44,47 @@ test "worker task prompt renders pseudo-xml sections" {
 }
 
 ///|
+test "worker task prompt renders attachment metadata under its input" {
+  let prompt = @xml_prompt.worker_task_prompt(
+    assignment=42,
+    title="Redirect",
+    channel_purpose="",
+    mandate="@ds inspect screenshot",
+    inputs=[
+      {
+        "id": "7",
+        "kind": "trigger",
+        "context": false,
+        "text": "@ds inspect screenshot",
+        "attachments": [
+          {
+            "id": "att-1",
+            "name": "photo.png",
+            "content_type": "image/png",
+            "size": 12,
+          },
+        ],
+      },
+    ],
+  )
+  inspect(
+    prompt,
+    content=(
+      #|<worker_task assignment="42">
+      #|  <title>Redirect</title>
+      #|  <mandate>@ds inspect screenshot</mandate>
+      #|  <inputs>
+      #|    <input id="7" kind="trigger" context="false">
+      #|      <input_text>@ds inspect screenshot</input_text>
+      #|      <attachment id="att-1" name="photo.png" content_type="image/png" size="12"></attachment>
+      #|    </input>
+      #|  </inputs>
+      #|</worker_task>
+    ),
+  )
+}
+
+///|
 test "eval context renders pseudo-xml triggers" {
   let batch : @orchestration.Eval = {
     id: 1,
