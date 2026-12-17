@@ -102,7 +102,9 @@ fn optional_attr(
 ///|
 fn input_element(input : Json) -> String {
   guard input is Object(fields) else {
-    return text_element("input_text", input.stringify())
+    return element("input", children=[
+      text_element("input_text", input.stringify()),
+    ])
   }
   let attrs : Array[XmlAttr] = []
   optional_attr(attrs, fields, "id", "id")
