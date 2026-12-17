@@ -106,8 +106,8 @@ When asked to open or update a PR (e.g. after aligning on a design/spec):
    - Wait for checks with `gh pr checks --watch`.
    - If CI or `Codex Review Gate` fails, inspect the failure with `gh run view <run-id> --log-failed`. Fix valid findings (or reply with reasoning and resolve the thread), push, and trigger `@codex review` as instructed until the current `HEAD` receives an LGTM.
    - Update the PR description if fixes introduce new plan drifts or findings worth noting.
-3. **Hand off for human merge (or escalate)**:
-   - Once CI and `Codex Review Gate` pass on the current `HEAD`, stop and share the PR URL with the maintainer to review and merge — do **not** merge the PR yourself.
+3. **Report and follow the requester's direction**:
+   - Once CI and `Codex Review Gate` pass on the current `HEAD`, share the PR URL and its status with the requester, then act on their direction for review or merge.
    - Stop early and discuss with the maintainer if the review loop does not pass after 3 rounds or a finding requires changing the agreed design/spec.
 
 ### Release
