@@ -199,8 +199,10 @@ pub fn wiki_for_eval(
         guard args is { "pattern": String(raw_pattern), .. } else {
           fail("Expected pattern as a string")
         }
-        let pattern = raw_pattern.trim()
-        guard !pattern.is_empty() else { fail("Expected a non-empty pattern") }
+        let pattern = raw_pattern
+        guard !pattern.trim().is_empty() else {
+          fail("Expected a non-empty pattern")
+        }
         let name : String? = match args {
           { "name": String(value), .. } => {
             let trimmed = value.trim().to_owned()

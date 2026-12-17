@@ -228,6 +228,12 @@ async fn DevinCloud::observe(
               "mimeType": image.content_type,
             })
           }
+          // Recording before the request keeps the prompt in memory even
+          // when the turn recovers after a lost acknowledgement: retries
+          // rebuild the same task text and the dedup index collapses them.
+          if capture is Some((db, memory_key)) {
+            @memory.log(db, turn.channel, memory_key, "user", task)
+          }
           ignore(
             client.request("session/prompt", {
               "sessionId": session,
@@ -236,9 +242,6 @@ async fn DevinCloud::observe(
               "prompt": prompt,
             }),
           )
-          if capture is Some((db, memory_key)) {
-            @memory.log(db, turn.channel, memory_key, "user", task)
-          }
           turn.accept_submission(key)
         }
         Some(key) =>

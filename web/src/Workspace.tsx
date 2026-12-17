@@ -331,7 +331,7 @@ export function App() {
   const channel =
     viewer.channels.find((c) => c.id === selected) ?? viewer.channels[0]
   const tickets = channel?.inspect && showTickets && !showWiki
-  const wiki = channel?.wiki && showWiki
+  const wiki = channel?.wiki && showWiki && !query
   const settings =
     route?.[2] === "/settings" &&
     channel?.id === selected &&

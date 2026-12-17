@@ -204,6 +204,17 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       @chat.messages(db, "a", channel, root=Some(root))
       is [{ "content": "DS: Redirect checked", .. }, _],
     )
+    let recovered = db
+      .query_all(
+        "SELECT content FROM memory_raw_logs WHERE session_key LIKE 'worker-%' AND role='user'",
+      )
+      .map(row => (row.get(0) : String))
+    assert_eq(
+      recovered
+      .filter(content => content.contains("@ds fix the redirect"))
+      .length(),
+      1,
+    )
     assert_true(
       @chat.messages(db, "a", channel) is [{ "progress": "complete", .. }, ..],
     )

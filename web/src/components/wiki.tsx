@@ -1,7 +1,11 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ComponentProps } from "react"
 import { BookOpen, Eye, FileText, X } from "lucide-react"
-import Markdown from "react-markdown"
+import Markdown, { type ExtraProps } from "react-markdown"
 import remarkGfm from "remark-gfm"
+import {
+  safeImageUrl,
+  safeLinkUrl
+} from "@/components/chat/mentions"
 import { request, type Channel } from "@/lib/channel-api"
 
 type WikiFile = {
@@ -18,6 +22,41 @@ const date = (s: string) =>
     hour: "numeric",
     minute: "2-digit"
   })
+
+const markdownComponents = {
+  a: ({
+    href,
+    title,
+    children
+  }: ComponentProps<"a"> & ExtraProps) => {
+    const safe = safeLinkUrl(href)
+    if (!safe) return <span>{children}</span>
+    return (
+      <a href={safe} title={title} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    )
+  },
+  img: ({
+    src,
+    alt,
+    title
+  }: ComponentProps<"img"> & ExtraProps) => {
+    const safe = safeImageUrl(src)
+    if (!safe) {
+      return alt ? <span className="ds-md-image-fallback">{alt}</span> : null
+    }
+    return (
+      <img
+        src={safe}
+        alt={alt ?? ""}
+        title={title}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+      />
+    )
+  }
+}
 
 function WikiPanel({
   name,
@@ -41,7 +80,9 @@ function WikiPanel({
       <div className="ds-scroll ds-detail">
         <small>Updated {date(updated)}</small>
         <div className="ds-wiki-content">
-          <Markdown remarkPlugins={[remarkGfm]}>{content}</Markdown>
+          <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+            {content}
+          </Markdown>
         </div>
       </div>
     </aside>

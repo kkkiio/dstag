@@ -136,6 +136,23 @@ async test "wiki tools maintain a Channel-scoped index within limits" {
       is { "matches": [], .. } else {
       fail("Expected the name filter to hold")
     }
+    ignore(
+      call(write, { "name": "ports.md", "content": "port 80 active\nport 8080" }),
+    )
+    guard call(grep, { "pattern": "port 80 " })
+      is {
+        "matches": [
+          {
+            "file": String("ports.md"),
+            "line_number": String("1"),
+            "text": String("port 80 active"),
+            ..
+          },
+        ],
+        ..
+      } else {
+      fail("Expected literal trailing whitespace in the pattern")
+    }
     assert_true(
       rejected(edit, { "name": "missing.md", "content": "x" }).contains(
         "Unknown wiki file",
@@ -149,6 +166,7 @@ async test "wiki tools maintain a Channel-scoped index within limits" {
       is {
         "files": [
           { "name": String("escape.md"), .. },
+          { "name": String("ports.md"), .. },
           { "name": String("redirect.md"), .. },
         ],
         ..
