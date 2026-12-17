@@ -7,7 +7,7 @@ x-server: &server
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: paradedb/paradedb:0.28.1-pg16
     environment:
       POSTGRES_DB: dstag
       POSTGRES_USER: dstag

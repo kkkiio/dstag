@@ -22,7 +22,9 @@ spec:
       {{- end }}
   {{- end }}
   rules:
-    - host: {{ required "ingress.host is required when ingress is enabled" .Values.ingress.host }}
+    - {{- with .Values.ingress.rulesHost }}
+      host: {{ . | quote }}
+      {{- end }}
       http:
         paths:
           - path: /

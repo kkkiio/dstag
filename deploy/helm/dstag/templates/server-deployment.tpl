@@ -22,6 +22,7 @@ spec:
         app.kubernetes.io/component: server
     spec:
       {{- include "dstag.imagePullSecrets" . | nindent 6 }}
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -63,10 +64,16 @@ spec:
             - name: {{ $k }}
               value: {{ $v | quote }}
             {{- end }}
-          {{- if or .Values.server.secrets.existingSecret .Values.server.secrets.create }}
+          {{- if or .Values.server.secrets.existingSecret .Values.server.secrets.create .Values.server.envFromSecrets }}
           envFrom:
+            {{- if or .Values.server.secrets.existingSecret .Values.server.secrets.create }}
             - secretRef:
                 name: {{ include "dstag.appSecretName" . }}
+            {{- end }}
+            {{- range .Values.server.envFromSecrets }}
+            - secretRef:
+                name: {{ . | quote }}
+            {{- end }}
           {{- end }}
           livenessProbe:
             {{- toYaml .Values.server.livenessProbe | nindent 12 }}

@@ -1,6 +1,6 @@
 ///|
 async test "Web Ticket reads require current dschat membership on both routes" {
-  let container = @postgres.run(image="postgres:16-alpine")
+  let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
   @async.with_task_group(group => {
     let (db, executor) = @pg.open_db(

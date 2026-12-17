@@ -1,6 +1,6 @@
 ///|
 async test "Channel administrators bind MCP tools to the Router and only workspace admins can use installations" {
-  let container = @postgres.run(image="postgres:16-alpine")
+  let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
   @core_async.with_task_group(io => {
     let endpoint = @http.Server(@socket.Addr::parse("127.0.0.1:0"))

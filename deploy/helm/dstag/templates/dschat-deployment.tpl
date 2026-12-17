@@ -22,6 +22,7 @@ spec:
         app.kubernetes.io/component: dschat
     spec:
       {{- include "dstag.imagePullSecrets" . | nindent 6 }}
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 101

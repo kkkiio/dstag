@@ -1,0 +1,43 @@
+name: Helm chart
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: helm-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  HELM_VERSION: 3.18.4
+  HELM_SHA256: f8180838c23d7c7d797b208861fecb591d9ce1690d8704ed1e4cb8e2add966c1
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install Helm
+        run: |
+          curl -fsSL -o helm.tar.gz "https://get.helm.sh/helm-v${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  helm.tar.gz" | sha256sum -c
+          tar -xzf helm.tar.gz
+          sudo install -m 0755 linux-amd64/helm /usr/local/bin/helm
+      - run: helm lint deploy/helm/dstag
+      - name: Package
+        run: |
+          mkdir dist
+          helm package deploy/helm/dstag -d dist
+          test "$(find dist -name 'dstag-*.tgz' | wc -l)" -eq 1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Push chart
+        run: helm push dist/dstag-*.tgz oci://ghcr.io/kkkiio/charts

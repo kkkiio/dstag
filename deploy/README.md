@@ -18,15 +18,18 @@ Open [DS Chat](http://localhost:8080) and sign in as `alice@example.test`. Set `
 
 ## Kubernetes
 
-Create a Secret named `dstag-db` with a `password` key in the release namespace. Put your HTTPS ingress and [sign-in settings](../docs/configuration.md#sign-in) in a local values file.
+dstag requires a PostgreSQL-compatible database providing the `pg_search` extension (ParadeDB 0.28+). Deploy one first; the application never manages the database itself. For a local cluster, [ParadeDB images](https://hub.docker.com/r/paradedb/paradedb) work like the official PostgreSQL image.
+
+Create a Secret holding the connection URL, then put your HTTPS ingress and [sign-in settings](../docs/configuration.md#sign-in) in a local values file.
 
 ```bash
+kubectl create secret generic dstag-db --from-literal=DATABASE_URL='postgres://user:pass@paradedb:5432/dstag?sslmode=disable'
 helm upgrade --install dstag deploy/helm/dstag --wait \
-  --set postgresql.auth.existingSecret=dstag-db \
+  --set externalDatabase.existingSecret=dstag-db \
   -f values.local.yaml
 ```
 
-For an existing database, set `postgresql.enabled=false` and `externalDatabase.existingSecret` to a Secret containing the connection URL under `url`. See [chart values](helm/dstag/values.yaml) for image, storage and ingress options.
+The chart deploys the server, the web client and an optional Ingress only. See [chart values](helm/dstag/values.yaml) for image, storage and ingress options.
 
 ## Verify the installation
 

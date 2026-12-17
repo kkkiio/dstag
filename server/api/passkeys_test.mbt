@@ -1,6 +1,6 @@
 ///|
 async test "Account settings show only verified passkey dates for the signed-in user" {
-  let container = @postgres.run(image="postgres:16-alpine")
+  let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
   @async.with_task_group(group => {
     let (db, executor) = @pg.open_db(

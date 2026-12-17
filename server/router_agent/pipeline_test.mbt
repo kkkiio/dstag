@@ -33,7 +33,7 @@ impl @agent_loop.LLM for CapturingLLM with fn generate(
 
 ///|
 async test "DS handles Worker outcomes and routes a follow-up and stop in the same Thread" {
-  let container = @postgres.run(image="postgres:16-alpine")
+  let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
   @async.with_task_group(group => {
     let (db, executor) = @pg.open_db(

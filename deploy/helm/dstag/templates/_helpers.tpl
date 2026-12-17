@@ -48,10 +48,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{ include "dstag.image" (dict "repository" .Values.dschat.image.repository "tag" (.Values.dschat.image.tag | default (include "dstag.defaultTag" .)) "digest" .Values.dschat.image.digest "registry" .Values.dschat.image.registry "global" .Values.global) }}
 {{- end }}
 
-{{- define "dstag.postgresImage" -}}
-{{ include "dstag.image" (dict "repository" .Values.postgresql.image.repository "tag" .Values.postgresql.image.tag "digest" .Values.postgresql.image.digest "registry" .Values.postgresql.image.registry "global" (dict "imageRegistry" "")) }}
-{{- end }}
-
 {{- define "dstag.serverName" -}}
 {{- printf "%s-server" (include "dstag.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
@@ -62,10 +58,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{- define "dstag.dschatName" -}}
 {{- printf "%s-dschat" (include "dstag.fullname" .) | trunc 63 | trimSuffix "-" }}
-{{- end }}
-
-{{- define "dstag.postgresName" -}}
-{{- printf "%s-postgres" (include "dstag.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{- define "dstag.apiUpstream" -}}
@@ -80,14 +72,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 {{- end }}
 
-{{- define "dstag.postgresSecretName" -}}
-{{- if .Values.postgresql.auth.existingSecret }}
-{{- .Values.postgresql.auth.existingSecret }}
-{{- else }}
-{{- printf "%s-postgres" (include "dstag.fullname" .) }}
-{{- end }}
-{{- end }}
-
 {{- define "dstag.databaseEnv" -}}
 {{- if .Values.externalDatabase.existingSecret }}
 - name: DATABASE_URL
@@ -98,18 +82,8 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- else if .Values.externalDatabase.url }}
 - name: DATABASE_URL
   value: {{ .Values.externalDatabase.url | quote }}
-{{- else if .Values.postgresql.enabled }}
-- name: POSTGRES_USER
-  value: {{ .Values.postgresql.auth.username | quote }}
-- name: POSTGRES_PASSWORD
-  valueFrom:
-    secretKeyRef:
-      name: {{ include "dstag.postgresSecretName" . }}
-      key: {{ .Values.postgresql.auth.passwordKey }}
-- name: DATABASE_URL
-  value: postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@{{ include "dstag.postgresName" . }}:{{ .Values.postgresql.service.port }}/{{ .Values.postgresql.auth.database }}?sslmode=disable
 {{- else }}
-{{- fail "Configure externalDatabase.existingSecret or externalDatabase.url when postgresql is disabled" }}
+{{- fail "Configure externalDatabase.existingSecret or externalDatabase.url with a ParadeDB instance providing pg_search" }}
 {{- end }}
 {{- end }}
 

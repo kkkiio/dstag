@@ -40,5 +40,5 @@ jobs:
       - name: Check deployment
         run: |
           docker compose config -q
-          helm lint deploy/helm/dstag --set postgresql.auth.password=test
-          helm template ds deploy/helm/dstag --set postgresql.enabled=false,externalDatabase.existingSecret=external >/dev/null
+          helm lint deploy/helm/dstag
+          helm template ds deploy/helm/dstag --set externalDatabase.existingSecret=external >/dev/null
