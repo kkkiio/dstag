@@ -1,8 +1,10 @@
 import { execFileSync, spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { once } from "node:events"
+import { mkdtempSync, rmSync } from "node:fs"
 import { createServer } from "node:net"
-import { resolve } from "node:path"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { PostgreSqlContainer } from "@testcontainers/postgresql"
 import { chromium } from "@playwright/test"
@@ -44,10 +46,15 @@ export async function start(
   })
   const port = await freePort()
   const target = `http://127.0.0.1:${port}`
+  const filesRoot = mkdtempSync(join(tmpdir(), "dstag-files-"))
+  resources.defer(() => {
+    rmSync(filesRoot, { recursive: true, force: true })
+  })
   const env = {
     ...process.env,
     DATABASE_URL: db.getConnectionUri() + "?sslmode=disable",
     DS_ROUTER_NAME: routerName,
+    DS_FILES_ROOT: filesRoot,
     DS_LOCAL_HTTP: "1",
     DS_ROUTER_API_KEY: live ? key : "",
     DS_WORKERS_FILE:

@@ -8,6 +8,7 @@ pub struct MessageCreated {
   content : String
   occurred_at : String
   mentioned : Bool
+  attachments : Array[String]?
 }
 
 ///|
@@ -29,9 +30,12 @@ pub async fn post(
   content : String,
   identity~ : @channels.RouterName = @channels.default_router,
   root~ : Int64? = None,
+  attachments~ : Array[String] = [],
+  files~ : &@files.FileStore? = None,
 ) -> Int64 {
   let content = content.trim().to_owned()
-  guard !content.is_empty() && content.length() <= 16000 else {
+  guard content.length() <= 16000 &&
+    (!content.is_empty() || !attachments.is_empty()) else {
     raise @channels.InvalidRequest
   }
   db.with_transaction(tx => {
@@ -56,6 +60,7 @@ pub async fn post(
       identity.handle,
     ])
     let id : Int64 = row.get(0)
+    @attachments.bind_attachments(tx, channel, user, id, attachments, files~)
     let source = "SELECT id FROM sources WHERE channel_id=$1 AND type='dschat'"
     let event : MessageCreated = {
       id,
@@ -65,6 +70,11 @@ pub async fn post(
       content,
       occurred_at: row.get(1),
       mentioned: row.get(2),
+      attachments: if attachments.is_empty() {
+        None
+      } else {
+        Some(attachments)
+      },
     }
     ignore(created.enqueue(queue, tx, args=event))
     id
@@ -124,7 +134,11 @@ pub async fn messages(
       #|     bool_or(actor_type='user' AND actor_id=$4) AS active,
       #|     COALESCE(array_agg(DISTINCT actor_id) FILTER (WHERE actor_type='agent'),'{}') AS agents
       #|   FROM dschat_message_reactions WHERE message_id=m.id GROUP BY emoji
-      #| ) r),'[]'::json))
+      #| ) r),'[]'::json),
+      #| 'attachments',COALESCE((SELECT json_agg(json_build_object(
+      #|   'id',a.id,'name',a.name,'content_type',a.content_type,'size',a.size,
+      #|   'url','/api/channels/' || m.channel_id::text || '/attachments/' || a.id
+      #| ) ORDER BY a.created_at,a.id) FROM dschat_attachments a WHERE a.message_id=m.id),'[]'::json))
       #|FROM dschat_messages m JOIN channels c ON c.id=m.channel_id LEFT JOIN "user" u ON u.id=m.author_id
       #|WHERE m.channel_id=$1
       #|AND ($6::bigint IS NULL OR m.id=$6)

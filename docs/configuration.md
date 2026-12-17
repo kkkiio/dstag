@@ -17,6 +17,10 @@ Without email delivery, run `dstag activate-user` in the server container with `
 
 After signing in, open **Account settings** from the avatar menu to register a passkey or check when it was last used.
 
+## Attachments
+
+Chat image blobs live under `DS_FILES_ROOT` (default `.local/files`). Set `DS_FILES_KEY` to a stable signing secret for presigned upload URLs; when unset the server reuses `DS_PASSKEY_SECRET` and otherwise uses a local development fallback. Compose and Helm mount `/home/node/files`.
+
 ## Assistant
 
 Set `DS_TEAM_NAME` to change the workspace name. Set `DS_ROUTER_API_KEY` to a DeepSeek API key to enable replies. The default `DS_ROUTER_MODEL` is `deepseek-v4-flash`.

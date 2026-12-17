@@ -1,0 +1,69 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/attachments"
+
+import {
+  "KKKIIO/moondark/database",
+  "KKKIIO/moondark/files",
+}
+
+// Values
+pub let allowed_types : Array[String]
+
+pub async fn attached(&@database.GenericClient, Int64, String) -> Attachment
+
+pub async fn bind_attachments(@database.Transaction, Int64, String, Int64, Array[String], files? : &@files.FileStore?) -> Unit
+
+pub async fn create_upload(&@database.GenericClient, &@files.FileStore, Int64, String, String, String, Int64) -> PendingUpload
+
+pub async fn delete_pending(&@database.GenericClient, &@files.FileStore, Int64, String, String) -> Unit
+
+pub async fn list_for_message(&@database.GenericClient, Int64) -> Array[Attachment]
+
+pub async fn list_for_messages(&@database.GenericClient, Array[Int64]) -> Array[Attachment]
+
+pub async fn load_base64(&@database.GenericClient, &@files.FileStore, Array[Int64]) -> Array[ImageData]
+
+pub let max_attachments : Int32
+
+pub let max_size : Int64
+
+pub fn valid_name(String) -> Bool
+
+pub fn valid_size(Int64) -> Bool
+
+pub fn valid_type(String) -> Bool
+
+// Errors
+
+// Types and methods
+pub(all) struct Attachment {
+  id : String
+  channel_id : Int64
+  message_id : Int64?
+  uploader_id : String
+  file_key : String
+  name : String
+  content_type : String
+  size : Int64
+}
+
+pub(all) struct ImageData {
+  id : String
+  message_id : Int64
+  name : String
+  content_type : String
+  size : Int64
+  base64 : String
+}
+
+pub(all) struct PendingUpload {
+  id : String
+  upload_url : String
+  http_method : String
+  headers : Map[String, String]
+  expires_at : Int64
+}
+
+// Type aliases
+
+// Traits

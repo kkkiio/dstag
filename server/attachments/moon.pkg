@@ -1,0 +1,8 @@
+import {
+  "moonbitlang/core/encoding/base64",
+  "KKKIIO/dstag/channels",
+  "KKKIIO/moondark/database",
+  "KKKIIO/moondark/files",
+}
+
+supported_targets = "native"

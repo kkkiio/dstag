@@ -5,6 +5,12 @@ pub fn handler(
   queues~ : @jobs.Queues? = None,
 ) -> @tasks.TaskHandler {
   @chat.created.bind((_, event) => {
+    let meta : Map[String, Json] = {
+      "message_id": Json::string(event.id.to_string()),
+    }
+    if event.attachments is Some(ids) && !ids.is_empty() {
+      meta["attachments"] = Json::array(ids.map(id => Json::string(id)))
+    }
     let result = @orchestration.ingest(
       db,
       queues~,
@@ -16,7 +22,7 @@ pub fn handler(
       actor=Some(event.author),
       occurred_at=Some(event.occurred_at),
       addressed=if event.mentioned { Some(Mention) } else { None },
-      meta={ "message_id": event.id.to_string() },
+      meta=Json::object(meta),
     )
     Json::string(result.trigger_id.to_string())
   })
