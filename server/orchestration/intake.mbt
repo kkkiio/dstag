@@ -119,11 +119,11 @@ pub async fn ingest(
       queues is Some(q) {
       let channel : Int64 = wake.get(0)
       if explicit {
-        ignore(@jobs.evaluate.enqueue(q.router, tx, args=channel))
+        ignore(@jobs.evaluate.enqueue(q.tasks, tx, args=channel))
       } else {
         ignore(
           @jobs.evaluate.enqueue(
-            q.router,
+            q.tasks,
             tx,
             args=channel,
             run_after=(wake.get(1) : Int64),

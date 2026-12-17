@@ -1,14 +1,32 @@
 ///|
-/// Independent queues let Chat accept new messages during long agent turns.
+/// Queue for Chat message ingestion tasks.
+pub let chat_queue : String = "chat"
+
+///|
+/// Queue for Router evaluation tasks.
+pub let router_queue : String = "router"
+
+///|
+/// Queue for dispatch tasks that have no active Worker assignment.
+pub let worker_fallback_queue : String = "worker"
+
+///|
+/// Returns the queue name for dispatch tasks owned by one Worker name.
+pub fn worker_queue(worker_name : String) -> String {
+  "worker:" + worker_name
+}
+
+///|
+/// Shared task backend for Chat, Router and Worker queues.
 pub(all) struct Queues {
-  router : &@tasks.DBTaskBackend
-  worker : &@tasks.DBTaskBackend
+  tasks : &@tasks.DBTaskBackend
 }
 
 ///|
 /// A wakeup for one Channel. The database owns the pending batch.
 pub let evaluate : @tasks.Task[Int64] = {
   name: "router.evaluate",
+  queue_name: "router",
   max_attempts: 8,
 }
 
@@ -16,18 +34,21 @@ pub let evaluate : @tasks.Task[Int64] = {
 /// A wakeup for the current Assignment of one Ticket.
 pub let dispatch : @tasks.Task[Int64] = {
   name: "worker.dispatch",
+  queue_name: "worker",
   max_attempts: 8,
 }
 
 ///|
 /// Serialize a Router or Ticket across processes on a reserved PostgreSQL
-/// connection. A busy key schedules another delivery without consuming retries.
+/// connection. A busy key schedules another delivery on the same queue
+/// without consuming retries.
 pub async fn serialized(
   db : @database.DB,
   key : Int64,
   queue : &@tasks.DBTaskBackend,
   task : @tasks.Task[Int64],
   id : Int64,
+  queue_name~ : String,
   run : async () -> Unit,
 ) -> Unit {
   db.with_conn(conn => {
@@ -41,6 +62,7 @@ pub async fn serialized(
             queue,
             tx,
             args=id,
+            queue_name~,
             run_after=@env.now().reinterpret_as_int64() + 1000,
           ),
         )

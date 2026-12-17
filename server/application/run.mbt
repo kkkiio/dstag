@@ -67,18 +67,7 @@ pub async fn run(
             )
         }
         let queue = @pg_tasks.PostgresTaskBackend::new(db, table="dschat_tasks")
-        let router_queue = @pg_tasks.PostgresTaskBackend::new(
-          db,
-          table="router_tasks",
-        )
-        let worker_queue = @pg_tasks.PostgresTaskBackend::new(
-          db,
-          table="worker_tasks",
-        )
-        let queues : @jobs.Queues = {
-          router: router_queue,
-          worker: worker_queue,
-        }
+        let queues : @jobs.Queues = { tasks: queue, }
         let (catalog, github, urls) = @workers.configure(
           db,
           agents,
@@ -90,25 +79,51 @@ pub async fn run(
           .map(v => v.trim().to_owned())
           .to_array()
         let mcp = @mcp.Runtime::new(group, github~, urls~, admins~)
-        let worker = @tasks.Worker::new(store=queue, tasks=[
-          @dschat.handler(
-            db,
-            queues=if llm is Some(_) || !agents.is_empty() {
-              Some(queues)
-            } else {
-              None
-            },
-          ),
-        ])
+        let worker = @tasks.Worker::new(
+          store=queue,
+          queue_name=@jobs.chat_queue,
+          tasks=[
+            @dschat.handler(
+              db,
+              queues=if llm is Some(_) || !agents.is_empty() {
+                Some(queues)
+              } else {
+                None
+              },
+            ),
+          ],
+        )
         if llm is Some(llm) {
-          let routing = @tasks.Worker::new(store=router_queue, tasks=[
-            @router_agent.handler(db, queues, llm, identity~, mcp=Some(mcp)),
-          ])
+          let routing = @tasks.Worker::new(
+            store=queue,
+            queue_name=@jobs.router_queue,
+            tasks=[
+              @router_agent.handler(db, queues, llm, identity~, mcp=Some(mcp)),
+            ],
+          )
           group.spawn_bg(no_wait=true, () => routing.run())
         }
-        if !agents.is_empty() {
-          let scheduler = @tasks.Worker::new(store=worker_queue, tasks=[
-            @worker_scheduler.handler(db, queues, agents),
+        let dispatch = @worker_scheduler.handler(db, queues, agents)
+        let dispatch_queues : Map[String, Unit] = Map([])
+        for name, _ in agents {
+          dispatch_queues[@jobs.worker_queue(name)] = ()
+        }
+        for row in db.query_all("SELECT DISTINCT worker_name FROM assignments") {
+          dispatch_queues[@jobs.worker_queue((row.get(0) : String))] = ()
+        }
+        for
+          row in db.query_all(
+            "SELECT DISTINCT queue_name FROM dschat_tasks WHERE task_name=$1 AND status IN ('ready','running')",
+            params=[@jobs.dispatch.name],
+          ) {
+          dispatch_queues[(row.get(0) : String)] = ()
+        }
+        if !agents.is_empty() || !dispatch_queues.is_empty() {
+          dispatch_queues[@jobs.worker_fallback_queue] = ()
+        }
+        for queue_name, _ in dispatch_queues {
+          let scheduler = @tasks.Worker::new(store=queue, queue_name~, tasks=[
+            dispatch,
           ])
           group.spawn_bg(no_wait=true, () => scheduler.run())
         }

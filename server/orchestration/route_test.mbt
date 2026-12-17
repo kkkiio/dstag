@@ -12,6 +12,7 @@ async fn with_channel(
     db.ready()
     defer db.close()
     db.batch_execute(@fs.read_file("../migrations/dstag/schema.sql").text())
+    db.batch_execute(@fs.read_file("../migrations/dschat/schema.sql").text())
     let channel_id = @channels.create_channel(
       db,
       channel_alias="team",
@@ -541,6 +542,57 @@ async test "follow-up replies stay scheduled after a direct answer completes wit
         params=[plain.trigger_id],
       )
       is Some(_),
+    )
+  })
+}
+
+///|
+async test "each Worker name dispatches on its own queue" {
+  with_channel((db, router, source) => {
+    ignore(
+      db.execute(
+        "INSERT INTO channel_worker_grants(channel_id,worker_name,description) VALUES($1,'ops','Operations')",
+        params=[router.channel_id],
+      ),
+    )
+    let backend = @pg_tasks.PostgresTaskBackend::new(db, table="dschat_tasks")
+    let queues : @jobs.Queues = { tasks: backend, }
+    let a = request(db, source, "one")
+    let first = batch(db, router)
+    ignore(
+      @orchestration.route(
+        db,
+        router,
+        eval_id=first.id,
+        trigger_id=a.trigger_id,
+        Accept(title="A", acknowledgement=None),
+        worker_name=Some("devin_cloud"),
+        queues=Some(queues),
+      ),
+    )
+    @orchestration.finish_eval(db, router, first.id)
+    let b = request_in_thread(db, source, "two", "two")
+    let second = batch(db, router)
+    ignore(
+      @orchestration.route(
+        db,
+        router,
+        eval_id=second.id,
+        trigger_id=b.trigger_id,
+        Accept(title="B", acknowledgement=None),
+        worker_name=Some("ops"),
+        queues=Some(queues),
+      ),
+    )
+    @orchestration.finish_eval(db, router, second.id)
+    assert_eq(
+      db
+      .query_all(
+        "SELECT queue_name FROM dschat_tasks WHERE task_name=$1 ORDER BY (args #>> '{}')::bigint",
+        params=[@jobs.dispatch.name],
+      )
+      .map(row => (row.get(0) : String)),
+      ["worker:devin_cloud", "worker:ops"],
     )
   })
 }

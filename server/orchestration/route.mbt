@@ -243,7 +243,19 @@ pub async fn route(
       }
     }
     if queues is Some(q) && result.ticket_id is Some(ticket) {
-      ignore(@jobs.dispatch.enqueue(q.worker, tx, args=ticket))
+      let worker : String? = match
+        tx.query_opt(
+          "SELECT worker_name FROM assignments WHERE ticket_id=$1 ORDER BY id DESC LIMIT 1",
+          params=[ticket],
+        ) {
+        Some(row) => Some(row.get(0))
+        None => None
+      }
+      let queue_name = match worker {
+        Some(name) => @jobs.worker_queue(name)
+        None => @jobs.worker_fallback_queue
+      }
+      ignore(@jobs.dispatch.enqueue(q.tasks, tx, args=ticket, queue_name~))
     }
     result
   })

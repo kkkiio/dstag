@@ -98,24 +98,33 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 CREATE TABLE IF NOT EXISTS dschat_tasks (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     task_name TEXT NOT NULL,
-    status TEXT NOT NULL,
+    queue_name TEXT NOT NULL DEFAULT 'default' CHECK (queue_name <> ''),
+    status TEXT NOT NULL DEFAULT 'ready',
     args JSONB NOT NULL,
-    run_after BIGINT,
+    run_after BIGINT NOT NULL,
     enqueued_at BIGINT NOT NULL,
     started_at BIGINT,
     lease_expires_at BIGINT,
     finished_at BIGINT,
-    attempts INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
     max_attempts INTEGER NOT NULL,
     return_value JSONB,
-    errors JSONB NOT NULL,
-    worker_ids JSONB NOT NULL
+    errors JSONB NOT NULL DEFAULT '[]',
+    worker_ids JSONB NOT NULL DEFAULT '[]',
+    CHECK (max_attempts >= 1),
+    CHECK (attempts BETWEEN 0 AND max_attempts),
+    CHECK ((status = 'running') = (lease_expires_at IS NOT NULL))
 );
 
-CREATE INDEX IF NOT EXISTS dschat_tasks_claim_idx ON dschat_tasks(enqueued_at)
-    WHERE status IN ('ready', 'running');
+CREATE INDEX IF NOT EXISTS dschat_tasks_ready_idx
+    ON dschat_tasks (queue_name, run_after, enqueued_at, id)
+    WHERE status = 'ready';
+
+CREATE INDEX IF NOT EXISTS dschat_tasks_lease_idx
+    ON dschat_tasks (queue_name, lease_expires_at, id)
+    WHERE status = 'running';
 
 CREATE TABLE IF NOT EXISTS dschat_messages (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -167,8 +176,6 @@ CREATE TABLE IF NOT EXISTS dschat_message_reactions (
         UNIQUE (message_id, actor_type, actor_id, emoji)
 );
 
-CREATE TABLE IF NOT EXISTS router_tasks (LIKE dschat_tasks INCLUDING ALL);
-CREATE TABLE IF NOT EXISTS worker_tasks (LIKE dschat_tasks INCLUDING ALL);
 CREATE TABLE IF NOT EXISTS login_links (
     token_hash TEXT PRIMARY KEY,
     email TEXT NOT NULL,

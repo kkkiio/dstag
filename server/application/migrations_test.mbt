@@ -38,10 +38,85 @@ async test "migrate initializes bookkeeping and is idempotent" {
     let records : Int64 = db
       .query_one("SELECT count(*) FROM dschat_migration_records")
       .get(0)
-    assert_eq(records, 2L)
+    assert_eq(records, 3L)
     let applied : Int64 = db
       .query_one("SELECT count(*) FROM dschat_migrations")
       .get(0)
-    assert_eq(applied, 2L)
+    assert_eq(applied, 3L)
+  })
+}
+
+///|
+async test "task queue migration routes legacy work by assignment worker name" {
+  let container = @postgres.run(image="postgres:16-alpine")
+  defer @async.protect_from_cancel(() => container.cleanup())
+  @async.with_task_group(group => {
+    let (db, executor) = @pg.open_db(
+      container.connection_string(ssl_mode="disable"),
+    )
+    group.spawn_bg(no_wait=true, () => executor.run())
+    db.ready()
+    defer db.close()
+    db.batch_execute(
+      @fs.read_file("../migrations/dstag/v0001_init/up.sql").text(),
+    )
+    db.batch_execute(
+      @fs.read_file("../migrations/dschat/v0001_init/up.sql").text(),
+    )
+    db.batch_execute(
+      @fs.read_file("../migrations/dschat/v0002_reaction_actors/up.sql").text(),
+    )
+    db.batch_execute(
+      (
+        #|SET session_replication_role = replica;
+        #|INSERT INTO tickets(id,channel_id,decision_id,mandate_id,origin_thread_id,alias,title) OVERRIDING SYSTEM VALUE
+        #|VALUES(101,1,1,1,1,'ticket-a','A'),(102,1,2,2,1,'ticket-b','B');
+        #|INSERT INTO assignments(id,ticket_id,alias,state,worker_name) OVERRIDING SYSTEM VALUE
+        #|VALUES(201,101,'assignment-a','pending','server_agent'),(202,102,'assignment-b','running','devin');
+        #|SET session_replication_role = origin;
+        #|INSERT INTO dschat_tasks(id,task_name,status,args,run_after,enqueued_at,attempts,max_attempts,errors,worker_ids)
+        #|VALUES('chat', 'dschat.message_created','ready','{}'::jsonb,NULL,1000,0,8,'[]'::jsonb,'[]'::jsonb);
+        #|INSERT INTO router_tasks(id,task_name,status,args,run_after,enqueued_at,attempts,max_attempts,errors,worker_ids)
+        #|VALUES('router', 'router.evaluate','ready','1'::jsonb,NULL,2000,0,8,'[]'::jsonb,'[]'::jsonb);
+        #|INSERT INTO worker_tasks(id,task_name,status,args,run_after,enqueued_at,attempts,max_attempts,errors,worker_ids)
+        #|VALUES('worker-a', 'worker.dispatch','ready','101'::jsonb,NULL,3000,0,8,'[]'::jsonb,'[]'::jsonb),
+        #|('worker-b', 'worker.dispatch','running','102'::jsonb,NULL,4000,1,8,'[]'::jsonb,'[]'::jsonb),
+        #|('worker-orphan', 'worker.dispatch','running','999'::jsonb,NULL,5000,1,8,'[]'::jsonb,'[]'::jsonb);
+      ),
+    )
+    db.batch_execute(
+      @fs.read_file("../migrations/dschat/v0003_task_queues/up.sql").text(),
+    )
+    let rows = db
+      .query_all(
+        "SELECT id,queue_name,run_after,lease_expires_at FROM dschat_tasks ORDER BY id",
+      )
+      .map(row => {
+        (
+          (row.get(0) : String),
+          (row.get(1) : String),
+          (row.get(2) : Int64),
+          (row.get(3) : Int64?),
+        )
+      })
+    assert_eq(rows, [
+      ("chat", "chat", 1000L, None),
+      ("router", "router", 2000L, None),
+      ("worker-a", "worker:server_agent", 3000L, None),
+      ("worker-b", "worker:devin", 4000L, Some(0L)),
+      ("worker-orphan", "worker", 5000L, Some(0L)),
+    ])
+    let legacy : Int64 = db
+      .query_one(
+        "SELECT count(*) FROM information_schema.tables WHERE table_schema=current_schema() AND table_name IN ('router_tasks','worker_tasks')",
+      )
+      .get(0)
+    assert_eq(legacy, 0L)
+    let indexes : Int64 = db
+      .query_one(
+        "SELECT count(*) FROM pg_indexes WHERE schemaname=current_schema() AND indexname IN ('dschat_tasks_ready_idx','dschat_tasks_lease_idx')",
+      )
+      .get(0)
+    assert_eq(indexes, 2L)
   })
 }

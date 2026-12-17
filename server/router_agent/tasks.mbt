@@ -238,17 +238,25 @@ pub fn handler(
   identity~ : @channels.RouterName = @channels.default_router,
 ) -> @tasks.TaskHandler {
   @jobs.evaluate.bind((ctx, channel) => {
-    @jobs.serialized(db, channel, queues.router, @jobs.evaluate, channel, () => {
-      evaluate(
-        db,
-        queues,
-        llm,
-        channel,
-        identity,
-        ctx.attempt >= ctx.task_result.max_attempts,
-        mcp,
-      )
-    })
+    @jobs.serialized(
+      db,
+      channel,
+      queues.tasks,
+      @jobs.evaluate,
+      channel,
+      queue_name=ctx.task_result.queue_name,
+      () => {
+        evaluate(
+          db,
+          queues,
+          llm,
+          channel,
+          identity,
+          ctx.attempt >= ctx.task_result.max_attempts,
+          mcp,
+        )
+      },
+    )
     Json::null()
   })
 }

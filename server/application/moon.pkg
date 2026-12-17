@@ -23,6 +23,7 @@ import {
 }
 
 import {
+  "moonbitlang/async/fs",
   "xziheng/testcontainers/postgres",
 } for "test"
 

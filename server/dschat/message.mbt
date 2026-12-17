@@ -14,6 +14,7 @@ pub struct MessageCreated {
 /// The durable event contract shared by Chat and its Source adapter.
 pub let created : @tasks.Task[MessageCreated] = {
   name: "dschat.message_created",
+  queue_name: "chat",
   max_attempts: 8,
 }
 

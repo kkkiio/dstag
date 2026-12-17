@@ -183,7 +183,7 @@ async fn finish_turn(
         params=[session, if failed { "waiting" } else { "idle" }],
       ),
     )
-    ignore(@jobs.evaluate.enqueue(queues.router, tx, args=channel))
+    ignore(@jobs.evaluate.enqueue(queues.tasks, tx, args=channel))
   })
 }
 
@@ -242,58 +242,68 @@ pub fn handler(
   agents : Map[String, &Agent],
 ) -> @tasks.TaskHandler {
   @jobs.dispatch.bind((ctx, ticket) => {
-    @jobs.serialized(db, -ticket, queues.worker, @jobs.dispatch, ticket, () => {
-      terminate_stopped(db, ticket, agents)
-      guard prepare(db, ticket) is Some(turn) else { return }
-      guard turn.enabled && agents.get(turn.worker_name) is Some(agent) else {
-        finish_turn(
-          db,
-          queues,
-          turn,
-          "Worker is unavailable for this Channel",
-          failed=true,
-        )
-        return
-      }
-      let outcome : Result[Unit, Error] = try {
-        if execute(db, turn, agent) is Some(text) {
-          finish_turn(db, queues, turn, text)
-        } else {
-          terminate_stopped(db, ticket, agents)
+    @jobs.serialized(
+      db,
+      -ticket,
+      queues.tasks,
+      @jobs.dispatch,
+      ticket,
+      queue_name=ctx.task_result.queue_name,
+      () => {
+        terminate_stopped(db, ticket, agents)
+        guard prepare(db, ticket) is Some(turn) else { return }
+        guard turn.enabled && agents.get(turn.worker_name) is Some(agent) else {
+          finish_turn(
+            db,
+            queues,
+            turn,
+            "Worker is unavailable for this Channel",
+            failed=true,
+          )
+          return
         }
-        Ok(())
-      } catch {
-        e => Err(e)
-      }
-      match outcome {
-        Ok(_) => ()
-        Err(e) => {
-          if @async.is_being_cancelled() {
+        let outcome : Result[Unit, Error] = try {
+          if execute(db, turn, agent) is Some(text) {
+            finish_turn(db, queues, turn, text)
+          } else {
+            terminate_stopped(db, ticket, agents)
+          }
+          Ok(())
+        } catch {
+          e => Err(e)
+        }
+        match outcome {
+          Ok(_) => ()
+          Err(e) => {
+            if @async.is_being_cancelled() {
+              raise e
+            }
+            if e is WorkerStopped(_) ||
+              ctx.attempt >= ctx.task_result.max_attempts {
+              let reason = match e {
+                WorkerStopped(reason) => reason
+                _ => e.to_string()
+              }
+              finish_turn(db, queues, turn, reason, failed=true)
+              if e is WorkerStopped(_) {
+                return
+              }
+            } else {
+              let failure =
+                #|WITH failed AS (
+                #| UPDATE assignments SET delivery_error=$2,delivery_failed_at=now()
+                #| WHERE id=$1 AND state='running' RETURNING agent_session_id
+                #|) UPDATE agent_sessions SET status='waiting',updated_at=now()
+                #|WHERE id IN (SELECT agent_session_id FROM failed)
+              ignore(
+                db.execute(failure, params=[turn.assignment, e.to_string()]),
+              )
+            }
             raise e
           }
-          if e is WorkerStopped(_) ||
-            ctx.attempt >= ctx.task_result.max_attempts {
-            let reason = match e {
-              WorkerStopped(reason) => reason
-              _ => e.to_string()
-            }
-            finish_turn(db, queues, turn, reason, failed=true)
-            if e is WorkerStopped(_) {
-              return
-            }
-          } else {
-            let failure =
-              #|WITH failed AS (
-              #| UPDATE assignments SET delivery_error=$2,delivery_failed_at=now()
-              #| WHERE id=$1 AND state='running' RETURNING agent_session_id
-              #|) UPDATE agent_sessions SET status='waiting',updated_at=now()
-              #|WHERE id IN (SELECT agent_session_id FROM failed)
-            ignore(db.execute(failure, params=[turn.assignment, e.to_string()]))
-          }
-          raise e
         }
-      }
-    })
+      },
+    )
     Json::null()
   })
 }

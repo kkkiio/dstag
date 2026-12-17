@@ -166,18 +166,18 @@ async test "Channel administrators bind MCP tools to the Router and only workspa
         is { "servers": [], "installations": [], .. },
       )
       let queue = @pg_tasks.PostgresTaskBackend::new(db, table="dschat_tasks")
-      let router = @pg_tasks.PostgresTaskBackend::new(db, table="router_tasks")
-      let queues : @jobs.Queues = {
-        router,
-        worker: @pg_tasks.PostgresTaskBackend::new(db, table="worker_tasks"),
-      }
-      let ingest = @tasks.Worker::new(store=queue, tasks=[
-        @source.handler(db, queues=Some(queues)),
-      ])
+      let queues : @jobs.Queues = { tasks: queue, }
+      let ingest = @tasks.Worker::new(
+        store=queue,
+        queue_name=@jobs.chat_queue,
+        tasks=[@source.handler(db, queues=Some(queues))],
+      )
       let llm = @faux.FauxLLM()
-      let route = @tasks.Worker::new(store=router, tasks=[
-        @router_agent.handler(db, queues, llm, mcp=Some(mcp)),
-      ])
+      let route = @tasks.Worker::new(
+        store=queue,
+        queue_name=@jobs.router_queue,
+        tasks=[@router_agent.handler(db, queues, llm, mcp=Some(mcp))],
+      )
       for _ in 0..<2 {
         let code =
           #|const result = await tools.mcp__monitor__status({})
@@ -190,8 +190,8 @@ async test "Channel administrators bind MCP tools to the Router and only workspa
           @faux.faux_message([@faux.faux_text("done")]),
         ])
         let root = @chat.post(db, queue, "a", channel, "@ds status?")
-        run_job(ingest, db, "dschat_tasks")
-        run_job(route, db, "router_tasks")
+        run_job(ingest, db, @chat.created.name)
+        run_job(route, db, @jobs.evaluate.name)
         @source.deliver(db)
         assert_true(
           @chat.messages(db, "a", channel, root=Some(root))
