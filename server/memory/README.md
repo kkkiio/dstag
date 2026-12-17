@@ -16,8 +16,10 @@ This package records what agents say and lets later sessions retrieve it. `memor
 
 All three are Codemode-exposed, bound to the caller's Channel, and never expose `channel_id` to the model. Tool-result text may be truncated only in these projections.
 
+## Wiki Index
+
+The Router also maintains a Channel-scoped wiki index — small files holding the durable facts the Channel relies on. Six Codemode tools (`wiki_list`, `wiki_read`, `wiki_grep`, `wiki_write`, `wiki_edit`, `wiki_remove`) carry the whole-file interface; humans never edit it and request corrections through Chat. One Channel holds at most 10 files totalling 65536 characters, each at most 300 lines and 16384 characters, enforced transactionally with the current usage in the error. `GET /api/channels/:id/memory` projects the index read-only, and the Web Wiki tab appears for members only after the index exists.
+
 ## Roadmap
 
-- Wire the three memory tools into Router evals with prompt guidance.
-- L2 wiki index: agent-maintained, Channel-scoped index files in a table with per-file size and file-count limits, plus a read-only Web projection. No virtual file system.
 - L1 context injection is deferred: the content should be a curated account of recent work, not raw search snippets.

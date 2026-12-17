@@ -5,6 +5,7 @@ import {
   "KKKIIO/moondark/database",
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/tools",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -17,6 +18,10 @@ pub async fn log(@database.DB, Int64, String, String, String) -> Unit
 pub fn mirror(@database.DB, Int64, String) -> async (@agent_session.AgentSessionEvent) -> Unit
 
 pub async fn session_alias(@database.DB, Int64) -> String
+
+pub async fn wiki_files(&@database.GenericClient, Int64) -> Array[@json.Json]
+
+pub fn wiki_for_eval(@database.DB, Int64) -> Array[@tools.ToolDefinition]
 
 // Errors
 

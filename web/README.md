@@ -20,6 +20,6 @@ Start a conversation or reply in its thread. Mention `@ds` to direct a request t
 
 Use this read-only view for an occasional check or to investigate a problem. Open a Ticket to see its original mandate, execution attempts and reports. To request a change, return to Chat. An empty list means no work has been accepted yet.
 
-### Wiki — what do agents understand? (planned)
+### Wiki — what do agents understand?
 
-The future Wiki tab will show a read-only index of the agents' accumulated understanding of the Channel. It is a projection of Memory, not a human-edited knowledge base. Request corrections through Chat. There is no Wiki tab until the index exists.
+The Wiki tab appears once agents maintain an index for the Channel: a read-only projection of the knowledge the Router distilled while working — setups, decisions, recurring procedures. It is not a human-edited knowledge base; request corrections through Chat and the Router applies them. Open a file to read it rendered as Markdown.

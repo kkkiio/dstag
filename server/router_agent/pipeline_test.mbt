@@ -448,6 +448,7 @@ async test "Router and Worker sessions are mirrored into Channel memory" {
       #|if (context.thread[0].text !== "@ds investigate") throw Error("missing trigger")
       #|const recalled = await tools.memory_search_logs({query:"investigate"})
       #|if (!recalled.results) throw Error("missing memory results")
+      #|await tools.wiki_write({name:"investigation.md",content:"# Investigation\nThe user asked to investigate. Progress: 50% done."})
       #|await tools.orchestrator_route({action:"accept",title:"Investigation "+recalled.results.length,acknowledgement:"Checking"})
     llm.append_responses([
       @faux.faux_message(
@@ -521,9 +522,16 @@ async test "Router and Worker sessions are mirrored into Channel memory" {
     assert_true(has(worker_rows, "toolResult", "tool_call: shell"))
     assert_true(has(worker_rows, "assistant", "Private diagnostic"))
     assert_eq(
-      (
-        db.query_one("SELECT title FROM tickets").get(0) : String),
+      (db.query_one("SELECT title FROM tickets").get(0) : String),
       "Investigation 1",
     )
+    guard db.query_opt(
+        "SELECT content FROM memory_wiki_files WHERE channel_id=$1 AND name='investigation.md'",
+        params=[channel],
+      )
+      is Some(row) else {
+      fail("Expected the Router to maintain the wiki index")
+    }
+    assert_true((row.get(0) : String).contains("# Investigation"))
   })
 }

@@ -66,6 +66,7 @@ pub async fn list_channels(
     #|  'routerPrompt',CASE WHEN m.role IN ('owner','admin') THEN COALESCE(c.config->>'router_prompt','') END,
     #|  'showProgress',COALESCE((c.config->>'show_progress')::boolean,false),
     #|  'inspect',COALESCE((c.config->>'inspect')::boolean,false),
+    #|  'wiki',EXISTS(SELECT FROM memory_wiki_files w WHERE w.channel_id=c.id),
     #|  'members',(SELECT json_agg(u.name ORDER BY u.name,u.id)
     #|    FROM dschat_channel_members a JOIN "user" u ON u.id=a.user_id
     #|    WHERE a.channel_id=c.id AND a.dropped_at IS NULL))

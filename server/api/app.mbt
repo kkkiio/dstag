@@ -84,7 +84,8 @@ fn in_channel(
 }
 
 ///|
-/// Mounts same-origin cookie sessions, Chat writes, attachments and read-only Tickets.
+/// Mounts same-origin cookie sessions, Chat writes, attachments, read-only Tickets
+/// and the read-only Memory projection.
 pub async fn app(
   db : @database.DB,
   auth : @auth.Auth,
@@ -433,6 +434,12 @@ pub async fn app(
       "/api/channels/:channel/tickets/:ticket",
       in_channel(db, (tx, channel, req) => {
         @tickets.detail(tx, channel, id(req.params["ticket"]))
+      }),
+    )
+    ctx.get(
+      "/api/channels/:channel/memory",
+      in_channel(db, (tx, channel, _req) => {
+        "wiki": Json::array(@memory.wiki_files(tx, channel)),
       }),
     )
   })
