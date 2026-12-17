@@ -2,14 +2,16 @@
 package "KKKIIO/dstag/worker_scheduler"
 
 import {
+  "KKKIIO/dstag/attachments",
   "KKKIIO/dstag/jobs",
   "KKKIIO/moondark/database",
+  "KKKIIO/moondark/files",
   "KKKIIO/moondark/tasks",
   "moonbitlang/core/json",
 }
 
 // Values
-pub fn handler(@database.DB, @jobs.Queues, Map[String, &Agent]) -> @tasks.TaskHandler
+pub fn handler(@database.DB, @jobs.Queues, Map[String, &Agent], files? : &@files.FileStore?) -> @tasks.TaskHandler
 
 // Errors
 pub(all) suberror WorkerStopped {
@@ -27,6 +29,7 @@ pub struct Turn {
   purpose : String
   scope : String
   inputs : Array[@json.Json]
+  images : Array[@attachments.ImageData]
   ids : Array[Int64]
   remote : String?
   submission : String?

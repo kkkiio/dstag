@@ -68,6 +68,23 @@ pub async fn run(
         }
         let queue = @pg_tasks.PostgresTaskBackend::new(db, table="dschat_tasks")
         let queues : @jobs.Queues = { tasks: queue, }
+        let files_root = @env.get_env_var("DS_FILES_ROOT")
+          .filter(v => !v.trim().is_empty())
+          .unwrap_or(".local/files")
+        let files_key = match @env.get_env_var("DS_FILES_KEY") {
+          Some(key) if !key.trim().is_empty() => key
+          _ =>
+            match @env.get_env_var("DS_PASSKEY_SECRET") {
+              Some(key) if !key.trim().is_empty() => key
+              _ => "dstag-local-dev-files"
+            }
+        }
+        let files = @pg_files.new_file_store(
+          db,
+          root=files_root,
+          key=files_key,
+          url_prefix="/api/files",
+        )
         let (catalog, github, urls) = @workers.configure(
           db,
           agents,
@@ -98,12 +115,24 @@ pub async fn run(
             store=queue,
             queue_name=@jobs.router_queue,
             tasks=[
-              @router_agent.handler(db, queues, llm, identity~, mcp=Some(mcp)),
+              @router_agent.handler(
+                db,
+                queues,
+                llm,
+                identity~,
+                mcp=Some(mcp),
+                files=Some(files),
+              ),
             ],
           )
           group.spawn_bg(no_wait=true, () => routing.run())
         }
-        let dispatch = @worker_scheduler.handler(db, queues, agents)
+        let dispatch = @worker_scheduler.handler(
+          db,
+          queues,
+          agents,
+          files=Some(files),
+        )
         let dispatch_queues : Map[String, Unit] = Map([])
         for name, _ in agents {
           dispatch_queues[@jobs.worker_queue(name)] = ()
@@ -137,6 +166,7 @@ pub async fn run(
           identity~,
           team_name=@env.get_env_var("DS_TEAM_NAME").unwrap_or("DS Chat"),
           secure=@env.get_env_var("DS_LOCAL_HTTP") != Some("1"),
+          files=Some(files),
         )
         defer app.close()
         let port = @string.parse_uint(

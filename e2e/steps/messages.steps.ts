@@ -2,6 +2,22 @@ import { When, Then } from "@cucumber/cucumber"
 import { expect } from "@playwright/test"
 import { actor } from "../support/world.ts"
 
+const tinyPng = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+  "base64"
+)
+
+async function attachFile(
+  name: string,
+  filename: string,
+  mimeType: string,
+  content: Buffer
+) {
+  await actor(name)
+    .page.locator('input[type="file"]')
+    .setInputFiles({ name: filename, mimeType, buffer: content })
+}
+
 When("{word} posts {string}", (name: string, text: string) =>
   actor(name).send(text)
 )
@@ -73,6 +89,153 @@ Then(
     await expect(messages.locator("p")).toHaveJSProperty("textContent", text)
   }
 )
+When(
+  "{word} attaches the image {string}",
+  async (name: string, filename: string) => {
+    await attachFile(name, filename, "image/png", tinyPng)
+  }
+)
+When(
+  "{word} attaches the unsupported file {string}",
+  async (name: string, filename: string) => {
+    await attachFile(
+      name,
+      filename,
+      "image/svg+xml",
+      Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+    )
+  }
+)
+Then(
+  "{word} sees the pending attachment {string} as ready",
+  async (name: string, filename: string) => {
+    const preview = actor(name)
+      .page.getByRole("group", { name: "Pending attachments" })
+      .locator(".ds-attachment-preview")
+      .filter({ hasText: filename })
+    await expect(preview).toBeVisible()
+    await expect(preview).toHaveAttribute("data-state", "ready")
+    await expect(preview.locator("img")).toHaveAttribute("src", /^blob:/)
+  }
+)
+When(
+  "{word} removes the pending attachment {string}",
+  async (name: string, filename: string) => {
+    await actor(name)
+      .page.getByRole("button", {
+        name: `Remove ${filename}`,
+        exact: true
+      })
+      .click()
+  }
+)
+Then("{word} sees no pending attachments", (name: string) =>
+  expect(actor(name).page.locator(".ds-attachment-preview")).toHaveCount(0)
+)
+Then(
+  "{word} sees the attachment error {string}",
+  async (name: string, text: string) => {
+    await expect(actor(name).page.getByRole("alert")).toHaveText(text)
+  }
+)
+Then(
+  "{word} sees the attached image {string}",
+  async (name: string, filename: string) => {
+    const page = actor(name).page
+    const article = page.getByRole("article").filter({
+      has: page.getByRole("img", { name: filename, exact: true })
+    })
+    await expect(article).toBeVisible({ timeout: 9000 })
+    const image = article.getByRole("img", { name: filename, exact: true })
+    await expect(image).toBeVisible()
+    const link = article.getByRole("link", { name: filename, exact: true })
+    await expect(link).toHaveAttribute("target", "_blank")
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer")
+    const src = await image.getAttribute("src")
+    if (!src) throw Error("Missing attachment image source")
+    const channels = await page.evaluate(async () => {
+      const response = await fetch("/api/me")
+      const viewer = (await response.json()) as {
+        channels: { id: string; name: string }[]
+      }
+      return viewer.channels
+    })
+    const channel = channels.find((entry) => entry.name === "support")
+    if (!channel) throw Error("Missing support Channel")
+    expect(src).toMatch(
+      new RegExp(`^/api/channels/${channel.id}/attachments/[^/]+$`)
+    )
+    const attachments = await page.evaluate(async (channelId) => {
+      const response = await fetch(`/api/channels/${channelId}/messages`)
+      const messages = (await response.json()) as {
+        attachments: { name: string; url: string }[]
+      }[]
+      return messages.flatMap((message) => message.attachments)
+    }, channel.id)
+    const attachment = attachments.find((entry) => entry.name === filename)
+    if (!attachment) throw Error("Missing attachment metadata")
+    expect(src).toBe(attachment.url)
+    await expect(image).toHaveJSProperty("complete", true)
+    await expect
+      .poll(() =>
+        image.evaluate((element) => {
+          const image = element as unknown as { naturalWidth: number }
+          return image.naturalWidth
+        })
+      )
+      .toBeGreaterThan(0)
+    const fetched = await page.evaluate(async (url) => {
+      const response = await fetch(url)
+      return {
+        status: response.status,
+        type: response.headers.get("content-type")
+      }
+    }, src)
+    expect(fetched).toEqual({ status: 200, type: "image/png" })
+  }
+)
+When("{word} posts the Markdown:", async (name: string, text: string) => {
+  const member = actor(name)
+  await member.composer.fill(text)
+  await member.composer.press("Enter")
+  await expect(member.composer).toHaveValue("")
+})
+Then("{word} sees the rendered Markdown", async (name: string) => {
+  const page = actor(name).page
+  const message = page.getByRole("article").filter({
+    has: page.getByRole("heading", { name: "Release notes", exact: true })
+  })
+  await expect(message).toBeVisible()
+  await expect(message.locator(".ds-md strong").first()).toHaveText("Ready")
+  await expect(message.locator("em", { hasText: "care" })).toHaveText("care")
+  await expect(message.locator("del")).toHaveText("old")
+  await expect(message.locator("code").first()).toHaveText("code")
+  await expect(message.getByRole("listitem").first()).toContainText(
+    "first item"
+  )
+  await expect(message.locator("li.task-list-item")).toHaveCount(2)
+  await expect(message.locator("li.task-list-item input").first()).toBeChecked()
+  await expect(
+    message.locator("li.task-list-item input").last()
+  ).not.toBeChecked()
+  await expect(message.getByRole("blockquote")).toContainText("quoted note")
+  await expect(message.getByRole("table")).toBeVisible()
+  await expect(message.locator(".ds-md-table-wrap")).toBeVisible()
+  await expect(message.locator("pre code")).toContainText(
+    'const mention = "@ds"'
+  )
+  await expect(message.locator("pre code").getByRole("button")).toHaveCount(0)
+  const guide = message.getByRole("link", { name: "Guide", exact: true })
+  await expect(guide).toHaveAttribute("href", "https://example.com/docs")
+  await expect(guide).toHaveAttribute("target", "_blank")
+  await expect(guide).toHaveAttribute("rel", "noopener noreferrer")
+  await expect(
+    message.getByRole("button", { name: "@Alice", exact: true })
+  ).toBeVisible()
+  await expect(
+    message.getByRole("button", { name: "@ds", exact: true })
+  ).toHaveCount(0)
+})
 When("{word} accepts the suggested mention", (name: string) =>
   actor(name).composer.press("Enter")
 )

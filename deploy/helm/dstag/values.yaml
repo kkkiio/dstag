@@ -23,6 +23,15 @@ server:
     digest: ""
     pullPolicy: ""
   port: 3000
+  files:
+    root: /home/node/files
+    persistence:
+      enabled: true
+      existingClaim: ""
+      storageClass: ""
+      size: 5Gi
+      accessModes:
+        - ReadWriteOnce
   workersConfigMap: ""
   workerSecrets: []
   devinCliSecret: ""

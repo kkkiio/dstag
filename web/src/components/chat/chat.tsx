@@ -56,6 +56,14 @@ function AgentDetails({ state }: { state: keyof typeof progressStates }) {
   )
 }
 
+type Attachment = {
+  id: string
+  name: string
+  content_type: string
+  size: number
+  url: string
+}
+
 type Message = {
   root: string | null
   progress: keyof typeof progressStates | null
@@ -66,6 +74,7 @@ type Message = {
   content: string
   time: string
   replies: number
+  attachments: Attachment[]
   reactions: {
     emoji: string
     count: number
@@ -74,6 +83,54 @@ type Message = {
   }[]
 }
 type Props = { user: string; channel: Channel }
+
+function MessageImage({ attachment }: { attachment: Attachment }) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [attachment.url])
+  if (failed) {
+    return (
+      <span className="ds-attachment-fallback">
+        <span className="truncate">{attachment.name || "Image"}</span>
+        <a href={attachment.url} target="_blank" rel="noopener noreferrer">
+          Open image
+        </a>
+      </span>
+    )
+  }
+  return (
+    <a
+      className="ds-attachment"
+      href={attachment.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={attachment.name}
+    >
+      <img
+        src={attachment.url}
+        alt={attachment.name}
+        loading="lazy"
+        onError={() => setFailed(true)}
+      />
+    </a>
+  )
+}
+
+function MessageAttachments({ attachments }: { attachments: Attachment[] }) {
+  if (!attachments.length) return null
+  return (
+    <div
+      className={`ds-attachments ${
+        attachments.length === 1
+          ? "ds-attachments-single"
+          : "ds-attachments-grid"
+      }`}
+    >
+      {attachments.map((attachment) => (
+        <MessageImage key={attachment.id} attachment={attachment} />
+      ))}
+    </div>
+  )
+}
 
 function Entry({
   members,
@@ -113,7 +170,10 @@ function Entry({
             })}
           </time>
         </div>
-        <MessageText text={item.content} members={members} />
+        {item.content.trim() ? (
+          <MessageText text={item.content} members={members} />
+        ) : null}
+        <MessageAttachments attachments={item.attachments ?? []} />
         {item.reactions.map((r) => (
           <button
             key={r.emoji}
@@ -220,17 +280,19 @@ function Timeline({
     if (text) sessionStorage.setItem(key, text)
     else sessionStorage.removeItem(key)
   }
-  async function send(content: string) {
+  async function send(content: string, attachments: string[]) {
     setSending(true)
     try {
-      await request(path, { content })
+      await request(path, { content, attachments })
       setIssue("")
       edit("")
       stick.current = true
       feed.refresh()
       onChange?.()
+      return true
     } catch (e) {
       setIssue((e as Error).message)
+      return false
     } finally {
       setSending(false)
     }
@@ -319,6 +381,7 @@ function Timeline({
         {issue && <p role="alert">{issue}</p>}
         {!guest && !feed.error && (
           <Composer
+            channelId={channel.id}
             channelName={channel.name}
             members={channel.members}
             reply={!!root}

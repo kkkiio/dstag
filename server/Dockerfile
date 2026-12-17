@@ -37,6 +37,7 @@ COPY --from=native /dstag /usr/local/bin/dstag
 COPY server/router_agent/sandbox.mjs router_agent/
 COPY migrations/dstag /app/migrations/dstag
 COPY migrations/dschat /app/migrations/dschat
+RUN mkdir -p /home/node/files && chown node:node /home/node/files
 USER node
 EXPOSE 3000
 ENTRYPOINT ["dstag"]

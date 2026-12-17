@@ -6,6 +6,7 @@ import {
   "KKKIIO/dstag/jobs",
   "KKKIIO/dstag/mcp",
   "KKKIIO/moondark/database",
+  "KKKIIO/moondark/files",
   "KKKIIO/moondark/tasks",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",
@@ -14,7 +15,7 @@ import {
 }
 
 // Values
-pub fn handler(@database.DB, @jobs.Queues, &@agent_loop.LLM, mcp? : @mcp.Runtime?, identity? : @channels.RouterName) -> @tasks.TaskHandler
+pub fn handler(@database.DB, @jobs.Queues, &@agent_loop.LLM, mcp? : @mcp.Runtime?, identity? : @channels.RouterName, files? : &@files.FileStore?) -> @tasks.TaskHandler
 
 pub fn new_router_session(&@agent_loop.LLM, journal~ : &@agent_session.SessionJournal, vm_launcher~ : async () -> &@codemode.VmChannel, tools~ : ArrayView[@tools.ToolDefinition], identity? : @channels.RouterName, purpose? : String, instructions? : String) -> @agent_session.AgentSession
 

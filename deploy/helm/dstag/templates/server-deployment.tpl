@@ -56,6 +56,8 @@ spec:
             {{- end }}
             - name: DS_PORT
               value: {{ .Values.server.port | quote }}
+            - name: DS_FILES_ROOT
+              value: {{ .Values.server.files.root | quote }}
             {{- include "dstag.databaseEnv" . | nindent 12 }}
             {{- range $k, $v := .Values.server.env }}
             - name: {{ $k }}
@@ -77,17 +79,18 @@ spec:
             capabilities:
               drop:
                 - ALL
-          {{- if or .Values.server.devinCliSecret .Values.server.workersConfigMap .Values.server.workerSecrets }}
           volumeMounts:
-          {{- if .Values.server.workersConfigMap }}
+            - name: files
+              mountPath: {{ .Values.server.files.root | quote }}
+            {{- if .Values.server.workersConfigMap }}
             - {name: workers, mountPath: /etc/dstag, readOnly: true}
-          {{- end }}
-          {{- range .Values.server.workerSecrets }}
+            {{- end }}
+            {{- range .Values.server.workerSecrets }}
             - name: {{ .name }}
               mountPath: {{ .mountPath | quote }}
               readOnly: true
-          {{- end }}
-          {{- if .Values.server.devinCliSecret }}
+            {{- end }}
+            {{- if .Values.server.devinCliSecret }}
             - name: devin-cli-auth
               mountPath: /home/node/.local/share/devin/credentials.toml
               subPath: credentials.toml
@@ -96,8 +99,20 @@ spec:
               mountPath: /home/node/.config/devin/config.json
               subPath: config.json
               readOnly: true
-          {{- end }}
+            {{- end }}
       volumes:
+        - name: files
+          {{- if .Values.server.files.persistence.enabled }}
+          {{- if .Values.server.files.persistence.existingClaim }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.server.files.persistence.existingClaim | quote }}
+          {{- else }}
+          persistentVolumeClaim:
+            claimName: {{ include "dstag.filesClaimName" . }}
+          {{- end }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
         {{- if .Values.server.workersConfigMap }}
         - name: workers
           configMap:
@@ -114,5 +129,4 @@ spec:
           secret:
             secretName: {{ .Values.server.devinCliSecret }}
         {{- end }}
-          {{- end }}
 {{- end }}

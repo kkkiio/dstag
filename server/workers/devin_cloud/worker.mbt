@@ -147,7 +147,7 @@ async fn DevinCloud::observe(
           watch.matched = true
           watch.active = false
           watch.idle = false
-          let prompt = @xml_prompt.worker_task_prompt(
+          let task = @xml_prompt.worker_task_prompt(
             assignment=turn.assignment,
             title=turn.title,
             channel_purpose=turn.purpose,
@@ -159,12 +159,20 @@ async fn DevinCloud::observe(
               "Return your findings to the Router in your final text.\n" +
               "Flag requests outside the mandate without acting on them.",
           )
+          let prompt : Array[Json] = [{ "type": "text", "text": task }]
+          for image in turn.images {
+            prompt.push({
+              "type": "image",
+              "data": image.base64,
+              "mimeType": image.content_type,
+            })
+          }
           ignore(
             client.request("session/prompt", {
               "sessionId": session,
               "idempotencyKey": key,
               "_meta": { "cognition.ai/clientMessageId": key },
-              "prompt": [{ "type": "text", "text": prompt }],
+              "prompt": prompt,
             }),
           )
           turn.accept_submission(key)

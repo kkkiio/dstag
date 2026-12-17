@@ -242,6 +242,166 @@
 .ds-message strong {
   font-weight: 680;
 }
+.ds-md {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.ds-md > :first-child {
+  margin-top: 0;
+}
+.ds-md > :last-child {
+  margin-bottom: 0;
+}
+.ds-md p {
+  margin: 0 0 6px;
+}
+.ds-md p:last-child {
+  margin-bottom: 0;
+}
+.ds-md h1,
+.ds-md h2,
+.ds-md h3,
+.ds-md h4,
+.ds-md h5,
+.ds-md h6 {
+  font-weight: 680;
+  line-height: 1.3;
+  margin: 10px 0 4px;
+}
+.ds-md h1 {
+  font-size: 1.35em;
+}
+.ds-md h2 {
+  font-size: 1.2em;
+}
+.ds-md h3 {
+  font-size: 1.1em;
+}
+.ds-md h4,
+.ds-md h5,
+.ds-md h6 {
+  font-size: 1em;
+}
+.ds-md h5,
+.ds-md h6 {
+  color: var(--quiet);
+}
+.ds-md ul,
+.ds-md ol {
+  margin: 4px 0 8px;
+  padding-left: 22px;
+}
+.ds-md ul {
+  list-style: disc;
+}
+.ds-md ol {
+  list-style: decimal;
+}
+.ds-md ul ul {
+  list-style: circle;
+}
+.ds-md li > p {
+  margin: 0;
+}
+.ds-md ul.contains-task-list {
+  padding-left: 4px;
+}
+.ds-md li.task-list-item {
+  list-style: none;
+}
+.ds-md li.task-list-item input[type="checkbox"] {
+  margin-right: 6px;
+  accent-color: var(--pine);
+}
+.ds-md blockquote {
+  border-left: 3px solid var(--line);
+  color: var(--quiet);
+  margin: 6px 0;
+  padding: 2px 0 2px 10px;
+}
+.ds-md code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  background: #f4f2f5;
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.ds-md pre {
+  background: #f4f2f5;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 6px 0;
+  padding: 9px 11px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+.ds-md pre code {
+  display: block;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  white-space: pre;
+  line-height: 1.5;
+}
+.ds-md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 10px 0;
+}
+.ds-md-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 6px 0;
+}
+.ds-md table {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  font-size: 0.92em;
+}
+.ds-md th,
+.ds-md td {
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+.ds-md th {
+  background: #f7f5f8;
+  font-weight: 650;
+}
+.ds-md a {
+  color: #12619c;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ds-md a:hover {
+  text-decoration-thickness: 2px;
+}
+.ds-md del {
+  color: var(--quiet);
+}
+.ds-md-image {
+  display: inline-block;
+  max-width: 100%;
+  margin: 4px 0;
+}
+.ds-md-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.ds-md-image-fallback {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--quiet);
+  font-size: 0.92em;
+}
 .ds-day {
   font-size: 12px;
   font-weight: 600;
@@ -564,6 +724,144 @@ form .ds-primary,
 .ds-shade {
   background: #17081f77;
 }
+.ds-composer-drop {
+  background: #f7fbf9;
+}
+.ds-composer-drop > div {
+  border-color: var(--pine);
+  box-shadow: 0 0 0 3px #007a5a1a;
+}
+.ds-composer-attachments {
+  display: flex;
+  gap: 8px;
+  padding: 10px 10px 4px;
+  overflow-x: auto;
+}
+.ds-attachment-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 240px;
+  min-width: 168px;
+  max-width: 260px;
+  padding: 6px 6px 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #faf9fb;
+}
+.ds-attachment-preview[data-state="error"] {
+  border-color: #e5b8c2;
+  background: #fff5f7;
+}
+.ds-attachment-preview img {
+  width: 42px;
+  height: 42px;
+  object-fit: cover;
+  border-radius: 7px;
+  flex-shrink: 0;
+  background: #f0edf2;
+}
+.ds-attachment-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.35;
+}
+.ds-attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ds-attachment-status {
+  font-size: 11px;
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+}
+.ds-attachment-preview[data-state="uploading"] .ds-attachment-status {
+  color: #175a92;
+}
+.ds-attachment-preview[data-state="ready"] .ds-attachment-status {
+  color: var(--pine);
+}
+.ds-attachment-preview[data-state="error"] .ds-attachment-status {
+  color: #992139;
+}
+.ds-attachment-remove {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--quiet);
+  flex-shrink: 0;
+}
+.ds-attachment-remove:hover {
+  background: #ebe7ed;
+  color: var(--ink);
+}
+.ds-shell .ds-attachment-alert {
+  margin: 8px 10px 0;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.ds-attachments {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  max-width: min(100%, 420px);
+}
+.ds-attachments-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ds-attachments-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: min(100%, 340px);
+}
+.ds-attachment {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #f7f5f8;
+}
+.ds-attachment:hover {
+  border-color: #c9c3cc;
+}
+.ds-attachment img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 420px;
+}
+.ds-attachments-grid .ds-attachment img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: none;
+  object-fit: cover;
+}
+.ds-attachment-fallback {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #faf9fb;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.ds-attachment-fallback a {
+  color: #12619c;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .ds-mobile,
 .ds-shade {
   display: none;
@@ -609,6 +907,24 @@ form .ds-primary,
   .ds-message .ds-avatar {
     width: 30px;
     height: 30px;
+  }
+  .ds-composer-attachments {
+    gap: 6px;
+    padding: 8px 8px 2px;
+  }
+  .ds-attachment-preview {
+    flex-basis: 190px;
+    min-width: 144px;
+  }
+  .ds-attachments {
+    max-width: min(100%, 320px);
+  }
+  .ds-attachments-grid {
+    max-width: min(100%, 240px);
+    gap: 3px;
+  }
+  .ds-attachment img {
+    max-height: 260px;
   }
   .ds-tickets {
     padding: 16px;

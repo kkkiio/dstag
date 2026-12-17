@@ -1,4 +1,5 @@
 import {
+  "KKKIIO/dstag/attachments",
   "KKKIIO/dstag/mcp",
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",
@@ -9,6 +10,7 @@ import {
   "KKKIIO/moondark/database",
   "KKKIIO/moondark/auth",
   "KKKIIO/moondark/csrf",
+  "KKKIIO/moondark/files",
   "KKKIIO/moondark/sessions",
   "KKKIIO/moondark/tasks",
   "KKKIIO/moondark_postgresql/sessions" @pg_sessions,
@@ -18,11 +20,16 @@ import {
 
 import {
   "KKKIIO/dstag/channels",
+  "KKKIIO/dstag/jobs",
   "KKKIIO/dstag/orchestration",
+  "KKKIIO/dstag/sources/dschat" @source_dschat,
   "KKKIIO/moondark_postgresql/database" @pg,
+  "KKKIIO/moondark_postgresql/files" @pg_files,
+  "KKKIIO/moondark_postgresql/tasks" @pg_tasks,
   "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/async/http",
+  "moonbitlang/core/encoding/base64",
   "xziheng/testcontainers/postgres",
 } for "test"
 

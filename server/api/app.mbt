@@ -23,6 +23,22 @@ async fn body(req : @moonback.Request) -> Json {
 }
 
 ///|
+fn upload_json(upload : @attachments.PendingUpload) -> Json {
+  let headers : Map[String, Json] = Map([])
+  for name, value in upload.headers {
+    headers[name] = Json::string(value)
+  }
+  let result : Map[String, Json] = {
+    "id": Json::string(upload.id),
+    "upload_url": Json::string(upload.upload_url),
+    "method": Json::string(upload.http_method),
+    "headers": Json::object(headers),
+    "expires_at": Json::number(upload.expires_at.to_double()),
+  }
+  Json::object(result)
+}
+
+///|
 fn signed_in(
   f : async (@moonback.Request, String) -> Json,
 ) -> async (@moonback.Request, @moonback.Responder) -> Unit {
@@ -68,7 +84,7 @@ fn in_channel(
 }
 
 ///|
-/// Mounts same-origin cookie sessions, Chat writes and read-only Tickets.
+/// Mounts same-origin cookie sessions, Chat writes, attachments and read-only Tickets.
 pub async fn app(
   db : @database.DB,
   auth : @auth.Auth,
@@ -79,6 +95,7 @@ pub async fn app(
   mcp~ : @mcp.Runtime? = None,
   identity~ : @channels.RouterName = @channels.default_router,
   team_name~ : String = "DS Chat",
+  files~ : @files.CasFileStore? = None,
 ) -> @moonback.App {
   let session_auth = @auth.SessionAuth(key=account_key, load_user=id => {
     db
@@ -88,6 +105,9 @@ pub async fn app(
   let origin = @env.get_env_var("DS_PUBLIC_ORIGIN")
   let sender = email_sender()
   @moonback.App(ctx => {
+    if files is Some(store) {
+      ctx.use_(store.routes())
+    }
     ctx.add_middleware(@csrf.middleware())
     ctx.add_middleware(
       @sessions.middleware(
@@ -236,6 +256,57 @@ pub async fn app(
         { "ok": true }
       }),
     )
+    ctx.post(
+      "/api/channels/:channel/uploads",
+      signed_in((req, user) => {
+        let channel = id(req.params["channel"])
+        guard files is Some(store) else { raise @channels.NotFound }
+        guard body(req)
+          is {
+            "name": String(name),
+            "content_type": String(content_type),
+            "size": Number(size, ..),
+            ..
+          } &&
+          size > 0.0 &&
+          size <= @attachments.max_size.to_double() &&
+          size == size.to_int64().to_double() else {
+          raise @channels.InvalidRequest
+        }
+        let upload = db.with_transaction(tx => {
+          ignore(@dschat.authorize(tx, user, channel, write=true))
+          @attachments.create_upload(
+            tx,
+            store,
+            channel,
+            user,
+            name,
+            content_type,
+            size.to_int64(),
+          )
+        })
+        upload_json(upload)
+      }),
+    )
+    ctx.add_route(
+      @http.RequestMethod::Delete,
+      "/api/channels/:channel/uploads/:id",
+      signed_in((req, user) => {
+        let channel = id(req.params["channel"])
+        guard files is Some(store) else { raise @channels.NotFound }
+        db.with_transaction(tx => {
+          ignore(@dschat.authorize(tx, user, channel, write=true))
+          @attachments.delete_pending(
+            tx,
+            store,
+            channel,
+            user,
+            req.params["id"].to_owned(),
+          )
+        })
+        { "ok": true }
+      }),
+    )
     ctx.get(
       "/api/channels/:channel/messages",
       signed_in((req, user) => {
@@ -256,8 +327,29 @@ pub async fn app(
     ctx.post(
       "/api/channels/:channel/messages",
       signed_in((req, user) => {
-        guard body(req) is { "content": String(content), .. } else {
+        guard body(req) is Object(fields) else {
           raise @channels.InvalidRequest
+        }
+        let content : String = match fields.get("content") {
+          Some(String(text)) => text
+          None => ""
+          _ => raise @channels.InvalidRequest
+        }
+        let attachments : Array[String] = match fields.get("attachments") {
+          None | Some(Null) => []
+          Some(Array(items)) => {
+            let ids : Array[String] = []
+            for item in items {
+              guard item is String(id) else { raise @channels.InvalidRequest }
+              ids.push(id)
+            }
+            ids
+          }
+          _ => raise @channels.InvalidRequest
+        }
+        let store : &@files.FileStore? = match files {
+          Some(store) => Some(store)
+          None => None
         }
         let message = @dschat.post(
           db,
@@ -267,10 +359,54 @@ pub async fn app(
           content,
           identity~,
           root=cursor(req, "root"),
+          attachments~,
+          files=store,
         )
         { "id": message.to_string() }
       }),
     )
+    ctx.get("/api/channels/:channel/attachments/:id", (req, res) => {
+      guard req.ctx.get_userdata(account_key) is Some(Some(account)) else {
+        return res.send_json({ "error": "Sign in required" }, status=401)
+      }
+      let channel = id(req.params["channel"]) catch {
+        _ => return res.send_json({ "error": "Invalid request" }, status=400)
+      }
+      guard files is Some(store) else {
+        return res.send_json(
+          { "error": "Not found or no longer available" },
+          status=404,
+        )
+      }
+      let attachment_id = req.params["id"].to_owned()
+      let attachment = db.with_transaction(tx => {
+        ignore(@dschat.authorize(tx, account.id, channel))
+        @attachments.attached(tx, channel, attachment_id)
+      }) catch {
+        @channels.NotFound =>
+          return res.send_json(
+            { "error": "Not found or no longer available" },
+            status=404,
+          )
+        @channels.InvalidRequest =>
+          return res.send_json({ "error": "Invalid request" }, status=400)
+        err => raise err
+      }
+      guard store.download(key=attachment.file_key) is Some(download) else {
+        return res.send_json(
+          { "error": "Not found or no longer available" },
+          status=404,
+        )
+      }
+      defer download.file.close()
+      let headers : Map[String, String] = {
+        "Content-Type": attachment.content_type,
+        "Content-Length": download.size.to_string(),
+        "Cache-Control": "private, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+      }
+      res.respond(status=200, headers~).write_reader(download.file)
+    })
     ctx.post(
       "/api/channels/:channel/messages/:message/reactions",
       signed_in((req, user) => {

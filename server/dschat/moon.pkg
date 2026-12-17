@@ -1,7 +1,9 @@
 import {
   "moonbitlang/core/json",
+  "KKKIIO/dstag/attachments",
   "KKKIIO/dstag/channels",
   "KKKIIO/moondark/database",
+  "KKKIIO/moondark/files",
   "KKKIIO/moondark/tasks",
 }
 

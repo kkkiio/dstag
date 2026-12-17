@@ -56,6 +56,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%s-server" (include "dstag.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
+{{- define "dstag.filesClaimName" -}}
+{{- printf "%s-files" (include "dstag.serverName" .) | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
 {{- define "dstag.dschatName" -}}
 {{- printf "%s-dschat" (include "dstag.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}

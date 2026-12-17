@@ -10,6 +10,7 @@ pub struct Turn {
   purpose : String
   scope : String
   inputs : Array[Json]
+  images : Array[@attachments.ImageData]
   ids : Array[Int64]
   remote : String?
   submission : String?
@@ -32,7 +33,11 @@ pub(open) trait Agent {
 }
 
 ///|
-async fn prepare(db : @database.DB, ticket : Int64) -> Turn? {
+async fn prepare(
+  db : @database.DB,
+  ticket : Int64,
+  files : &@files.FileStore?,
+) -> Turn? {
   db.with_transaction(tx => {
     let lookup =
       #|SELECT a.id,t.title,m.scope,s.state_snapshot->>'remote_id',a.agent_session_id,t.channel_id,
@@ -50,13 +55,28 @@ async fn prepare(db : @database.DB, ticket : Int64) -> Turn? {
     let assignment : Int64 = row.get(0)
     let pending =
       #|SELECT i.id,json_build_object('id',i.id::text,'kind',i.kind,'context',i.is_context,
-      #| 'text',COALESCE(tr.content_snapshot,i.note,i.payload::text)),i.delivered_at IS NOT NULL
+      #| 'text',COALESCE(tr.content_snapshot,i.note,i.payload::text),
+      #| 'attachments',COALESCE((
+      #|   SELECT json_agg(json_build_object('id',a.id,'name',a.name,'content_type',a.content_type,'size',a.size) ORDER BY a.created_at,a.id)
+      #|   FROM dschat_attachments a
+      #|   WHERE a.message_id=CASE WHEN tr.meta->>'message_id' ~ '^[0-9]+$' THEN (tr.meta->>'message_id')::bigint END
+      #| ),'[]'::json)),i.delivered_at IS NOT NULL,
+      #| CASE WHEN tr.meta->>'message_id' ~ '^[0-9]+$' THEN (tr.meta->>'message_id')::bigint END
       #|FROM inputs i LEFT JOIN triggers tr ON tr.id=i.trigger_id
       #|WHERE i.ticket_id=$1 AND i.failed_at IS NULL AND
       #| CASE WHEN $2::text IS NULL THEN i.delivered_at IS NULL ELSE i.id=$2::bigint END
       #| ORDER BY i.created_at,i.id LIMIT 1
     let rows = tx.query_all(pending, params=[ticket, (row.get(9) : String?)])
     guard !rows.is_empty() else { return None }
+    let message_id : Int64? = rows[0].get(3)
+    let images : Array[@attachments.ImageData] = match files {
+      Some(store) =>
+        match message_id {
+          Some(id) => @attachments.load_base64(tx, store, [id])
+          None => []
+        }
+      None => []
+    }
     let session : Int64 = match (row.get(4) : Int64?) {
       Some(id) => id
       None => {
@@ -92,6 +112,7 @@ async fn prepare(db : @database.DB, ticket : Int64) -> Turn? {
       delivered: rows[0].get(2),
       ids: rows.map(r => r.get(0)),
       inputs: rows.map(r => r.get(1)),
+      images,
     })
   })
 }
@@ -240,6 +261,7 @@ pub fn handler(
   db : @database.DB,
   queues : @jobs.Queues,
   agents : Map[String, &Agent],
+  files~ : &@files.FileStore? = None,
 ) -> @tasks.TaskHandler {
   @jobs.dispatch.bind((ctx, ticket) => {
     @jobs.serialized(
@@ -251,7 +273,7 @@ pub fn handler(
       queue_name=ctx.task_result.queue_name,
       () => {
         terminate_stopped(db, ticket, agents)
-        guard prepare(db, ticket) is Some(turn) else { return }
+        guard prepare(db, ticket, files) is Some(turn) else { return }
         guard turn.enabled && agents.get(turn.worker_name) is Some(agent) else {
           finish_turn(
             db,

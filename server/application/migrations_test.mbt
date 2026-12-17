@@ -38,11 +38,11 @@ async test "migrate initializes bookkeeping and is idempotent" {
     let records : Int64 = db
       .query_one("SELECT count(*) FROM dschat_migration_records")
       .get(0)
-    assert_eq(records, 3L)
+    assert_eq(records, 4L)
     let applied : Int64 = db
       .query_one("SELECT count(*) FROM dschat_migrations")
       .get(0)
-    assert_eq(applied, 3L)
+    assert_eq(applied, 4L)
   })
 }
 
@@ -118,5 +118,113 @@ async test "task queue migration routes legacy work by assignment worker name" {
       )
       .get(0)
     assert_eq(indexes, 2L)
+  })
+}
+
+///|
+async test "attachment migration creates image storage tables and relaxes message content" {
+  let container = @postgres.run(image="postgres:16-alpine")
+  defer @async.protect_from_cancel(() => container.cleanup())
+  @async.with_task_group(group => {
+    let (db, executor) = @pg.open_db(
+      container.connection_string(ssl_mode="disable"),
+    )
+    group.spawn_bg(no_wait=true, () => executor.run())
+    db.ready()
+    defer db.close()
+    @application.migrate(db)
+    let tables : Int64 = db
+      .query_one(
+        "SELECT count(*) FROM information_schema.tables WHERE table_schema=current_schema() AND table_name IN ('file_objects','dschat_attachments')",
+      )
+      .get(0)
+    assert_eq(tables, 2L)
+    let indexes : Int64 = db
+      .query_one(
+        "SELECT count(*) FROM pg_indexes WHERE schemaname=current_schema() AND indexname IN ('dschat_attachments_message_idx','dschat_attachments_channel_created_idx')",
+      )
+      .get(0)
+    assert_eq(indexes, 2L)
+    let constraint_def : String = db
+      .query_one(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='dschat_messages_content_check'",
+      )
+      .get(0)
+    assert_true(constraint_def.contains("16000"))
+    ignore(
+      db.execute(
+        "INSERT INTO \"user\"(id,name,email,\"emailVerified\") VALUES('u','User','u@example.test',true)",
+      ),
+    )
+    let channel : Int64 = db
+      .query_one(
+        "INSERT INTO channels(alias,name) VALUES('team','Team') RETURNING id",
+      )
+      .get(0)
+    let message : Int64 = db
+      .query_one(
+        "INSERT INTO dschat_messages(channel_id,author_type,content) VALUES($1,'agent','') RETURNING id",
+        params=[channel],
+      )
+      .get(0)
+    assert_true(message > 0L)
+    try
+      ignore(
+        db.execute(
+          "INSERT INTO dschat_messages(channel_id,author_type,content) VALUES($1,'agent',repeat('x',16001))",
+          params=[channel],
+        ),
+      )
+    catch {
+      _ => ()
+    } noraise {
+      _ => fail("oversized message content accepted")
+    }
+    ignore(
+      db.execute(
+        "INSERT INTO file_objects(key,hash,size,content_type) VALUES('attachments/one','hash',4,'image/png')",
+      ),
+    )
+    let sql =
+      #|INSERT INTO dschat_attachments(id,channel_id,uploader_id,message_id,file_key,name,content_type,size)
+      #|VALUES($1,$2,'u',$3,$4,'photo.png',$5,$6)
+    ignore(
+      db.execute(sql, params=[
+        "a1", channel, message, "attachments/one", "image/png", 4L,
+      ]),
+    )
+    try
+      ignore(
+        db.execute(sql, params=[
+          "a2", channel, message, "attachments/two", "image/svg+xml", 4L,
+        ]),
+      )
+    catch {
+      _ => ()
+    } noraise {
+      _ => fail("unsupported MIME type accepted")
+    }
+    try
+      ignore(
+        db.execute(sql, params=[
+          "a3", channel, message, "attachments/three", "image/png", 10_485_761L,
+        ]),
+      )
+    catch {
+      _ => ()
+    } noraise {
+      _ => fail("oversized attachment accepted")
+    }
+    try
+      ignore(
+        db.execute(sql, params=[
+          "a4", channel, message, "attachments/four", "image/png", 0L,
+        ]),
+      )
+    catch {
+      _ => ()
+    } noraise {
+      _ => fail("empty attachment accepted")
+    }
   })
 }

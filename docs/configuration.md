@@ -6,16 +6,20 @@ Start with the [deployment guide](../deploy/README.md). Docker Compose reads the
 
 The local Compose setup uses email and password. For passwordless sign-in, set these server variables before starting dstag.
 
-| Variable | Value |
-| --- | --- |
-| `DS_PUBLIC_ORIGIN` | The HTTPS origin users open, such as `https://chat.example.com`, without a trailing slash. |
-| `DS_PASSKEY_SECRET` | A stable random secret of at least 32 bytes. Keep it across restarts. |
+| Variable            | Value                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| `DS_PUBLIC_ORIGIN`  | The HTTPS origin users open, such as `https://chat.example.com`, without a trailing slash. |
+| `DS_PASSKEY_SECRET` | A stable random secret of at least 32 bytes. Keep it across restarts.                      |
 
 For email sign-in links, set `DS_MAIL_ACCOUNT` to your Cloudflare account ID, `DS_MAIL_TOKEN` to a sending token and `DS_MAIL_FROM` to the sender address. List the permitted email addresses in `DS_SIGNUP_EMAILS`, separated by commas. Sign-in links work on any device or browser and expire after 10 minutes.
 
 Without email delivery, run `dstag activate-user` in the server container with `DS_EMAIL` and optionally `DS_NAME` set. Give the one-time link only to the intended user. It expires after 24 hours.
 
 After signing in, open **Account settings** from the avatar menu to register a passkey or check when it was last used.
+
+## Attachments
+
+Chat image blobs live under `DS_FILES_ROOT` (default `.local/files`). Set `DS_FILES_KEY` to a stable signing secret for presigned upload URLs; when unset the server reuses `DS_PASSKEY_SECRET` and otherwise uses a local development fallback. Compose and Helm mount `/home/node/files`.
 
 ## Assistant
 

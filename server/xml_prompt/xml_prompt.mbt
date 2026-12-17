@@ -115,7 +115,25 @@ fn input_element(input : Json) -> String {
     Some(value) => value.stringify()
     None => ""
   }
-  element("input", attrs~, children=[text_element("input_text", text)])
+  let children : Array[String] = [text_element("input_text", text)]
+  match fields.get("attachments") {
+    Some(Array(items)) =>
+      for item in items {
+        guard item is Object(attachment) else { continue }
+        let attachment_attrs : Array[XmlAttr] = []
+        optional_attr(attachment_attrs, attachment, "id", "id")
+        optional_attr(attachment_attrs, attachment, "name", "name")
+        optional_attr(
+          attachment_attrs, attachment, "content_type", "content_type",
+        )
+        optional_attr(attachment_attrs, attachment, "size", "size")
+        if !attachment_attrs.is_empty() {
+          children.push(element("attachment", attrs=attachment_attrs))
+        }
+      }
+    _ => ()
+  }
+  element("input", attrs~, children~)
 }
 
 ///|
@@ -250,7 +268,9 @@ pub fn unresolved_followup(missing : Array[String]) -> String {
 /// omitted. `environment` accepts the existing structured worker
 /// environment JSON and renders objects recursively; null fields are omitted.
 /// `inputs` uses the scheduler input object shape with `id`, `kind`, `context`,
-/// and `text` fields. The result is not strict XML and values are not escaped.
+/// `text`, and optional `attachments` fields. Each attachment renders metadata
+/// attributes under its input when present. The result is not strict XML and
+/// values are not escaped.
 pub fn worker_task_prompt(
   assignment~ : Int64,
   title~ : String,

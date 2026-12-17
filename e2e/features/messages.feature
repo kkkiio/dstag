@@ -45,6 +45,46 @@ Feature: Conversations
       """
     And Alice's draft is ""
 
+  Scenario: Rendering Markdown in a message
+    When Alice posts the Markdown:
+      """
+      # Release notes
+
+      **Ready** with *care*, ~~old~~, and `code`.
+
+      - first item
+      - second item
+
+      - [x] shipped
+      - [ ] pending
+
+      > quoted note
+
+      | Name | Value |
+      | --- | --- |
+      | One | Two |
+
+      ```js
+      const mention = "@ds"
+      ```
+
+      [Guide](https://example.com/docs) and **Ask @Alice**.
+      """
+    Then Alice sees the rendered Markdown
+
+  Scenario: Sending an image attachment
+    When Alice attaches the image "tiny.png"
+    Then Alice sees the pending attachment "tiny.png" as ready
+    When Alice removes the pending attachment "tiny.png"
+    Then Alice sees no pending attachments
+    When Alice attaches the unsupported file "vector.svg"
+    Then Alice sees the attachment error "vector.svg is not a supported image. Use PNG, JPEG, WebP, or GIF."
+    When Alice attaches the image "photo.png"
+    Then Alice sees the pending attachment "photo.png" as ready
+    When Alice sends the draft
+    Then Alice sees the attached image "photo.png"
+    And Alice sees no pending attachments
+
   Scenario: Addressing DS before sending a request
     When Alice drafts "@d"
     And Alice accepts the suggested mention
