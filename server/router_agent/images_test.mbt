@@ -94,7 +94,7 @@ impl @worker_scheduler.Agent for ImageCaptureAgent with fn terminate(
 
 ///|
 async test "Router and Worker receive image attachments with metadata" {
-  let container = @postgres.run(image="postgres:16-alpine")
+  let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
   @async.with_task_group(group => {
     let (db, executor) = @pg.open_db(
@@ -293,7 +293,7 @@ async test "Router and Worker receive image attachments with metadata" {
 
 ///|
 async test "Devin Cloud sends image content blocks with the text prompt" {
-  let container = @postgres.run(image="postgres:16-alpine")
+  let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
   @async.with_task_group(group => {
     let (db, executor) = @pg.open_db(

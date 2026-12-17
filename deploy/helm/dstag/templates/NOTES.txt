@@ -7,11 +7,7 @@ Components:
 {{- if .Values.dschat.enabled }}
   - dschat UI: {{ include "dstag.dschatName" . }}
 {{- end }}
-{{- if .Values.postgresql.enabled }}
-  - in-cluster PostgreSQL: {{ include "dstag.postgresName" . }}
-{{- else }}
-  - external database via externalDatabase.*
-{{- end }}
+  - external database via externalDatabase.* (must provide pg_search, e.g. ParadeDB)
 
 Access the dschat UI:
 {{- if .Values.ingress.enabled }}

@@ -89,7 +89,7 @@ async fn post_message(
 
 ///|
 async test "image attachments upload bind download and preserve old events" {
-  let container = @postgres.run(image="postgres:16-alpine")
+  let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
   @async.with_task_group(group => {
     let (db, executor) = @pg.open_db(
@@ -382,7 +382,7 @@ async test "image attachments upload bind download and preserve old events" {
 
 ///|
 async test "attachment validation rejects invalid uploads and rolls back failed binding" {
-  let container = @postgres.run(image="postgres:16-alpine")
+  let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
   @async.with_task_group(group => {
     let (db, executor) = @pg.open_db(

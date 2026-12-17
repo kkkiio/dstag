@@ -38,7 +38,7 @@ export async function start(
       throw Error("Devin CLI must support acp --cloud")
   }
   const command = mode === "bdd" ? "bdd" : "server"
-  const db = await new PostgreSqlContainer("postgres:16-alpine")
+  const db = await new PostgreSqlContainer("paradedb/paradedb:0.28.1-pg16")
     .withPassword(randomUUID())
     .start()
   resources.defer(async () => {

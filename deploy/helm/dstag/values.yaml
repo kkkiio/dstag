@@ -34,6 +34,8 @@ server:
         - ReadWriteOnce
   workersConfigMap: ""
   workerSecrets: []
+  # Extra Secrets whose keys are injected as environment variables.
+  envFromSecrets: []
   devinCliSecret: ""
   env: {}
   secrets:
@@ -90,43 +92,13 @@ dschat:
     type: ClusterIP
     port: 80
 
-postgresql:
-  enabled: true
-  image:
-    registry: docker.io
-    repository: postgres
-    tag: "16-alpine"
-    digest: ""
-    pullPolicy: IfNotPresent
-  auth:
-    database: dstag
-    username: dstag
-    # Dev-only inline password. Prefer existingSecret for real deployments;
-    # supply via a local-only values file or --set, never commit real values.
-    password: ""
-    existingSecret: ""
-    passwordKey: password
-  persistence:
-    enabled: true
-    storageClass: ""
-    size: 2Gi
-    accessModes:
-      - ReadWriteOnce
-  resources:
-    requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      cpu: 500m
-      memory: 512Mi
-  service:
-    port: 5432
-
-# Used when postgresql.enabled=false to point at an external database.
+# dstag requires a PostgreSQL-compatible database providing the pg_search
+# extension (ParadeDB 0.28+). Supply it as an environment prerequisite:
+# a Secret holding the connection URL, or an inline URL for local testing.
 externalDatabase:
   url: ""
   existingSecret: ""
-  secretKey: url
+  secretKey: DATABASE_URL
 
 migrations:
   enabled: true
@@ -134,7 +106,10 @@ migrations:
 ingress:
   enabled: false
   className: ""
+  # Required for TLS when enabled. Optional host filter for the HTTP rule;
+  # leave empty to serve any host, as required by some ingress controllers.
   host: ""
+  rulesHost: ""
   annotations: {}
   tls:
     enabled: false

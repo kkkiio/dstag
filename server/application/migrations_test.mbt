@@ -1,6 +1,6 @@
 ///|
 async test "migrate initializes bookkeeping and is idempotent" {
-  let container = @postgres.run(image="postgres:16-alpine")
+  let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
   @async.with_task_group(group => {
     let (db, executor) = @pg.open_db(
@@ -48,7 +48,7 @@ async test "migrate initializes bookkeeping and is idempotent" {
 
 ///|
 async test "task queue migration routes legacy work by assignment worker name" {
-  let container = @postgres.run(image="postgres:16-alpine")
+  let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
   @async.with_task_group(group => {
     let (db, executor) = @pg.open_db(
@@ -123,7 +123,7 @@ async test "task queue migration routes legacy work by assignment worker name" {
 
 ///|
 async test "attachment migration creates image storage tables and relaxes message content" {
-  let container = @postgres.run(image="postgres:16-alpine")
+  let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
   @async.with_task_group(group => {
     let (db, executor) = @pg.open_db(

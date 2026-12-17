@@ -118,7 +118,7 @@ Pushing a version tag runs the test suite and builds both images on native AMD64
 
 When asked to cut or release a new version, publish the GitHub Release once verification passes, mirroring the PR direction rule — stop at a draft only when the maintainer asks to review the release notes:
 
-1. Set Helm `appVersion` in `deploy/helm/dstag/Chart.yaml` to `v<version>` matching `server/moon.mod`, run `just check`, and commit to `main`.
+1. Set Helm `appVersion` in `deploy/helm/dstag/Chart.yaml` to `v<version>` and chart `version` to `<version>`, both matching `server/moon.mod`, run `just check`, and commit to `main`.
 2. Push the matching version tag: `git tag v<version> && git push origin v<version>`. Wait for the `Container images` workflow on the tag to finish.
 3. Verify both `ghcr.io/kkkiio/dstag/server` and `ghcr.io/kkkiio/dstag/web` manifests for `v<version>` and `sha-<commit>`, and record both digest references.
 4. Create the GitHub Release with release notes and both digest references: `gh release create v<version> --title v<version> --notes-file <notes>`. Add `--draft` and stop only when the maintainer asked to review.
