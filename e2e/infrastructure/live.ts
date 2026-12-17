@@ -38,7 +38,7 @@ export async function finishLive(
       console.error(
         "Live queue status (task | status | attempts):",
         await query(
-          "SELECT task_name,status,attempts FROM router_tasks UNION ALL SELECT task_name,status,attempts FROM worker_tasks"
+          "SELECT queue_name,task_name,status,attempts FROM dschat_tasks ORDER BY enqueued_at"
         )
       )
       const sessions = await query(active)

@@ -2,11 +2,15 @@
 async fn run_job(
   worker : @tasks.Worker,
   db : @database.DB,
-  table : String,
+  task_name : String,
 ) -> Unit {
-  assert_true(@async.with_timeout(10000, () => worker.run_once()))
+  assert_true(
+    @async.with_timeout(10000, () => worker.run_once()),
+    msg=task_name,
+  )
   let row = db.query_one(
-    "SELECT status,errors::text FROM \{table} ORDER BY enqueued_at DESC LIMIT 1",
+    "SELECT status,errors::text FROM dschat_tasks WHERE task_name=$1 ORDER BY started_at DESC NULLS LAST, enqueued_at DESC, id DESC LIMIT 1",
+    params=[task_name],
   )
   assert_eq((row.get(0) : String), "successful", msg=(row.get(1) : String))
 }
@@ -60,10 +64,8 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       "purpose": "Browser compatibility",
     })
     let queue = @pg_tasks.PostgresTaskBackend::new(db, table="dschat_tasks")
-    let router = @pg_tasks.PostgresTaskBackend::new(db, table="router_tasks")
-    let worker = @pg_tasks.PostgresTaskBackend::new(db, table="worker_tasks")
-    let queues : @jobs.Queues = { router, worker, }
-    let ingest = @tasks.Worker::new(store=queue, tasks=[
+    let queues : @jobs.Queues = { tasks: queue, }
+    let ingest = @tasks.Worker::new(store=queue, queue_name=@jobs.chat_queue, tasks=[
       @source.handler(db, queues=Some(queues)),
     ])
     let prompts : Array[String] = []
@@ -93,7 +95,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
         @faux.faux_message([@faux.faux_text("done")]),
       ])
     }
-    let route = @tasks.Worker::new(store=router, tasks=[
+    let route = @tasks.Worker::new(store=queue, queue_name=@jobs.router_queue, tasks=[
       @router_agent.handler(db, queues, llm),
     ])
     let nonce : String = db.query_one("SELECT gen_random_uuid()::text").get(0)
@@ -102,15 +104,44 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     let agent = @devin_cloud.DevinCloud::new(command="node", args=[
       "workers/devin_cloud/test_agent.mjs", history,
     ])
-    let dispatch = @tasks.Worker::new(store=worker, tasks=[
-      @worker_scheduler.handler(db, queues, { "devin_cloud": agent }),
-    ])
+    let dispatch = @tasks.Worker::new(
+      store=queue,
+      queue_name=@jobs.worker_queue("devin_cloud"),
+      tasks=[@worker_scheduler.handler(db, queues, { "devin_cloud": agent })],
+    )
     ignore(@chat.post(db, queue, "a", channel, "ordinary conversation"))
-    run_job(ingest, db, "dschat_tasks")
+    run_job(ingest, db, @chat.created.name)
     assert_false(route.run_once())
     let root = @chat.post(db, queue, "a", channel, "@ds fix the redirect")
-    run_job(ingest, db, "dschat_tasks")
-    run_job(route, db, "router_tasks")
+    run_job(ingest, db, @chat.created.name)
+    run_job(route, db, @jobs.evaluate.name)
+    assert_eq(
+      db
+      .query_all(
+        "SELECT DISTINCT queue_name FROM dschat_tasks WHERE task_name=$1",
+        params=[@chat.created.name],
+      )
+      .map(row => (row.get(0) : String)),
+      ["chat"],
+    )
+    assert_eq(
+      db
+      .query_all(
+        "SELECT DISTINCT queue_name FROM dschat_tasks WHERE task_name=$1",
+        params=[@jobs.evaluate.name],
+      )
+      .map(row => (row.get(0) : String)),
+      ["router"],
+    )
+    assert_eq(
+      db
+      .query_all(
+        "SELECT DISTINCT queue_name FROM dschat_tasks WHERE task_name=$1",
+        params=[@jobs.dispatch.name],
+      )
+      .map(row => (row.get(0) : String)),
+      ["worker:devin_cloud"],
+    )
     match prompts.last() {
       Some(prompt) =>
         assert_true(prompt.contains("Channel purpose:\nBrowser compatibility"))
@@ -147,9 +178,12 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       0L,
     )
     ignore(
-      db.execute("UPDATE worker_tasks SET run_after=NULL WHERE status='ready'"),
+      db.execute(
+        "UPDATE dschat_tasks SET run_after=0 WHERE task_name=$1 AND status='ready'",
+        params=[@jobs.dispatch.name],
+      ),
     )
-    run_job(dispatch, db, "worker_tasks")
+    run_job(dispatch, db, @jobs.dispatch.name)
     assert_true(
       @chat.messages(db, "a", channel) is [{ "progress": "working", .. }, ..],
     )
@@ -162,7 +196,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
         .get(0) : Int64),
       0,
     )
-    run_job(route, db, "router_tasks")
+    run_job(route, db, @jobs.evaluate.name)
     @source.deliver(db)
     assert_true(
       @chat.messages(db, "a", channel, root=Some(root))
@@ -174,11 +208,11 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     ignore(
       @chat.post(db, queue, "a", channel, "Also check Safari", root=Some(root)),
     )
-    run_job(ingest, db, "dschat_tasks")
+    run_job(ingest, db, @chat.created.name)
     assert_false(route.run_once())
     assert_false(dispatch.run_once())
     @async.sleep(3100)
-    run_job(route, db, "router_tasks")
+    run_job(route, db, @jobs.evaluate.name)
     assert_true(dispatch.run_once())
     assert_eq(
       (
@@ -188,9 +222,12 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       2L,
     )
     ignore(
-      db.execute("UPDATE worker_tasks SET run_after=NULL WHERE status='ready'"),
+      db.execute(
+        "UPDATE dschat_tasks SET run_after=0 WHERE task_name=$1 AND status='ready'",
+        params=[@jobs.dispatch.name],
+      ),
     )
-    run_job(dispatch, db, "worker_tasks")
+    run_job(dispatch, db, @jobs.dispatch.name)
     assert_eq(
       (
         db
@@ -200,7 +237,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
         .get(0) : Int64),
       0,
     )
-    run_job(route, db, "router_tasks")
+    run_job(route, db, @jobs.evaluate.name)
     @source.deliver(db)
     assert_true(
       @chat.messages(db, "a", channel, root=Some(root))
@@ -216,9 +253,9 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
         root=Some(root),
       ),
     )
-    run_job(ingest, db, "dschat_tasks")
-    run_job(route, db, "router_tasks")
-    run_job(dispatch, db, "worker_tasks")
+    run_job(ingest, db, @chat.created.name)
+    run_job(route, db, @jobs.evaluate.name)
+    run_job(dispatch, db, @jobs.dispatch.name)
     assert_eq(
       (
         db
@@ -253,8 +290,8 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       @chat.messages(db, "a", channel) is [{ "progress": "stopped", .. }, ..],
     )
     let question = @chat.post(db, queue, "a", channel, "@ds hello")
-    run_job(ingest, db, "dschat_tasks")
-    run_job(route, db, "router_tasks")
+    run_job(ingest, db, @chat.created.name)
+    run_job(route, db, @jobs.evaluate.name)
     @source.deliver(db)
     assert_true(
       @chat.messages(db, "a", channel, root=Some(question))
@@ -265,8 +302,8 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       llm.inner.append_responses([@faux.faux_message([@faux.faux_text("done")])])
     }
     ignore(@chat.post(db, queue, "a", channel, "@ds omitted"))
-    run_job(ingest, db, "dschat_tasks")
-    run_job(route, db, "router_tasks")
+    run_job(ingest, db, @chat.created.name)
+    run_job(route, db, @jobs.evaluate.name)
     assert_eq(
       (
         db
@@ -286,10 +323,10 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       @faux.faux_message([@faux.faux_text("done")]),
     ])
     let investigation = @chat.post(db, queue, "a", channel, "@ds investigate")
-    run_job(ingest, db, "dschat_tasks")
-    run_job(route, db, "router_tasks")
+    run_job(ingest, db, @chat.created.name)
+    run_job(route, db, @jobs.evaluate.name)
     @source.deliver(db)
-    run_job(dispatch, db, "worker_tasks")
+    run_job(dispatch, db, @jobs.dispatch.name)
     assert_true(
       @chat.messages(db, "a", channel) is [{ "progress": "failed", .. }, ..],
     )
@@ -313,14 +350,14 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       ),
       @faux.faux_message([@faux.faux_text("done")]),
     ])
-    run_job(route, db, "router_tasks")
+    run_job(route, db, @jobs.evaluate.name)
     @source.deliver(db)
     assert_true(
       @chat.messages(db, "a", channel, root=Some(investigation))
       is [{ "content": "DS: Worker could not complete this request.", .. }, _],
     )
     let other = @chat.post(db, queue, "a", channel, "@ds other question")
-    run_job(ingest, db, "dschat_tasks")
+    run_job(ingest, db, @chat.created.name)
     let question_id : Int64 = db
       .query_one(
         "SELECT id FROM triggers WHERE content_snapshot='@ds other question'",
@@ -335,7 +372,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       ),
       @faux.faux_message([@faux.faux_text("done")]),
     ])
-    run_job(route, db, "router_tasks")
+    run_job(route, db, @jobs.evaluate.name)
     @source.deliver(db)
     assert_true(
       @chat.messages(db, "a", channel, root=Some(other))
@@ -355,11 +392,11 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
         @faux.faux_message([@faux.faux_text("done")]),
       ])
     }
-    run_job(ingest, db, "dschat_tasks")
-    run_job(route, db, "router_tasks")
+    run_job(ingest, db, @chat.created.name)
+    run_job(route, db, @jobs.evaluate.name)
     @source.deliver(db)
-    run_job(dispatch, db, "worker_tasks")
-    run_job(route, db, "router_tasks")
+    run_job(dispatch, db, @jobs.dispatch.name)
+    run_job(route, db, @jobs.evaluate.name)
     @source.deliver(db)
     assert_true(
       @chat.messages(db, "a", channel, root=Some(quick))

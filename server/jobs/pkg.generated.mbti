@@ -7,18 +7,25 @@ import {
 }
 
 // Values
+pub let chat_queue : String
+
 pub let dispatch : @tasks.Task[Int64]
 
 pub let evaluate : @tasks.Task[Int64]
 
-pub async fn serialized(@database.DB, Int64, &@tasks.DBTaskBackend, @tasks.Task[Int64], Int64, async () -> Unit) -> Unit
+pub let router_queue : String
+
+pub async fn serialized(@database.DB, Int64, &@tasks.DBTaskBackend, @tasks.Task[Int64], Int64, queue_name~ : String, async () -> Unit) -> Unit
+
+pub let worker_fallback_queue : String
+
+pub fn worker_queue(String) -> String
 
 // Errors
 
 // Types and methods
 pub(all) struct Queues {
-  router : &@tasks.DBTaskBackend
-  worker : &@tasks.DBTaskBackend
+  tasks : &@tasks.DBTaskBackend
 }
 
 // Type aliases

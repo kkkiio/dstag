@@ -30,7 +30,9 @@ async test "Chat snapshots cross the queue once; Decisions appear as read-only w
     )
     let other = @chat.create_channel(db, "a", "other")
     let queue = @pg_tasks.PostgresTaskBackend::new(db, table="dschat_tasks")
-    let worker = @tasks.Worker::new(store=queue, tasks=[@dschat.handler(db)])
+    let worker = @tasks.Worker::new(store=queue, queue_name=@jobs.chat_queue, tasks=[
+      @dschat.handler(db),
+    ])
     let missing = @pg_tasks.PostgresTaskBackend::new(
       db,
       table="unavailable_queue",
