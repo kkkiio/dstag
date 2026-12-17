@@ -73,6 +73,48 @@ Then(
     await expect(messages.locator("p")).toHaveJSProperty("textContent", text)
   }
 )
+When("{word} posts the Markdown:", async (name: string, text: string) => {
+  const member = actor(name)
+  await member.composer.fill(text)
+  await member.composer.press("Enter")
+  await expect(member.composer).toHaveValue("")
+})
+Then("{word} sees the rendered Markdown", async (name: string) => {
+  const page = actor(name).page
+  const message = page.getByRole("article").filter({
+    has: page.getByRole("heading", { name: "Release notes", exact: true })
+  })
+  await expect(message).toBeVisible()
+  await expect(message.locator(".ds-md strong").first()).toHaveText("Ready")
+  await expect(message.locator("em", { hasText: "care" })).toHaveText("care")
+  await expect(message.locator("del")).toHaveText("old")
+  await expect(message.locator("code").first()).toHaveText("code")
+  await expect(message.getByRole("listitem").first()).toContainText(
+    "first item"
+  )
+  await expect(message.locator("li.task-list-item")).toHaveCount(2)
+  await expect(message.locator("li.task-list-item input").first()).toBeChecked()
+  await expect(
+    message.locator("li.task-list-item input").last()
+  ).not.toBeChecked()
+  await expect(message.getByRole("blockquote")).toContainText("quoted note")
+  await expect(message.getByRole("table")).toBeVisible()
+  await expect(message.locator(".ds-md-table-wrap")).toBeVisible()
+  await expect(message.locator("pre code")).toContainText(
+    'const mention = "@ds"'
+  )
+  await expect(message.locator("pre code").getByRole("button")).toHaveCount(0)
+  const guide = message.getByRole("link", { name: "Guide", exact: true })
+  await expect(guide).toHaveAttribute("href", "https://example.com/docs")
+  await expect(guide).toHaveAttribute("target", "_blank")
+  await expect(guide).toHaveAttribute("rel", "noopener noreferrer")
+  await expect(
+    message.getByRole("button", { name: "@Alice", exact: true })
+  ).toBeVisible()
+  await expect(
+    message.getByRole("button", { name: "@ds", exact: true })
+  ).toHaveCount(0)
+})
 When("{word} accepts the suggested mention", (name: string) =>
   actor(name).composer.press("Enter")
 )

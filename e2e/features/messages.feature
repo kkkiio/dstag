@@ -45,6 +45,33 @@ Feature: Conversations
       """
     And Alice's draft is ""
 
+  Scenario: Rendering Markdown in a message
+    When Alice posts the Markdown:
+      """
+      # Release notes
+
+      **Ready** with *care*, ~~old~~, and `code`.
+
+      - first item
+      - second item
+
+      - [x] shipped
+      - [ ] pending
+
+      > quoted note
+
+      | Name | Value |
+      | --- | --- |
+      | One | Two |
+
+      ```js
+      const mention = "@ds"
+      ```
+
+      [Guide](https://example.com/docs) and **Ask @Alice**.
+      """
+    Then Alice sees the rendered Markdown
+
   Scenario: Addressing DS before sending a request
     When Alice drafts "@d"
     And Alice accepts the suggested mention
