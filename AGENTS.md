@@ -21,6 +21,7 @@
 │   ├── orchestrator_tools/       # Eval-scoped Pi CodeMode tools
 │   ├── router_agent/             # Eval scheduling and Pi Router sessions
 │   ├── worker_scheduler/         # Assignment execution and Input delivery
+│   ├── xml_prompt/               # Pseudo-XML Router and Worker prompt formatting
 │   ├── workers/config.mbt        # Worker definitions and Channel grants
 │   ├── workers/devin_cloud/      # Hosted Devin sessions
 │   ├── workers/server_agent/     # Deployment-defined Pi workers with SSH Bash
@@ -33,7 +34,7 @@
 ├── docs/
 │   ├── configuration.md          # Sign-in, assistant and worker settings
 │   ├── research/                 # Research notes and design exploration
-│   └── featuremap/              # User-facing feature verification map for the dschat MVP
+│   └── featuremap/               # User-facing feature verification map
 ├── justfile                      # Commands for server/ and web/
 ├── package.json                  # Workspace scripts and Pi CodeMode dependency
 ├── pnpm-workspace.yaml           # pnpm workspace definition
@@ -76,6 +77,10 @@ Write docs comments with:
 - Examples if applicable
 - Explanation of parameters and return values
 - Edge cases and error conditions
+
+### No WhiteBox Testing
+
+No whitebox testing, no `*_wbtest.mbt` files allowed.
 
 ## Operation Guide
 
