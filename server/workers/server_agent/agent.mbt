@@ -61,14 +61,14 @@ impl @worker_scheduler.Agent for Worker with fn run(self, turn, bind~) {
     }
     self.env.execute(p, token)
   })
-  let task : Json = {
-    "environment": context,
-    "title": turn.title,
-    "channel_purpose": turn.purpose,
-    "mandate": turn.scope,
-    "inputs": turn.inputs,
-  }
-  let prompt = task.stringify()
+  let prompt = @xml_prompt.worker_task_prompt(
+    assignment=turn.assignment,
+    title=turn.title,
+    channel_purpose=turn.purpose,
+    mandate=turn.scope,
+    inputs=turn.inputs,
+    environment=Some(context),
+  )
   if session.messages() is [.., Assistant({ stop_reason: Stop, content, .. })] {
     for msg in session.messages().rev_iter() {
       if msg is User(u) {

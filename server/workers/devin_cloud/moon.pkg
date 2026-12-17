@@ -1,6 +1,7 @@
 import {
   "KKKIIO/dstag/acp_client",
   "KKKIIO/dstag/worker_scheduler",
+  "KKKIIO/dstag/xml_prompt",
   "moonbitlang/async",
   "moonbitlang/core/env",
 }
