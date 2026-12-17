@@ -116,12 +116,12 @@ Use the version in `server/moon.mod` for the Git tag and Helm `appVersion`, both
 
 Pushing a version tag runs the test suite and builds both images on native AMD64 and ARM64 runners. The container images workflow publishes the version tag and `sha-<commit>` after all checks pass; it does not run on `main` pushes.
 
-When asked to cut or release a new version, prepare a **draft** GitHub Release and stop for the maintainer to publish:
+When asked to cut or release a new version, publish the GitHub Release once verification passes, mirroring the PR direction rule — stop at a draft only when the maintainer asks to review the release notes:
 
 1. Set Helm `appVersion` in `deploy/helm/dstag/Chart.yaml` to `v<version>` matching `server/moon.mod`, run `just check`, and commit to `main`.
 2. Push the matching version tag: `git tag v<version> && git push origin v<version>`. Wait for the `Container images` workflow on the tag to finish.
 3. Verify both `ghcr.io/kkkiio/dstag/server` and `ghcr.io/kkkiio/dstag/web` manifests for `v<version>` and `sha-<commit>`, and record both digest references.
-4. Create a **draft** GitHub Release with release notes and both digest references: `gh release create v<version> --draft --title v<version> --notes-file <notes>`.
-5. Share the draft URL with the maintainer and stop. Do not publish the release yourself.
+4. Create the GitHub Release with release notes and both digest references: `gh release create v<version> --title v<version> --notes-file <notes>`. Add `--draft` and stop only when the maintainer asked to review.
+5. Share the release URL.
 
 Publishing the stable release triggers `.github/workflows/release.yml`, which verifies the tag and version with `deploy/check-version.sh` and promotes those same tested digests to `latest`. GitHub Actions uses the built-in `GITHUB_TOKEN` with `packages: write`; no extra repository secret is required for GHCR.
