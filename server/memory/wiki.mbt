@@ -45,13 +45,13 @@ async fn wiki_usage(tx : @database.Transaction, channel_id : Int64) -> Json {
 
 ///|
 /// Insert or replace one wiki file, enforcing the Channel limits inside a
-/// transaction. `replace_only` fails for unknown names.
+/// transaction. Replacing a file never pays the Channel total twice: the
+/// budget check excludes the file being replaced.
 async fn store_wiki(
   db : @database.DB,
   channel_id : Int64,
   name : String,
   content : String,
-  replace_only : Bool,
 ) -> Json {
   let trimmed = name.trim()
   guard !trimmed.is_empty() else { fail("Expected a non-empty wiki file name") }
@@ -86,27 +86,13 @@ async fn store_wiki(
         "Wiki limit: one Channel holds at most \{wiki_total_chars.to_string()} characters, currently \{(others.get(1) : Int64)}",
       )
     }
-    if replace_only {
-      guard tx.query_opt(
-          "SELECT 1 FROM memory_wiki_files WHERE channel_id=$1 AND name=$2",
-          params=[channel_id, trimmed],
-        )
-        is Some(_) else {
-        fail("Unknown wiki file \{trimmed}")
-      }
-    }
     let upsert =
       #|INSERT INTO memory_wiki_files(channel_id,name,content)
       #|VALUES ($1,$2,$3)
       #|ON CONFLICT (channel_id,name)
       #|DO UPDATE SET content=EXCLUDED.content, updated_at=NOW()
     ignore(tx.execute(upsert, params=[channel_id, trimmed, content]))
-    let usage = wiki_usage(tx, channel_id)
-    if replace_only {
-      { "edited": trimmed, "usage": usage }
-    } else {
-      { "written": trimmed, "usage": usage }
-    }
+    { "written": trimmed, "usage": wiki_usage(tx, channel_id) }
   })
 }
 
@@ -115,10 +101,11 @@ async fn store_wiki(
 ///
 /// `db` performs the queries and `channel_id` is the mandatory isolation
 /// boundary; it is never exposed as a model-facing parameter. The six
-/// tools list, read, grep, write, edit and remove index files. Writes
-/// enforce the limits of one Channel: at most 10 files, 300 lines and
-/// 16384 characters per file, 65536 characters in total. The Router
-/// maintains the index itself; humans request changes through Chat.
+/// tools list, read, grep, write and remove index files. Writes carry
+/// whole-file content and enforce the limits of one Channel: at most 10
+/// files, 300 lines and 16384 characters per file, 65536 characters in
+/// total. The Router maintains the index itself; humans request changes
+/// through Chat.
 pub fn wiki_for_eval(
   db : @database.DB,
   channel_id : Int64,
@@ -264,22 +251,7 @@ pub fn wiki_for_eval(
         guard args is { "name": String(name), "content": String(content), .. } else {
           fail("Expected name and content as strings")
         }
-        store_wiki(db, channel_id, name, content, false)
-      },
-    ),
-    tool(
-      "wiki_edit",
-      "Replace one existing wiki index file's whole content.",
-      [
-        "Edit rewrites the whole file: read it first, then send the complete new content.",
-      ],
-      { "name": string, "content": string },
-      ["name", "content"],
-      args => {
-        guard args is { "name": String(name), "content": String(content), .. } else {
-          fail("Expected name and content as strings")
-        }
-        store_wiki(db, channel_id, name, content, true)
+        store_wiki(db, channel_id, name, content)
       },
     ),
     tool(

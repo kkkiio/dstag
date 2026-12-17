@@ -35,8 +35,10 @@ fn by_name(
 async test "wiki tools maintain a Channel-scoped index within limits" {
   with_memory_channels((db, alpha, beta) => {
     let tools = @memory.wiki_for_eval(db, alpha)
+    assert_eq(tools.map(tool => tool.name), [
+      "wiki_list", "wiki_read", "wiki_grep", "wiki_write", "wiki_remove",
+    ])
     let write = by_name(tools, "wiki_write")
-    let edit = by_name(tools, "wiki_edit")
     let remove = by_name(tools, "wiki_remove")
     let read = by_name(tools, "wiki_read")
     let list = by_name(tools, "wiki_list")
@@ -57,29 +59,14 @@ async test "wiki tools maintain a Channel-scoped index within limits" {
       fail("Expected the file content")
     }
     assert_true(content.contains("web/src/router.ts"))
-    guard call(edit, {
-        "name": "redirect.md",
-        "content": "# Redirect\nMoved to server routes.",
-      })
-      is { "edited": String("redirect.md"), "usage": { .. }, .. } else {
-      fail("Expected edited usage")
-    }
-    guard call(read, { "name": "redirect.md" })
-      is {
-        "name": String(_),
-        "content": String("# Redirect\nMoved to server routes."),
-        ..
-      } else {
-      fail("Expected the replaced content")
-    }
     ignore(call(write, { "name": "shell.md", "content": "Use just dev." }))
     guard call(list, {})
       is {
         "files": [
           {
             "name": String("redirect.md"),
-            "chars": String("34"),
-            "lines": String("2"),
+            "chars": String("71"),
+            "lines": String("3"),
             "updated_at": String(_),
             ..
           },
@@ -104,13 +91,16 @@ async test "wiki tools maintain a Channel-scoped index within limits" {
             "text": String("# Redirect"),
             ..
           },
+          {
+            "file": String("redirect.md"),
+            "line_number": String("2"),
+            "text": String("The redirect lives in web/src/router.ts."),
+            ..
+          },
         ],
         ..
       } else {
-      fail("Expected a grep match")
-    }
-    guard call(grep, { "pattern": "50% done" }) is { "matches": [], .. } else {
-      fail("Expected the edited content to be gone")
+      fail("Expected grep to match case-insensitively across lines")
     }
     ignore(
       call(write, {
@@ -153,11 +143,6 @@ async test "wiki tools maintain a Channel-scoped index within limits" {
       } else {
       fail("Expected literal trailing whitespace in the pattern")
     }
-    assert_true(
-      rejected(edit, { "name": "missing.md", "content": "x" }).contains(
-        "Unknown wiki file",
-      ),
-    )
     assert_true(
       rejected(remove, { "name": "missing.md" }).contains("Unknown wiki file"),
     )
@@ -224,12 +209,12 @@ async test "wiki limits reject oversized files and full indexes" {
         "content": Array::make(2_000, "z").join(""),
       }).contains("at most 65536 characters"),
     )
-    guard call(by_name(tools, "wiki_edit"), {
+    guard call(write, {
         "name": "heavy-3.md",
         "content": Array::make(4_000, "w").join(""),
       })
       is {
-        "edited": String("heavy-3.md"),
+        "written": String("heavy-3.md"),
         "usage": { "files": String("5"), .. },
         ..
       } else {

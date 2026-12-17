@@ -18,7 +18,7 @@ All three are Codemode-exposed, bound to the caller's Channel, and never expose 
 
 ## Wiki Index
 
-The Router also maintains a Channel-scoped wiki index — small files holding the durable facts the Channel relies on. Six Codemode tools (`wiki_list`, `wiki_read`, `wiki_grep`, `wiki_write`, `wiki_edit`, `wiki_remove`) carry the whole-file interface; humans never edit it and request corrections through Chat. One Channel holds at most 10 files totalling 65536 characters, each at most 300 lines and 16384 characters, enforced transactionally with the current usage in the error. `GET /api/channels/:id/memory` projects the index read-only, and the Web Wiki tab appears for members only after the index exists.
+The Router also maintains a Channel-scoped wiki index — small files holding the durable facts the Channel relies on. Five Codemode tools (`wiki_list`, `wiki_read`, `wiki_grep`, `wiki_write`, `wiki_remove`) carry the whole-file interface; humans never edit it and request corrections through Chat. One Channel holds at most 10 files totalling 65536 characters, each at most 300 lines and 16384 characters, enforced transactionally with the current usage in the error. `GET /api/channels/:id/memory` projects the index read-only, and the Web Wiki tab appears for members only after the index exists.
 
 ## Roadmap
 
