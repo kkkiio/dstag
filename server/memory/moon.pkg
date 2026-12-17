@@ -1,0 +1,14 @@
+import {
+  "KKKIIO/moondark/database",
+  "KKKIIO/pi/sdk/tools",
+  "moonbitlang/x/time",
+}
+
+import {
+  "KKKIIO/moondark_postgresql/database" @pg,
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "xziheng/testcontainers/postgres",
+} for "test"
+
+supported_targets = "native"

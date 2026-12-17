@@ -301,11 +301,25 @@ CREATE INDEX IF NOT EXISTS inputs_trigger_idx
 
 CREATE TABLE IF NOT EXISTS memory_raw_logs (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    session_id BIGINT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
+    channel_id BIGINT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    session_key TEXT NOT NULL,
     role VARCHAR(64) NOT NULL CHECK (role IN ('user', 'assistant', 'toolResult')),
     content TEXT NOT NULL,
+    content_hash TEXT GENERATED ALWAYS AS (md5(content)) STORED,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS memory_raw_logs_channel_idx
+    ON memory_raw_logs (channel_id, created_at);
+
+CREATE INDEX IF NOT EXISTS memory_raw_logs_session_idx
+    ON memory_raw_logs (session_key, created_at);
+
+CREATE UNIQUE INDEX IF NOT EXISTS memory_raw_logs_dedup_idx
+    ON memory_raw_logs (channel_id, session_key, content_hash);
+
+CREATE INDEX IF NOT EXISTS memory_raw_logs_search_idx
+    ON memory_raw_logs USING paradedb (id, (content::pdb.jieba), channel_id, session_key, created_at);
 
 CREATE TABLE IF NOT EXISTS outbox_messages (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
