@@ -173,6 +173,7 @@ async fn prompt(
   @async.with_task_group(group => {
     let tools = @orchestrator_tools.for_eval(db, queues, router, batch, workers)
     tools.append(extra)
+    tools.append(@memory.for_eval(db, router.channel_id))
     let session = new_router_session(
       llm,
       journal~,

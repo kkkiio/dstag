@@ -446,7 +446,9 @@ async test "Router and Worker sessions are mirrored into Channel memory" {
     let accept =
       #|const context = await tools.orchestrator_read({})
       #|if (context.thread[0].text !== "@ds investigate") throw Error("missing trigger")
-      #|await tools.orchestrator_route({action:"accept",title:"Investigation",acknowledgement:"Checking"})
+      #|const recalled = await tools.memory_search_logs({query:"investigate"})
+      #|if (!recalled.results) throw Error("missing memory results")
+      #|await tools.orchestrator_route({action:"accept",title:"Investigation "+recalled.results.length,acknowledgement:"Checking"})
     llm.append_responses([
       @faux.faux_message(
         [@faux.faux_tool_call("codemode", { "code": accept })],
@@ -518,5 +520,10 @@ async test "Router and Worker sessions are mirrored into Channel memory" {
     assert_true(has(worker_rows, "user", "@ds investigate"))
     assert_true(has(worker_rows, "toolResult", "tool_call: shell"))
     assert_true(has(worker_rows, "assistant", "Private diagnostic"))
+    assert_eq(
+      (
+        db.query_one("SELECT title FROM tickets").get(0) : String),
+      "Investigation 1",
+    )
   })
 }

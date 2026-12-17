@@ -7,6 +7,7 @@
 fn tool(
   name : String,
   description : String,
+  guidelines : Array[String],
   properties : Json,
   required : Array[String],
   execute : async (Json) -> Json,
@@ -15,7 +16,7 @@ fn tool(
     name,
     label: name,
     description,
-    prompt_guidelines: [],
+    prompt_guidelines: guidelines,
     parameters: {
       "type": "object",
       "properties": properties,
@@ -45,7 +46,8 @@ fn tool(
 /// `db` performs the queries and `channel_id` is the mandatory isolation
 /// boundary; it is never exposed as a model-facing parameter.
 /// The returned array contains `memory_search_logs`,
-/// `memory_list_sessions` and `memory_read_logs`.
+/// `memory_list_sessions` and `memory_read_logs`, each with prompt
+/// guidelines so Codemode aggregates them into the Router's system prompt.
 /// Invalid arguments fail through the tool result instead of querying another
 /// Channel.
 pub fn for_eval(
@@ -56,6 +58,9 @@ pub fn for_eval(
     tool(
       "memory_search_logs",
       "Search memory raw logs in this Channel by keyword and return the most relevant matches with short previews.",
+      [
+        "Search past agent sessions in this Channel when a request references earlier work or context you cannot see.",
+      ],
       {
         "query": { "type": "string" },
         "limit": {
@@ -112,6 +117,9 @@ pub fn for_eval(
     tool(
       "memory_list_sessions",
       "List agent sessions recorded in this Channel's memory with message counts and activity bounds, most recent first.",
+      [
+        "List recorded sessions to pick which one to read when the request points at prior agent work.",
+      ],
       {
         "limit": {
           "type": "integer",
@@ -161,6 +169,9 @@ pub fn for_eval(
     tool(
       "memory_read_logs",
       "Read ordered messages from one agent session recorded in this Channel's memory. Tool-result text is truncated in this projection.",
+      [
+        "Read one located session end to end before drawing conclusions about what an earlier agent did.",
+      ],
       {
         "session_key": { "type": "string" },
         "limit": {
