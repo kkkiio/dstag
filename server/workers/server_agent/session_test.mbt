@@ -9,7 +9,22 @@ async test "server agent snapshot exposes system prompt and bash tool" {
     @async.sleep(0)
     fail("unexpected bash call")
   })
-  session.prompt([{ content: [Text("delegated task")], timestamp: 1, }])
+  let assignment = @xml_prompt.worker_task_prompt(
+    assignment=42,
+    title="Redirect",
+    channel_purpose="Browser compatibility",
+    mandate="@ds fix the redirect",
+    inputs=[
+      {
+        "id": "7",
+        "kind": "trigger",
+        "context": false,
+        "text": "@ds fix the redirect",
+      },
+    ],
+    environment=Some({ "working_directory": "/work" }),
+  )
+  session.prompt([{ content: [Text(assignment)], timestamp: 1, }])
   inspect(
     @trajectory_snapshot.Snapshot::from_entries(
       journal.get_entries(),
@@ -42,7 +57,20 @@ async test "server agent snapshot exposes system prompt and bash tool" {
       #|      additionalProperties: false
       #|
       #|messages:
-      #|  - user: delegated task
+      #|  - user: |-
+      #|      <worker_task assignment="42">
+      #|        <title>Redirect</title>
+      #|        <channel_purpose>Browser compatibility</channel_purpose>
+      #|        <mandate>@ds fix the redirect</mandate>
+      #|        <environment>
+      #|          <working_directory>/work</working_directory>
+      #|        </environment>
+      #|        <inputs>
+      #|          <input id="7" kind="trigger" context="false">
+      #|            <input_text>@ds fix the redirect</input_text>
+      #|          </input>
+      #|        </inputs>
+      #|      </worker_task>
       #|
       #|  - assistant: done
       #|

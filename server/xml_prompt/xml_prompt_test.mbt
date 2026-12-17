@@ -1,0 +1,102 @@
+///|
+test "worker task prompt renders pseudo-xml sections" {
+  let prompt = @xml_prompt.worker_task_prompt(
+    assignment=42,
+    title="Redirect",
+    channel_purpose="Browser compatibility",
+    mandate="@ds fix the redirect",
+    inputs=[
+      {
+        "id": "7",
+        "kind": "trigger",
+        "context": false,
+        "text": "first line\nsecond line",
+      },
+    ],
+    environment=Some({ "working_directory": "/repo" }),
+    instructions="Work within this mandate.\nReturn findings to the Router.",
+  )
+  inspect(
+    prompt,
+    content=(
+      #|<worker_task assignment="42">
+      #|  <instructions>
+      #|    Work within this mandate.
+      #|    Return findings to the Router.
+      #|  </instructions>
+      #|  <title>Redirect</title>
+      #|  <channel_purpose>Browser compatibility</channel_purpose>
+      #|  <mandate>@ds fix the redirect</mandate>
+      #|  <environment>
+      #|    <working_directory>/repo</working_directory>
+      #|  </environment>
+      #|  <inputs>
+      #|    <input id="7" kind="trigger" context="false">
+      #|      <input_text>
+      #|        first line
+      #|        second line
+      #|      </input_text>
+      #|    </input>
+      #|  </inputs>
+      #|</worker_task>
+    ),
+  )
+}
+
+///|
+test "eval context renders pseudo-xml triggers" {
+  let batch : @orchestration.Eval = {
+    id: 1,
+    channel_id: 2,
+    thread_id: 3,
+    policy_version: "v1",
+    triggers: [
+      {
+        id: 4,
+        kind: "source_event",
+        thread_id: Some(3),
+        ticket_id: Some(5),
+        assignment_id: Some(6),
+        request_id: Some(7),
+        actor: Some("ziheng"),
+        is_human: true,
+        addressed: Some(Mention),
+        content: "first line\nsecond line",
+        occurred_at: "2026-12-16T18:59:00Z",
+        message_id: None,
+      },
+    ],
+  }
+  inspect(
+    @xml_prompt.eval_context(batch),
+    content=(
+      #|<eval id="1" thread="3">
+      #|  <triggers>
+      #|    <trigger id="4" kind="source_event" thread="3" ticket="5" assignment="6" request="7" human="true" addressed="true" required="true" time="2026-12-16T18:59:00Z">
+      #|      <actor>ziheng</actor>
+      #|      <trigger_text>
+      #|        first line
+      #|        second line
+      #|      </trigger_text>
+      #|    </trigger>
+      #|  </triggers>
+      #|</eval>
+    ),
+  )
+}
+
+///|
+test "unresolved followup renders pseudo-xml instructions" {
+  inspect(
+    @xml_prompt.unresolved_followup(["12", "18"]),
+    content=(
+      #|<router_followup kind="unresolved_required_triggers">
+      #|  <instruction>Resolve these unanswered required trigger_ids with tools, without repeating committed actions.</instruction>
+      #|  <trigger_ids>
+      #|    <trigger_id>12</trigger_id>
+      #|    <trigger_id>18</trigger_id>
+      #|  </trigger_ids>
+      #|</router_followup>
+    ),
+  )
+}

@@ -61,7 +61,21 @@ for await (const line of createInterface({ input: process.stdin })) {
       break
     case "session/prompt": {
       assert.equal(params.sessionId, sessionId)
-      const job = JSON.parse(params.prompt[0].text.split("\n").at(-1))
+      const prompt = params.prompt[0].text
+      const tag = name => {
+        const match = prompt.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))
+        assert.ok(match, `missing ${name}`)
+        return match[1]
+      }
+      const job = {
+        channel_purpose: tag("channel_purpose"),
+        mandate: tag("mandate"),
+        inputs: [
+          ...prompt.matchAll(
+            /<input\s[^>]*>\s*<input_text>([\s\S]*?)<\/input_text>\s*<\/input>/g
+          )
+        ].map(match => ({ text: match[1] }))
+      }
       if (job.mandate === "@ds quick check") {
         state("running")
         send({ id, result })

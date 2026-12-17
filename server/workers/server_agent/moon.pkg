@@ -4,6 +4,7 @@ import {
   "moonbitlang/core/cmp",
   "KKKIIO/dstag/session_journal",
   "KKKIIO/dstag/worker_scheduler",
+  "KKKIIO/dstag/xml_prompt",
   "KKKIIO/moondark/database",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",

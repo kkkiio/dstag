@@ -170,6 +170,28 @@ fn json_tool_result(value : Json) -> @agent_loop.ToolResult {
 }
 
 ///|
+fn eval_prompt(
+  eval_id : String,
+  trigger_id : String,
+  text : String,
+  time : String,
+  addressed : Bool,
+  required : Bool,
+) -> String {
+  let bool_text = value => if value { "true" } else { "false" }
+  let prompt =
+    $|<eval id="\{eval_id}" thread="1">
+    #|  <triggers>
+    $|    <trigger id="\{trigger_id}" kind="source_event" thread="1" human="true" addressed="\{bool_text(addressed)}" required="\{bool_text(required)}" time="\{time}">
+    #|      <actor>ziheng</actor>
+    $|      <trigger_text>\{text}</trigger_text>
+    #|    </trigger>
+    #|  </triggers>
+    #|</eval>
+  prompt
+}
+
+///|
 async test "router snapshot continues a thread follow-up after its own direct answer" {
   let journal = @agent_session.InMemorySessionJournal()
   let replies : Array[Json] = []
@@ -258,7 +280,10 @@ async test "router snapshot continues a thread follow-up after its own direct an
     {
       content: [
         Text(
-          "{\"eval\":\"1\",\"thread\":\"1\",\"triggers\":[{\"id\":\"1\",\"kind\":\"source_event\",\"thread\":\"1\",\"ticket\":null,\"assignment\":null,\"request\":null,\"actor\":\"ziheng\",\"human\":true,\"text\":\"@ds dsh 仓库有 cua 相关的源码吗?\",\"time\":\"2026-12-16T18:59:00Z\",\"addressed\":true,\"required\":true}]}",
+          eval_prompt(
+            "1", "1", "@ds dsh 仓库有 cua 相关的源码吗?", "2026-12-16T18:59:00Z",
+            true, true,
+          ),
         ),
       ],
       timestamp: 1,
@@ -268,7 +293,10 @@ async test "router snapshot continues a thread follow-up after its own direct an
     {
       content: [
         Text(
-          "{\"eval\":\"2\",\"thread\":\"1\",\"triggers\":[{\"id\":\"3\",\"kind\":\"source_event\",\"thread\":\"1\",\"ticket\":null,\"assignment\":null,\"request\":null,\"actor\":\"ziheng\",\"human\":true,\"text\":\"你能大概画个线框图,让我知道模块之间的关系和职责吗\",\"time\":\"2026-12-16T20:17:00Z\",\"addressed\":false,\"required\":false}]}",
+          eval_prompt(
+            "2", "3", "你能大概画个线框图,让我知道模块之间的关系和职责吗",
+            "2026-12-16T20:17:00Z", false, false,
+          ),
         ),
       ],
       timestamp: 2,
@@ -281,7 +309,14 @@ async test "router snapshot continues a thread follow-up after its own direct an
     content=(
       #|messages:
       #|  - user: |-
-      #|      {"eval":"1","thread":"1","triggers":[{"id":"1","kind":"source_event","thread":"1","ticket":null,"assignment":null,"request":null,"actor":"ziheng","human":true,"text":"@ds dsh 仓库有 cua 相关的源码吗?","time":"2026-12-16T18:59:00Z","addressed":true,"required":true}]}
+      #|      <eval id="1" thread="1">
+      #|        <triggers>
+      #|          <trigger id="1" kind="source_event" thread="1" human="true" addressed="true" required="true" time="2026-12-16T18:59:00Z">
+      #|            <actor>ziheng</actor>
+      #|            <trigger_text>@ds dsh 仓库有 cua 相关的源码吗?</trigger_text>
+      #|          </trigger>
+      #|        </triggers>
+      #|      </eval>
       #|
       #|  - assistant:
       #|      - tool_call: codemode
@@ -301,7 +336,14 @@ async test "router snapshot continues a thread follow-up after its own direct an
       #|  - assistant: answered
       #|
       #|  - user: |-
-      #|      {"eval":"2","thread":"1","triggers":[{"id":"3","kind":"source_event","thread":"1","ticket":null,"assignment":null,"request":null,"actor":"ziheng","human":true,"text":"你能大概画个线框图,让我知道模块之间的关系和职责吗","time":"2026-12-16T20:17:00Z","addressed":false,"required":false}]}
+      #|      <eval id="2" thread="1">
+      #|        <triggers>
+      #|          <trigger id="3" kind="source_event" thread="1" human="true" addressed="false" required="false" time="2026-12-16T20:17:00Z">
+      #|            <actor>ziheng</actor>
+      #|            <trigger_text>你能大概画个线框图,让我知道模块之间的关系和职责吗</trigger_text>
+      #|          </trigger>
+      #|        </triggers>
+      #|      </eval>
       #|
       #|  - assistant:
       #|      - tool_call: codemode

@@ -1,28 +1,4 @@
 ///|
-fn context(batch : @orchestration.Eval) -> String {
-  let events : Array[Json] = batch.triggers.map(t => {
-    "id": t.id.to_string(),
-    "kind": t.kind,
-    "thread": t.thread_id.map(id => id.to_string()),
-    "ticket": t.ticket_id.map(id => id.to_string()),
-    "assignment": t.assignment_id.map(id => id.to_string()),
-    "request": t.request_id.map(id => id.to_string()),
-    "actor": t.actor,
-    "human": t.is_human,
-    "text": t.content,
-    "time": t.occurred_at,
-    "addressed": t.addressed is Some(_),
-    "required": t.required(),
-  })
-  let data : Json = {
-    "eval": batch.id.to_string(),
-    "thread": batch.thread_id.to_string(),
-    "triggers": events,
-  }
-  data.stringify()
-}
-
-///|
 fn trigger_message_id(trigger : @orchestration.Trigger) -> Int64? {
   guard trigger.is_human && trigger.addressed is Some(_) else { return None }
   match trigger.message_id {
@@ -147,7 +123,7 @@ async fn prompt(
         fail("Router did not finish normally")
       }
     }
-    ask(context(batch))
+    ask(@xml_prompt.eval_context(batch))
     let pending =
       #|SELECT t.id FROM eval_triggers et JOIN triggers t ON t.id=et.trigger_id
       #|WHERE et.eval_id=$1 AND ((t.is_human AND t.addressed IS NOT NULL) OR t.assignment_id IS NOT NULL)
@@ -156,10 +132,7 @@ async fn prompt(
       .query_all(pending, params=[batch.id])
       .map(r => (r.get(0) : Int64).to_string())
     if !missing.is_empty() {
-      ask(
-        "Resolve these unanswered required trigger_ids with tools, without repeating committed actions: " +
-        missing.join(", "),
-      )
+      ask(@xml_prompt.unresolved_followup(missing))
     }
   })
 }
