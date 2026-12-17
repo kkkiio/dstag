@@ -1,0 +1,18 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/memory"
+
+import {
+  "KKKIIO/moondark/database",
+  "KKKIIO/pi/sdk/tools",
+}
+
+// Values
+pub fn for_eval(@database.DB, Int64) -> Array[@tools.ToolDefinition]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

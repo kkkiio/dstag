@@ -228,3 +228,51 @@ async test "attachment migration creates image storage tables and relaxes messag
     }
   })
 }
+
+///|
+async test "memory log migration rebuilds the raw log table from the legacy shape" {
+  let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
+  defer @async.protect_from_cancel(() => container.cleanup())
+  @async.with_task_group(group => {
+    let (db, executor) = @pg.open_db(
+      container.connection_string(ssl_mode="disable"),
+    )
+    group.spawn_bg(no_wait=true, () => executor.run())
+    db.ready()
+    defer db.close()
+    db.batch_execute(
+      @fs.read_file("../migrations/dstag/v0001_init/up.sql").text(),
+    )
+    let legacy : Array[String] = db
+      .query_all(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='memory_raw_logs' ORDER BY ordinal_position",
+      )
+      .map(row => row.get(0))
+    assert_eq(legacy, ["id", "session_id", "role", "content", "created_at"])
+    @application.migrate(db)
+    let columns : Array[String] = db
+      .query_all(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='memory_raw_logs' ORDER BY ordinal_position",
+      )
+      .map(row => row.get(0))
+    assert_eq(columns, [
+      "id", "channel_id", "session_key", "role", "content", "content_hash", "created_at",
+    ])
+    let indexes : Array[String] = db
+      .query_all(
+        "SELECT indexname FROM pg_indexes WHERE schemaname=current_schema() AND tablename='memory_raw_logs' ORDER BY indexname",
+      )
+      .map(row => row.get(0))
+    assert_eq(indexes, [
+      "memory_raw_logs_channel_idx", "memory_raw_logs_dedup_idx", "memory_raw_logs_pkey",
+      "memory_raw_logs_search_idx", "memory_raw_logs_session_idx",
+    ])
+    let applied : Int64 = db
+      .query_one(
+        "SELECT count(*) FROM dstag_migrations WHERE name IN ('v0001_init','v0002_memory_raw_logs')",
+      )
+      .get(0)
+    assert_eq(applied, 2L)
+    @application.migrate(db)
+  })
+}
