@@ -169,6 +169,18 @@ CREATE INDEX IF NOT EXISTS dschat_attachments_message_idx
 CREATE INDEX IF NOT EXISTS dschat_attachments_channel_created_idx
     ON dschat_attachments(channel_id, created_at);
 
+CREATE TABLE IF NOT EXISTS dschat_message_progress (
+    message_id BIGINT PRIMARY KEY REFERENCES dschat_messages(id),
+    channel_id BIGINT NOT NULL REFERENCES channels(id),
+    typing BOOLEAN NOT NULL DEFAULT FALSE,
+    state TEXT CHECK (state IN ('working', 'complete', 'failed', 'stopped')),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS dschat_message_progress_channel_typing_idx
+    ON dschat_message_progress(channel_id)
+    WHERE typing;
+
 CREATE TABLE IF NOT EXISTS dschat_read_states (
     user_id TEXT NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,
     channel_id BIGINT NOT NULL REFERENCES channels(id),
@@ -200,6 +212,10 @@ CREATE TABLE IF NOT EXISTS dschat_message_reactions (
     CONSTRAINT dschat_message_reactions_actor_emoji_key
         UNIQUE (message_id, actor_type, actor_id, emoji)
 );
+
+CREATE INDEX IF NOT EXISTS dschat_message_reactions_agent_eyes_idx
+    ON dschat_message_reactions(message_id)
+    WHERE actor_type = 'agent' AND emoji = '👀';
 
 CREATE TABLE IF NOT EXISTS login_links (
     token_hash TEXT PRIMARY KEY,

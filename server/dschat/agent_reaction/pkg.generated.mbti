@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/dschat/agent_reaction"
+
+import {
+  "KKKIIO/dstag/orchestration",
+  "KKKIIO/moondark/database",
+}
+
+// Values
+pub async fn set_agent_reaction(@database.DB, Int64, Int64, String, String, Bool) -> Unit
+
+pub fn sink() -> &@orchestration.ProgressSink
+
+pub async fn sweep(@database.DB) -> Unit
+
+pub async fn verify_presence(@database.DB, Int64) -> Unit
+
+// Errors
+
+// Types and methods
+pub struct Presence {
+}
+pub impl @orchestration.ProgressSink for Presence
+
+// Type aliases
+
+// Traits

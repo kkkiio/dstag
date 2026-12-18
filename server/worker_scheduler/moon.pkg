@@ -1,5 +1,6 @@
 import {
   "KKKIIO/dstag/attachments",
+  "KKKIIO/dstag/orchestration",
   "KKKIIO/moondark/files",
   "KKKIIO/moondark/database",
   "KKKIIO/moondark/tasks",

@@ -8,9 +8,15 @@ import {
 }
 
 // Values
+pub async fn active_presence(@database.DB, Int64) -> ActivePresence
+
 pub async fn begin_eval(@database.DB, Router, policy_version~ : String, thread_id? : Int64?, limit? : Int32) -> Eval?
 
+pub fn decision_state(String, human~ : Bool) -> Progress?
+
 pub async fn ensure_router(@database.DB, Int64) -> Router
+
+pub async fn eval_target(@database.DB, Int64) -> EvalTarget?
 
 pub async fn finish_eval(@database.DB, Router, Int64, failed? : Bool) -> Unit
 
@@ -29,6 +35,11 @@ pub(all) suberror OrchestrationError {
 }
 
 // Types and methods
+pub(all) struct ActivePresence {
+  threads : Array[String]
+  messages : Array[String]
+}
+
 pub(all) enum Addressed {
   Direct
   Mention
@@ -42,10 +53,30 @@ pub(all) struct Eval {
   triggers : Array[Trigger]
 }
 
+pub(all) struct EvalOutcome {
+  target : EvalTarget
+  succeeded : Bool?
+  state : Progress?
+  closed : Bool
+}
+
+pub(all) struct EvalTarget {
+  message : String?
+  thread : String?
+  addressed : Bool
+}
+
 pub(all) struct IntakeResult {
   trigger_id : Int64
   thread_id : Int64
   duplicate : Bool
+}
+
+pub(all) enum Progress {
+  Working
+  Complete
+  Failed
+  Stopped
 }
 
 pub(all) enum RouteAction {
@@ -87,3 +118,8 @@ pub fn Trigger::required(Self) -> Bool
 // Type aliases
 
 // Traits
+pub(open) trait ProgressSink {
+  async fn eval_started(Self, @database.DB, Int64, String, Array[EvalTarget]) -> Unit
+  async fn eval_decided(Self, @database.DB, Int64, String, Array[EvalOutcome]) -> Unit
+  async fn input_failed(Self, @database.DB, Int64, Array[String]) -> Unit
+}

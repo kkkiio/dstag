@@ -38,11 +38,11 @@ async test "migrate initializes bookkeeping and is idempotent" {
     let records : Int64 = db
       .query_one("SELECT count(*) FROM dschat_migration_records")
       .get(0)
-    assert_eq(records, 4L)
+    assert_eq(records, 5L)
     let applied : Int64 = db
       .query_one("SELECT count(*) FROM dschat_migrations")
       .get(0)
-    assert_eq(applied, 4L)
+    assert_eq(applied, 5L)
   })
 }
 

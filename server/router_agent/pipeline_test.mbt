@@ -96,7 +96,12 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       ])
     }
     let route = @tasks.Worker::new(store=queue, queue_name=@jobs.router_queue, tasks=[
-      @router_agent.handler(db, queues, llm),
+      @router_agent.handler(
+        db,
+        queues,
+        llm,
+        progress=Some(@agent_reaction.sink()),
+      ),
     ])
     let nonce : String = db.query_one("SELECT gen_random_uuid()::text").get(0)
     let history = "/tmp/dstag-\{nonce}.json"
@@ -109,7 +114,14 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     let dispatch = @tasks.Worker::new(
       store=queue,
       queue_name=@jobs.worker_queue("devin_cloud"),
-      tasks=[@worker_scheduler.handler(db, queues, { "devin_cloud": agent })],
+      tasks=[
+        @worker_scheduler.handler(
+          db,
+          queues,
+          { "devin_cloud": agent },
+          progress=Some(@agent_reaction.sink()),
+        ),
+      ],
     )
     ignore(@chat.post(db, queue, "a", channel, "ordinary conversation"))
     run_job(ingest, db, @chat.created.name)
@@ -415,6 +427,51 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       @chat.messages(db, "a", channel, root=Some(quick))
       is [{ "content": "DS: All clear", .. }, _],
     )
+    ignore(
+      db.execute(
+        "UPDATE dschat_message_progress SET typing=true WHERE message_id=$1",
+        params=[root],
+      ),
+    )
+    ignore(
+      db.execute(
+        "INSERT INTO dschat_message_reactions(message_id,actor_type,actor_id,emoji) VALUES ($1,'agent','ghost','👀')",
+        params=[root],
+      ),
+    )
+    ignore(@chat.messages(db, "a", channel))
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT typing FROM dschat_message_progress WHERE message_id=$1",
+          params=[root],
+        )
+        .get(0) : Bool),
+      false,
+      msg="stale typing outside the active set must clear",
+    )
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT count(*) FROM dschat_message_reactions WHERE actor_type='agent' AND emoji='👀'",
+        )
+        .get(0) : Int64),
+      0L,
+      msg="stale agent eyes outside the active set must clear",
+    )
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT count(*) FROM dschat_message_reactions WHERE message_id=$1 AND actor_type='agent' AND actor_id='ds' AND emoji='✅'",
+          params=[root],
+        )
+        .get(0) : Int64),
+      1L,
+      msg="terminal verdicts survive presence verification",
+    )
   })
 }
 
@@ -469,7 +526,12 @@ async test "Router and Worker sessions are mirrored into Channel memory" {
       @faux.faux_message([@faux.faux_text("done")]),
     ])
     let route = @tasks.Worker::new(store=queue, queue_name=@jobs.router_queue, tasks=[
-      @router_agent.handler(db, queues, llm),
+      @router_agent.handler(
+        db,
+        queues,
+        llm,
+        progress=Some(@agent_reaction.sink()),
+      ),
     ])
     let nonce : String = db.query_one("SELECT gen_random_uuid()::text").get(0)
     let history = "/tmp/dstag-\{nonce}.json"
@@ -482,7 +544,14 @@ async test "Router and Worker sessions are mirrored into Channel memory" {
     let dispatch = @tasks.Worker::new(
       store=queue,
       queue_name=@jobs.worker_queue("devin_cloud"),
-      tasks=[@worker_scheduler.handler(db, queues, { "devin_cloud": agent })],
+      tasks=[
+        @worker_scheduler.handler(
+          db,
+          queues,
+          { "devin_cloud": agent },
+          progress=Some(@agent_reaction.sink()),
+        ),
+      ],
     )
     ignore(@chat.post(db, queue, "a", channel, "@ds investigate"))
     run_job(ingest, db, @chat.created.name)

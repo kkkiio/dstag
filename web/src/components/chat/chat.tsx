@@ -25,17 +25,14 @@ const progressStates = {
   stopped: [CircleStop, "Request stopped"]
 } as const
 
-function AgentActivity({ state }: { state: "working" }) {
+function TypingIndicator() {
   const router = useContext(RouterContext)
   return (
-    <div
-      className="ds-progress ds-activity"
-      data-state={state}
-      role="status"
-      aria-label="Agent activity"
-    >
-      <Clock size={15} aria-hidden="true" />
-      {`${router.label} is typing…`}
+    <div className="ds-typing" role="status" aria-label="Agent activity">
+      {`${router.label} is typing`}
+      <span className="ds-typing-dots" aria-hidden="true">
+        ......
+      </span>
     </div>
   )
 }
@@ -311,7 +308,6 @@ function Timeline({
           {liveRoot ? (
             <div className="ds-root">
               <Entry members={channel.members} item={liveRoot} />
-              {liveRoot.activity && <AgentActivity state={liveRoot.activity} />}
               {channel.showProgress && liveRoot.progress && (
                 <AgentDetails state={liveRoot.progress} />
               )}
@@ -373,12 +369,14 @@ function Timeline({
                         }
                   }
                 />
-                {m.activity && <AgentActivity state={m.activity} />}
               </div>
             )
           })}
         </div>
         {issue && <p role="alert">{issue}</p>}
+        {(liveRoot?.activity ?? rows.some((m) => m.activity)) && (
+          <TypingIndicator />
+        )}
         {!guest && !feed.error && (
           <Composer
             channelId={channel.id}

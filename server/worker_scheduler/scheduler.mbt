@@ -160,9 +160,10 @@ async fn finish_turn(
   turn : Turn,
   text : String,
   failed~ : Bool = false,
+  progress~ : &@orchestration.ProgressSink? = None,
 ) -> Unit {
   guard !text.trim().is_empty() else { fail("Empty worker response") }
-  db.with_transaction(tx => {
+  let request : Int64? = db.with_transaction(tx => {
     let update =
       #|UPDATE assignments SET idle_at=now(),
       #| delivered_at=CASE WHEN $2 THEN delivered_at ELSE now() END,
@@ -170,7 +171,7 @@ async fn finish_turn(
       #|WHERE id=$1 AND state='running' RETURNING agent_session_id,ticket_id
     guard tx.query_opt(update, params=[turn.assignment, failed, text])
       is Some(row) else {
-      return
+      return None
     }
     let session : Int64 = row.get(0)
     let ticket : Int64 = row.get(1)
@@ -184,20 +185,19 @@ async fn finish_turn(
       #|INSERT INTO triggers(channel_id,kind,assignment_id,request_trigger_id,alias,occurred_at,content_snapshot,available_at)
       #|SELECT t.channel_id,CASE WHEN $4 THEN 'worker_failed' ELSE 'worker_response' END,
       #| $1,d.trigger_id,'worker-input-'||d.id,now(),$5,now()
-      #|FROM tickets t CROSS JOIN delivered d WHERE t.id=$2 RETURNING channel_id
-    let channel : Int64 = tx
-      .query_one(outcome, params=[
-        turn.assignment,
-        ticket,
-        turn.ids[0],
-        failed,
-        if failed {
-          "Worker could not complete this request."
-        } else {
-          text
-        },
-      ])
-      .get(0)
+      #|FROM tickets t CROSS JOIN delivered d WHERE t.id=$2 RETURNING channel_id,request_trigger_id
+    let outcome_row = tx.query_one(outcome, params=[
+      turn.assignment,
+      ticket,
+      turn.ids[0],
+      failed,
+      if failed {
+        "Worker could not complete this request."
+      } else {
+        text
+      },
+    ])
+    let channel : Int64 = outcome_row.get(0)
     ignore(
       tx.execute(
         "UPDATE agent_sessions SET status=$2,state_snapshot=state_snapshot-'submission'-'pending_input',updated_at=now() WHERE id=$1",
@@ -205,7 +205,19 @@ async fn finish_turn(
       ),
     )
     ignore(@jobs.evaluate.enqueue(queues.tasks, tx, args=channel))
+    (outcome_row.get(1) : Int64?)
   })
+  if failed && progress is Some(sink) && request is Some(trigger) {
+    match @orchestration.eval_target(db, trigger) {
+      Some(target) =>
+        if target.thread is Some(key) {
+          sink.input_failed(db, turn.channel, [key]) catch {
+            _ => ()
+          }
+        }
+      None => ()
+    }
+  }
 }
 
 ///|
@@ -262,6 +274,7 @@ pub fn handler(
   queues : @jobs.Queues,
   agents : Map[String, &Agent],
   files~ : &@files.FileStore? = None,
+  progress~ : &@orchestration.ProgressSink? = None,
 ) -> @tasks.TaskHandler {
   @jobs.dispatch.bind((ctx, ticket) => {
     @jobs.serialized(
@@ -281,12 +294,13 @@ pub fn handler(
             turn,
             "Worker is unavailable for this Channel",
             failed=true,
+            progress~,
           )
           return
         }
         let outcome : Result[Unit, Error] = try {
           if execute(db, turn, agent) is Some(text) {
-            finish_turn(db, queues, turn, text)
+            finish_turn(db, queues, turn, text, progress~)
           } else {
             terminate_stopped(db, ticket, agents)
           }
@@ -306,7 +320,7 @@ pub fn handler(
                 WorkerStopped(reason) => reason
                 _ => e.to_string()
               }
-              finish_turn(db, queues, turn, reason, failed=true)
+              finish_turn(db, queues, turn, reason, failed=true, progress~)
               if e is WorkerStopped(_) {
                 return
               }

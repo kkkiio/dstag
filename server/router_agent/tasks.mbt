@@ -1,58 +1,35 @@
 ///|
-fn trigger_message_id(trigger : @orchestration.Trigger) -> Int64? {
-  guard trigger.is_human && trigger.addressed is Some(_) else { return None }
-  match trigger.message_id {
-    Some(raw) => Some(@string.parse_int64(raw)) catch { _ => None }
-    None => None
-  }
-}
-
-///|
-async fn set_trigger_reaction(
+/// Resolves the chat presentation target of every Trigger in one Eval.
+/// Triggers deleted mid-Eval are skipped.
+async fn eval_targets(
   db : @database.DB,
-  channel : Int64,
-  trigger : @orchestration.Trigger,
-  agent : String,
-  emoji : String,
-  active : Bool,
-) -> Unit {
-  guard trigger_message_id(trigger) is Some(message_id) else { return }
-  ignore(
-    @chat.set_agent_reaction(db, channel, message_id, agent, emoji, active) catch {
-      _ => ()
-    },
-  )
-}
-
-///|
-async fn mark_activity_start(
-  db : @database.DB,
-  channel : Int64,
   batch : @orchestration.Eval,
-  agent : String,
-) -> Unit {
+) -> Array[@orchestration.EvalTarget] {
+  let targets : Array[@orchestration.EvalTarget] = []
   for trigger in batch.triggers {
-    guard trigger_message_id(trigger) is Some(_) else { continue }
-    for emoji in ["👀", "✅", "❌"] {
-      set_trigger_reaction(db, channel, trigger, agent, emoji, false) catch {
-        _ => ()
-      }
-    }
-    set_trigger_reaction(db, channel, trigger, agent, "👀", true) catch {
-      _ => ()
+    match @orchestration.eval_target(db, trigger.id) {
+      Some(target) => targets.push(target)
+      None => ()
     }
   }
+  targets
 }
 
 ///|
-async fn mark_activity_complete(
+/// Reports one Eval's final dispositions to the presentation sink. Verdicts
+/// mirror the recorded Decisions, with an undecided batch under retry
+/// keeping its typing indicator. Skipped when no sink is wired.
+async fn report_eval(
   db : @database.DB,
   channel : Int64,
   batch : @orchestration.Eval,
   agent : String,
   failed~ : Bool,
+  last_attempt~ : Bool,
   cancelled~ : Bool = false,
+  progress~ : &@orchestration.ProgressSink? = None,
 ) -> Unit {
+  guard progress is Some(sink) else { return }
   let decisions : Map[Int64, String] = Map([])
   for
     row in db.query_all(
@@ -63,24 +40,34 @@ async fn mark_activity_complete(
     let kind : String = row.get(1)
     decisions.set(id, kind)
   }
+  let outcomes : Array[@orchestration.EvalOutcome] = []
   for trigger in batch.triggers {
-    guard trigger_message_id(trigger) is Some(_) else { continue }
-    set_trigger_reaction(db, channel, trigger, agent, "👀", false) catch {
-      _ => ()
-    }
-    if cancelled {
+    guard @orchestration.eval_target(db, trigger.id) is Some(target) else {
       continue
     }
-    let trigger_failed = match decisions.get(trigger.id) {
-      Some("unavailable") => true
-      Some(_) => false
-      None => failed
+    let kind : String? = decisions.get(trigger.id)
+    let succeeded : Bool? = if cancelled {
+      None
+    } else {
+      match kind {
+        Some("unavailable") => Some(false)
+        Some(_) => Some(true)
+        None => Some(!failed)
+      }
     }
-    let emoji = if trigger_failed { "❌" } else { "✅" }
-    set_trigger_reaction(db, channel, trigger, agent, emoji, true) catch {
-      _ => ()
+    let state : @orchestration.Progress? = match kind {
+      Some(value) =>
+        @orchestration.decision_state(value, human=trigger.is_human)
+      None => None
     }
+    outcomes.push({
+      target,
+      succeeded,
+      state,
+      closed: !cancelled && (!failed || last_attempt),
+    })
   }
+  sink.eval_decided(db, channel, agent, outcomes)
 }
 
 ///|
@@ -232,6 +219,7 @@ async fn evaluate(
   last_attempt : Bool,
   mcp : @mcp.Runtime?,
   files : &@files.FileStore?,
+  progress~ : &@orchestration.ProgressSink? = None,
 ) -> Unit {
   let settings =
     #|SELECT COALESCE((config->>'router_enabled')::boolean,true),
@@ -248,10 +236,12 @@ async fn evaluate(
     guard @orchestration.begin_eval(db, router, policy_version~) is Some(batch) else {
       return
     }
-    if !batch.triggers.is_empty() {
-      mark_activity_start(db, channel, batch, identity.handle) catch {
+    if !batch.triggers.is_empty() && progress is Some(sink) {
+      sink.eval_started(db, channel, identity.handle, eval_targets(db, batch)) catch {
         _ => ()
       }
+    }
+    if !batch.triggers.is_empty() {
       let outcome : Result[Unit, Error] = try {
         prompt(
           db,
@@ -280,24 +270,28 @@ async fn evaluate(
         }
         if cancelled {
           @async.protect_from_cancel(() => {
-            mark_activity_complete(
+            report_eval(
               db,
               channel,
               batch,
               identity.handle,
               failed=true,
-              cancelled~,
+              last_attempt~,
+              cancelled=true,
+              progress~,
             ) catch {
               _ => ()
             }
           })
         } else {
-          mark_activity_complete(
+          report_eval(
             db,
             channel,
             batch,
             identity.handle,
             failed=true,
+            last_attempt~,
+            progress~,
           ) catch {
             _ => ()
           }
@@ -307,7 +301,15 @@ async fn evaluate(
     }
     @orchestration.finish_eval(db, router, batch.id)
     if !batch.triggers.is_empty() {
-      mark_activity_complete(db, channel, batch, identity.handle, failed=false) catch {
+      report_eval(
+        db,
+        channel,
+        batch,
+        identity.handle,
+        failed=false,
+        last_attempt~,
+        progress~,
+      ) catch {
         _ => ()
       }
     }
@@ -324,6 +326,7 @@ pub fn handler(
   mcp~ : @mcp.Runtime? = None,
   identity~ : @channels.RouterName = @channels.default_router,
   files~ : &@files.FileStore? = None,
+  progress~ : &@orchestration.ProgressSink? = None,
 ) -> @tasks.TaskHandler {
   @jobs.evaluate.bind((ctx, channel) => {
     @jobs.serialized(
@@ -343,6 +346,7 @@ pub fn handler(
           ctx.attempt >= ctx.task_result.max_attempts,
           mcp,
           files,
+          progress~,
         )
       },
     )
