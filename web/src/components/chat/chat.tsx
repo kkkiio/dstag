@@ -180,12 +180,6 @@ function Entry({
         <div className="flex items-baseline gap-2">
           <strong className="truncate">{item.author}</strong>
           {agent && <small>APP</small>}
-          <time title={new Date(item.time).toLocaleString()}>
-            {new Date(item.time).toLocaleTimeString([], {
-              hour: "numeric",
-              minute: "2-digit"
-            })}
-          </time>
           {receipt && (
             <span
               role="img"
@@ -200,6 +194,12 @@ function Entry({
               )}
             </span>
           )}
+          <time title={new Date(item.time).toLocaleString()}>
+            {new Date(item.time).toLocaleTimeString([], {
+              hour: "numeric",
+              minute: "2-digit"
+            })}
+          </time>
         </div>
         {item.content.trim() ? (
           <MessageText text={item.content} members={members} />
