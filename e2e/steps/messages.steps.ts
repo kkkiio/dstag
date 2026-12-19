@@ -272,3 +272,115 @@ Then(
     await expect(card.getByText(role, { exact: true })).toBeVisible()
   }
 )
+
+When("{word} opens the installed app", async (name: string) => {
+  const page = actor(name).page
+  const ready = async () =>
+    page.evaluate(async () => {
+      const target = globalThis as unknown as {
+        navigator: {
+          serviceWorker?: {
+            ready: Promise<unknown>
+            controller: unknown
+          }
+        }
+      }
+      const serviceWorker = target.navigator.serviceWorker
+      if (!serviceWorker) return false
+      await serviceWorker.ready
+      return Boolean(serviceWorker.controller)
+    })
+  if (!(await ready())) {
+    await page.reload()
+    if (!(await ready())) throw Error("Service worker did not take control")
+  }
+})
+
+Then("{word}'s app manifest registers a share target", async (name: string) => {
+  const manifest = await actor(name).page.evaluate(async () => {
+    const response = await fetch("/manifest.webmanifest")
+    return {
+      ok: response.ok,
+      body: (await response.json()) as {
+        icons: { sizes: string; purpose?: string }[]
+        share_target: {
+          action: string
+          method: string
+          enctype: string
+          params: {
+            title: string
+            text: string
+            url: string
+            files: { name: string; accept: string[] }[]
+          }
+        }
+      }
+    }
+  })
+  expect(manifest.ok).toBe(true)
+  expect(manifest.body.icons.map((icon) => icon.sizes)).toEqual(
+    expect.arrayContaining(["192x192", "512x512"])
+  )
+  expect(manifest.body.icons.some((icon) => icon.purpose === "maskable")).toBe(
+    true
+  )
+  expect(manifest.body.share_target).toEqual({
+    action: "/share",
+    method: "POST",
+    enctype: "multipart/form-data",
+    params: {
+      title: "title",
+      text: "text",
+      url: "url",
+      files: [
+        {
+          name: "images",
+          accept: ["image/png", "image/jpeg", "image/webp", "image/gif"]
+        }
+      ]
+    }
+  })
+})
+
+When(
+  "{word} shares the image {string} with the app",
+  async (name: string, filename: string) => {
+    const page = actor(name).page
+    const target = await page.evaluate(
+      async ({ filename, encoded }) => {
+        const bytes = Uint8Array.from(atob(encoded), (char) =>
+          char.charCodeAt(0)
+        )
+        const form = new FormData()
+        form.append("text", "Shared screenshot")
+        form.append(
+          "images",
+          new File([bytes], filename, { type: "image/png" })
+        )
+        const response = await fetch("/share", { method: "POST", body: form })
+        return response.url
+      },
+      { filename, encoded: tinyPng.toString("base64") }
+    )
+    if (!target.includes("/share?id="))
+      throw Error(`Share target did not redirect: ${target}`)
+    await page.goto(target)
+  }
+)
+
+Then("{word}'s pending share is cleared", async (name: string) => {
+  const page = actor(name).page
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const storage = globalThis as unknown as {
+          caches: {
+            open(name: string): Promise<{ keys(): Promise<unknown[]> }>
+          }
+        }
+        const cache = await storage.caches.open("dstag-share-target-v1")
+        return (await cache.keys()).length
+      })
+    )
+    .toBe(0)
+})

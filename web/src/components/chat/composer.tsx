@@ -50,6 +50,8 @@ interface ComposerProps {
   onSend: (text: string, attachments: string[]) => Promise<boolean>
   sending?: boolean
   reply?: boolean
+  incomingFiles?: File[]
+  onIncomingFilesConsumed?: () => void
 }
 
 function imageError(file: File) {
@@ -81,10 +83,13 @@ export function Composer({
   onChange,
   onSend,
   sending,
-  reply
+  reply,
+  incomingFiles,
+  onIncomingFilesConsumed
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const consumedFiles = useRef<File[] | null>(null)
   const dragDepth = useRef(0)
   const attachmentsRef = useRef<PendingAttachment[]>([])
   const lifetimes = useRef(new Map<string, UploadLifetime>())
@@ -205,6 +210,14 @@ export function Composer({
       if (entry) void startUpload(item.localId, file, entry)
     }
   }
+
+  useEffect(() => {
+    if (!incomingFiles?.length || sending) return
+    if (consumedFiles.current === incomingFiles) return
+    consumedFiles.current = incomingFiles
+    addFiles(incomingFiles)
+    onIncomingFilesConsumed?.()
+  }, [incomingFiles, sending])
 
   function removeAttachment(localId: string) {
     const item = attachmentsRef.current.find(

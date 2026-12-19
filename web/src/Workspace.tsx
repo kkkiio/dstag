@@ -8,7 +8,7 @@ import {
   DropdownMenuSeparator
 } from "@/components/ui/dropdown-menu"
 import { EmailField } from "@/components/email-field"
-import { useCallback, useEffect, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import {
   ArrowLeft,
   BookOpen,
@@ -41,7 +41,18 @@ import { Chat, SearchResults } from "@/components/chat/chat"
 import { Tickets } from "@/components/tickets"
 import { Wiki } from "@/components/wiki"
 import { passkey } from "@/lib/passkeys"
+import {
+  cleanupExpiredShares,
+  clearPendingShareId,
+  pendingShareId,
+  sharedText,
+  storePendingShareId,
+  takeShare,
+  type IncomingShare
+} from "@/lib/share-target"
 import "./workspace.css"
+
+const LAST_CHANNEL_KEY = "ds:last-channel"
 
 function ChannelPurpose({ text }: { text: string }) {
   const [expanded, setExpanded] = useState(false)
@@ -72,9 +83,7 @@ function ChannelPurpose({ text }: { text: string }) {
 function Brand({ name = "DS Chat" }: { name?: string }) {
   return (
     <div className="ds-brand">
-      <span>
-        <MessageSquareText size={21} />
-      </span>
+      <img src="/logo.svg" width="38" height="38" alt="" />
       <div className="truncate" title={name}>
         {name}
       </div>
@@ -251,7 +260,15 @@ function Login({ reload }: { reload: () => Promise<void> }) {
 
 export function App() {
   const [viewer, setViewer] = useState<Viewer | null>()
-  const [path, setPath] = useState(location.pathname + location.search)
+  const [path, setPath] = useState(
+    location.pathname === "/share" ? "/" : location.pathname + location.search
+  )
+  const [incomingShare, setIncomingShare] = useState<{
+    channelId: string
+    share: IncomingShare
+  } | null>(null)
+  const [shareError, setShareError] = useState("")
+  const shareLoad = useRef("")
   const route = path.match(/^\/channels\/(\d+)(\/settings|\/search\?.*)?$/)
   const account = path.split("?")[0] === "/account"
   const selected = account
@@ -269,6 +286,22 @@ export function App() {
     window.addEventListener("popstate", navigate)
     return () => window.removeEventListener("popstate", navigate)
   }, [])
+  useEffect(() => {
+    void cleanupExpiredShares()
+    if (location.pathname !== "/share") return
+    const params = new URLSearchParams(location.search)
+    const id = params.get("id")
+    if (id) storePendingShareId(id)
+    else if (params.get("error") === "empty")
+      setShareError("The shared content was empty.")
+    else if (params.get("error"))
+      setShareError("Could not read the shared content.")
+    history.replaceState(null, "", "/")
+  }, [])
+  useEffect(() => {
+    const match = path.match(/^\/channels\/(\d+)/)
+    if (match) localStorage.setItem(LAST_CHANNEL_KEY, match[1])
+  }, [path])
   function navigate(path: string, replace = false) {
     if (location.pathname + location.search !== path) {
       if (replace) history.replaceState(null, "", path)
@@ -276,6 +309,7 @@ export function App() {
     }
     setPath(path)
     setIssue("")
+    setShareError("")
   }
   const [showTickets, setTickets] = useState(false)
   const [showWiki, setShowWiki] = useState(false)
@@ -294,6 +328,7 @@ export function App() {
     setIssue("")
   }, [])
   function select(id: string) {
+    if (id) localStorage.setItem(LAST_CHANNEL_KEY, id)
     navigate(id ? `/channels/${id}` : "/", !id)
     setSidebar(false)
     setTickets(false)
@@ -319,6 +354,43 @@ export function App() {
     window.addEventListener("focus", focus)
     return () => window.removeEventListener("focus", focus)
   }, [viewer, reload])
+  useEffect(() => {
+    if (!viewer) return
+    const id = pendingShareId()
+    if (!id || shareLoad.current === id) return
+    const last = localStorage.getItem(LAST_CHANNEL_KEY)
+    const target =
+      viewer.channels.find((entry) => entry.id === last) ?? viewer.channels[0]
+    if (!target) return
+    shareLoad.current = id
+    let active = true
+    void takeShare(id)
+      .then((payload) => {
+        if (!active) return
+        clearPendingShareId()
+        if (!payload) {
+          shareLoad.current = ""
+          setShareError("The shared content expired. Try sharing again.")
+          return
+        }
+        setIncomingShare({
+          channelId: target.id,
+          share: { text: sharedText(payload), files: payload.files }
+        })
+        select(target.id)
+      })
+      .catch((error) => {
+        if (!active) return
+        clearPendingShareId()
+        shareLoad.current = ""
+        setShareError((error as Error).message)
+      })
+    return () => {
+      active = false
+      if (shareLoad.current === id && pendingShareId() === id)
+        shareLoad.current = ""
+    }
+  }, [viewer, path])
   if (viewer === undefined)
     return (
       <main className="ds-login">
@@ -551,7 +623,9 @@ export function App() {
         </aside>
         {accountPage || settingsPage || (
           <section className="ds-main">
-            {issue && !modal && <p role="alert">{issue}</p>}
+            {(issue || shareError) && !modal && (
+              <p role="alert">{issue || shareError}</p>
+            )}
             <header className="ds-row ds-top">
               <button
                 className="ds-mobile"
@@ -663,6 +737,12 @@ export function App() {
                         key={channel.id}
                         user={viewer.id}
                         channel={channel}
+                        incomingShare={
+                          incomingShare?.channelId === channel.id
+                            ? incomingShare.share
+                            : undefined
+                        }
+                        onIncomingShareConsumed={() => setIncomingShare(null)}
                       />
                     </div>
                     {query && selected === channel.id && (

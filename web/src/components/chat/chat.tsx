@@ -17,6 +17,7 @@ import {
 } from "@/lib/channel-api"
 import { MessageText } from "./mentions"
 import { Composer } from "./composer"
+import type { IncomingShare } from "@/lib/share-target"
 
 const progressStates = {
   working: [Clock, "Working on the request"],
@@ -82,7 +83,12 @@ type Message = {
     agents?: string[]
   }[]
 }
-type Props = { user: string; channel: Channel }
+type Props = {
+  user: string
+  channel: Channel
+  incomingShare?: IncomingShare
+  onIncomingShareConsumed?: () => void
+}
 
 function MessageImage({ attachment }: { attachment: Attachment }) {
   const [failed, setFailed] = useState(false)
@@ -230,13 +236,16 @@ function Timeline({
   channel,
   user,
   root,
-  onChange
+  onChange,
+  incomingShare,
+  onIncomingShareConsumed
 }: { root?: Message; onChange?: () => void } & Props) {
   const base = `channels/${channel.id}/messages`
   const path = base + (root ? `?root=${root.id}` : "")
   const feed = useFeed<Message>(path)
   const key = `ds:${user}:${path}`
   const [draft, setDraft] = useState(() => sessionStorage.getItem(key) ?? "")
+  const handledShare = useRef<IncomingShare | null>(null)
   const [sending, setSending] = useState(false)
   const [issue, setIssue] = useState("")
   const [thread, setThread] = useState("")
@@ -280,6 +289,17 @@ function Timeline({
     if (text) sessionStorage.setItem(key, text)
     else sessionStorage.removeItem(key)
   }
+  useEffect(() => {
+    if (!incomingShare || root || handledShare.current === incomingShare) return
+    handledShare.current = incomingShare
+    if (incomingShare.text) {
+      const next = (
+        draft.trim() ? `${draft}\n${incomingShare.text}` : incomingShare.text
+      ).slice(0, 16000)
+      edit(next)
+    }
+    if (!incomingShare.files.length) onIncomingShareConsumed?.()
+  }, [incomingShare])
   async function send(content: string, attachments: string[]) {
     setSending(true)
     try {
@@ -389,6 +409,8 @@ function Timeline({
             onChange={edit}
             onSend={send}
             sending={sending}
+            incomingFiles={root ? undefined : incomingShare?.files}
+            onIncomingFilesConsumed={root ? undefined : onIncomingShareConsumed}
           />
         )}
       </section>
