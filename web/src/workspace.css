@@ -91,7 +91,6 @@
   padding: 0 20px;
   letter-spacing: -0.045em;
 }
-.ds-brand span,
 .ds-avatar {
   display: grid;
   place-items: center;
@@ -102,11 +101,8 @@
   background: var(--pine);
   flex-shrink: 0;
 }
-.ds-brand span {
-  background: #fff;
-  color: var(--plum);
-  width: 31px;
-  height: 31px;
+.ds-brand img {
+  flex-shrink: 0;
 }
 .ds-nav-title {
   color: #ffffffbf;
@@ -556,9 +552,9 @@
   color: var(--plum);
   margin-bottom: 32px;
 }
-.ds-login .ds-brand span {
+.ds-login .ds-brand img {
   background: var(--plum);
-  color: white;
+  border-radius: 10px;
 }
 .ds-login h1 {
   font-size: 24px;

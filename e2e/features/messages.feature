@@ -85,6 +85,17 @@ Feature: Conversations
     Then Alice sees the attached image "photo.png"
     And Alice sees no pending attachments
 
+  Scenario: Sharing an image to the installed PWA
+    When Alice opens the installed app
+    Then Alice's app manifest registers a share target
+    When Alice shares the image "shared.png" with the app
+    Then Alice sees the pending attachment "shared.png" as ready
+    And Alice's draft is "Shared screenshot"
+    And Alice's pending share is cleared
+    When Alice sends the draft
+    Then Alice sees the attached image "shared.png"
+    And Alice sees no pending attachments
+
   Scenario: Addressing DS before sending a request
     When Alice drafts "@d"
     And Alice accepts the suggested mention
