@@ -25,7 +25,7 @@ preferred_target = "native"
 
 name = "KKKIIO/dstag"
 
-version = "0.5.0"
+version = "0.5.1"
 
 readme = "README.md"
 
