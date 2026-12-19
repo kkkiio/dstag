@@ -1,87 +1,74 @@
 ///|
-/// Neutral progress vocabulary surfaced to presentation sinks. `Working`
-/// means authorized work is in flight; the other values are terminal for
-/// one request.
+/// Describes the Router's handling of one human message.
 pub(all) enum Progress {
-  Working
+  Processing
   Complete
+  Forwarded
   Failed
   Stopped
+  NoReply
 }
 
 ///|
-/// The chat-facing target derived from one Trigger: the Source message
-/// locator recorded in its meta and the external key of its primary
-/// Thread. Both stay opaque to dstag; the presentation sink interprets
-/// them. A Worker outcome carries no message of its own and resolves to
-/// its request Trigger's Thread so progress lands on the originating root
-/// message.
-pub(all) struct EvalTarget {
-  message : String?
-  thread : String?
+/// Identifies a human message using its Source locator and optional Router disposition.
+pub(all) struct Receipt {
+  message : String
   addressed : Bool
+  progress : Progress?
 }
 
 ///|
-/// The end-of-Eval disposition of one Trigger. `succeeded` drives the
-/// agent's presence reaction and `None` only clears it; `state` updates the
-/// request's progress and `None` keeps the previous state; `closed` marks
-/// the Eval as finished, which ends the typing indicator even without a
-/// Decision.
-pub(all) struct EvalOutcome {
-  target : EvalTarget
-  succeeded : Bool?
-  state : Progress?
-  closed : Bool
-}
-
-///|
-/// Best-effort presentation hooks fired by dstag workers around Eval and
-/// Input delivery. Implementations must tolerate duplicate and out-of-order
-/// calls and must never fail the caller's own work.
+/// Reports one Router turn on its originating Thread, including turns with no human messages.
 pub(open) trait ProgressSink {
-  async fn eval_started(Self, @database.DB, Int64, String, Array[EvalTarget]) -> Unit
-  async fn eval_decided(Self, @database.DB, Int64, String, Array[EvalOutcome]) -> Unit
-  async fn input_failed(Self, @database.DB, Int64, Array[String]) -> Unit
+  async fn update(
+    Self,
+    @database.DB,
+    Int64,
+    String,
+    String,
+    Bool,
+    Array[Receipt],
+  ) -> Unit
 }
 
 ///|
-/// Resolves the presentation target of one Trigger. The Thread follows the
-/// request Trigger, so Worker outcomes land on their originating Thread.
-/// Returns `None` when the Trigger no longer exists.
-pub async fn eval_target(db : @database.DB, trigger : Int64) -> EvalTarget? {
+/// Publishes the Router's activity and ordered human receipts for a single Eval.
+/// Committed decisions survive retries. Internal reports affect activity only.
+pub async fn Eval::report(
+  self : Eval,
+  db : @database.DB,
+  sink : &ProgressSink,
+  agent : String,
+  active~ : Bool,
+) -> Unit {
   let sql =
-    #|SELECT t.meta->>'message_id',th.external_key,t.addressed IS NOT NULL
-    #|FROM triggers t
-    #|LEFT JOIN trigger_threads tt ON tt.trigger_id=coalesce(t.request_trigger_id,t.id) AND tt.is_primary
-    #|LEFT JOIN threads th ON th.id=tt.thread_id
-    #|WHERE t.id=$1
-  guard db.query_opt(sql, params=[trigger]) is Some(row) else { return None }
-  let message : String? = row.get(0)
-  let thread : String? = row.get(1)
-  Some({ message, thread, addressed: row.get(2), })
-}
-
-///|
-/// Maps one Decision kind to the progress state it implies for the decided
-/// Trigger. Human-level ignores and muting carry no state; a Worker-outcome
-/// ignore resolves its request as complete.
-pub fn decision_state(kind : String, human~ : Bool) -> Progress? {
-  match kind {
-    "reply" => Some(Complete)
-    "stop" => Some(Stopped)
-    "unavailable" => Some(Failed)
-    "accept" | "attach" => Some(Working)
-    "ignore" => if human { None } else { Some(Complete) }
-    _ => None
+    #|SELECT th.external_key,CASE WHEN t.is_human THEN t.meta->>'message_id' END,
+    #| d.kind,t.addressed IS NOT NULL
+    #|FROM evals e JOIN threads th ON th.id=e.thread_id
+    #|JOIN eval_triggers et ON et.eval_id=e.id AND et.requeued_at IS NULL
+    #|JOIN triggers t ON t.id=et.trigger_id
+    #|LEFT JOIN decisions d ON d.primary_trigger_id=t.id
+    #|WHERE e.id=$1 AND e.channel_id=$2 ORDER BY t.occurred_at,t.id
+  let rows = db.query_all(sql, params=[self.id, self.channel_id])
+  guard rows is [first, ..] else { return }
+  let receipts : Array[Receipt] = []
+  for row in rows {
+    guard (row.get(1) : String?) is Some(message) else { continue }
+    let progress : Progress? = match (row.get(2) : String?) {
+      Some("reply") => Some(Complete)
+      Some("accept" | "attach") => Some(Forwarded)
+      Some("stop") => Some(Stopped)
+      Some("unavailable") => Some(Failed)
+      Some(_) => if (row.get(3) : Bool) { Some(NoReply) } else { None }
+      None => if active { Some(Processing) } else { None }
+    }
+    receipts.push({ message, addressed: row.get(3), progress, })
   }
+  sink.update(db, self.channel_id, agent, first.get(0), active, receipts)
 }
 
 ///|
-/// The presence dstag currently owes one Channel: the Source thread keys
-/// whose active Eval is still working an addressed Trigger without a
-/// Decision, and the message locators of every human Trigger frozen into
-/// an active Eval.
+/// Lists the active Router Threads and human message locators for a Channel.
 pub(all) struct ActivePresence {
   threads : Array[String]
   messages : Array[String]
@@ -100,20 +87,15 @@ pub async fn active_presence(
     #|FROM threads th
     #|JOIN sources s ON s.id=th.source_id AND s.channel_id=$1
     #|JOIN channels c ON c.id=s.channel_id
-    #|JOIN trigger_threads tt ON tt.thread_id=th.id AND tt.is_primary
-    #|JOIN triggers t ON t.id=tt.trigger_id
-    #|JOIN eval_triggers et ON et.trigger_id=t.id AND et.requeued_at IS NULL
-    #|JOIN evals e ON e.id=et.eval_id AND e.thread_id=th.id AND e.status='active'
-    #|WHERE t.is_human AND t.addressed IS NOT NULL
-    #|AND COALESCE((c.config->>'router_enabled')::boolean,true)
-    #|AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.primary_trigger_id=t.id)
+    #|JOIN evals e ON e.thread_id=th.id AND e.channel_id=s.channel_id AND e.status='active'
+    #|WHERE COALESCE((c.config->>'router_enabled')::boolean,true)
   let messages =
     #|SELECT t.meta->>'message_id'
     #|FROM triggers t
     #|JOIN channels c ON c.id=t.channel_id AND c.id=$1
     #|JOIN eval_triggers et ON et.trigger_id=t.id AND et.requeued_at IS NULL
     #|JOIN evals e ON e.id=et.eval_id AND e.status='active'
-    #|WHERE t.is_human AND COALESCE((c.config->>'router_enabled')::boolean,true)
+    #|WHERE t.is_human AND t.addressed IS NOT NULL AND COALESCE((c.config->>'router_enabled')::boolean,true)
     #|AND t.meta->>'message_id' IS NOT NULL
   {
     threads: db

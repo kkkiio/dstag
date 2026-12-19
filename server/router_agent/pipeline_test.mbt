@@ -19,6 +19,7 @@ async fn run_job(
 priv struct CapturingLLM {
   inner : @faux.FauxLLM
   prompts : Array[String]
+  mut observe : (async () -> Unit)?
 }
 
 ///|
@@ -28,6 +29,9 @@ impl @agent_loop.LLM for CapturingLLM with fn generate(
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
 ) -> @agent_loop.AssistantMessage {
   self.prompts.push(ctx.system_prompt)
+  if self.observe is Some(observe) {
+    observe()
+  }
   self.inner.generate(ctx, sink~)
 }
 
@@ -69,7 +73,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       @source.handler(db, queues=Some(queues)),
     ])
     let prompts : Array[String] = []
-    let llm = CapturingLLM::{ inner: @faux.FauxLLM(), prompts, }
+    let llm = CapturingLLM::{ inner: @faux.FauxLLM(), prompts, observe: None, }
     let accept =
       #|const context = await tools.orchestrator_read({})
       #|if (context.thread[0].text !== "@ds fix the redirect") throw Error("missing trigger")
@@ -114,14 +118,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     let dispatch = @tasks.Worker::new(
       store=queue,
       queue_name=@jobs.worker_queue("devin_cloud"),
-      tasks=[
-        @worker_scheduler.handler(
-          db,
-          queues,
-          { "devin_cloud": agent },
-          progress=Some(@agent_reaction.sink()),
-        ),
-      ],
+      tasks=[@worker_scheduler.handler(db, queues, { "devin_cloud": agent })],
     )
     ignore(@chat.post(db, queue, "a", channel, "ordinary conversation"))
     run_job(ingest, db, @chat.created.name)
@@ -181,7 +178,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     )
     @chat.update_settings(db, "a", channel, { "showProgress": true })
     assert_true(
-      @chat.messages(db, "a", channel) is [{ "progress": "working", .. }, ..],
+      @chat.messages(db, "a", channel) is [{ "progress": "forwarded", .. }, ..],
     )
     assert_true(dispatch.run_once())
     assert_eq(
@@ -199,7 +196,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     )
     run_job(dispatch, db, @jobs.dispatch.name)
     assert_true(
-      @chat.messages(db, "a", channel) is [{ "progress": "working", .. }, ..],
+      @chat.messages(db, "a", channel) is [{ "progress": "forwarded", .. }, ..],
     )
     assert_eq(
       (
@@ -228,7 +225,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       1,
     )
     assert_true(
-      @chat.messages(db, "a", channel) is [{ "progress": "complete", .. }, ..],
+      @chat.messages(db, "a", channel) is [{ "progress": "forwarded", .. }, ..],
     )
     ignore(
       @chat.post(db, queue, "a", channel, "Also check Safari", root=Some(root)),
@@ -238,6 +235,10 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     assert_false(dispatch.run_once())
     @async.sleep(3100)
     run_job(route, db, @jobs.evaluate.name)
+    assert_true(
+      @chat.messages(db, "a", channel, root=Some(root))
+      is [{ "content": "Also check Safari", "reactions": [], .. }, ..],
+    )
     assert_true(dispatch.run_once())
     assert_eq(
       (
@@ -314,6 +315,18 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     assert_true(
       @chat.messages(db, "a", channel) is [{ "progress": "stopped", .. }, ..],
     )
+    assert_true(
+      @chat.messages(db, "a", channel, root=Some(root))
+      is [
+        _,
+        {
+          "content": "@ds stop the redirect work",
+          "reactions": [{ "emoji": "✅", .. }],
+          ..
+        },
+        ..,
+      ],
+    )
     let question = @chat.post(db, queue, "a", channel, "@ds hello")
     run_job(ingest, db, @chat.created.name)
     run_job(route, db, @jobs.evaluate.name)
@@ -323,6 +336,10 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       is [{ "content": "Hello", .. }],
     )
     assert_eq((db.query_one("SELECT count(*) FROM tickets").get(0) : Int64), 1)
+    assert_true(
+      @chat.messages(db, "a", channel, message=Some(question))
+      is [{ "progress": "complete", "reactions": [{ "emoji": "✅", .. }], .. }],
+    )
     for _ in 0..<2 {
       llm.inner.append_responses([@faux.faux_message([@faux.faux_text("done")])])
     }
@@ -347,13 +364,20 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       ),
       @faux.faux_message([@faux.faux_text("done")]),
     ])
+    assert_true(
+      @chat.messages(db, "a", channel)
+      is [
+        { "progress": "failed", "reactions": [{ "emoji": "❌", .. }], .. },
+        ..,
+      ],
+    )
     let investigation = @chat.post(db, queue, "a", channel, "@ds investigate")
     run_job(ingest, db, @chat.created.name)
     run_job(route, db, @jobs.evaluate.name)
     @source.deliver(db)
     run_job(dispatch, db, @jobs.dispatch.name)
     assert_true(
-      @chat.messages(db, "a", channel) is [{ "progress": "failed", .. }, ..],
+      @chat.messages(db, "a", channel) is [{ "progress": "forwarded", .. }, ..],
     )
     assert_eq(
       (
@@ -375,11 +399,36 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       ),
       @faux.faux_message([@faux.faux_text("done")]),
     ])
+    let observed : Array[Json] = []
+    llm.observe = Some(() => {
+      observed.push(
+        @chat.messages(db, "a", channel, message=Some(investigation))[0],
+      )
+    })
     run_job(route, db, @jobs.evaluate.name)
+    llm.observe = None
+    assert_true(
+      observed
+      is [
+        { "activity": "working", "reactions": [{ "emoji": "✅", .. }], .. },
+        ..,
+      ],
+    )
     @source.deliver(db)
     assert_true(
       @chat.messages(db, "a", channel, root=Some(investigation))
       is [{ "content": "DS: Worker could not complete this request.", .. }, _],
+    )
+    assert_true(
+      @chat.messages(db, "a", channel, message=Some(investigation))
+      is [
+        {
+          "progress": "forwarded",
+          "activity": Null,
+          "reactions": [{ "emoji": "✅", .. }],
+          ..
+        },
+      ],
     )
     let other = @chat.post(db, queue, "a", channel, "@ds other question")
     run_job(ingest, db, @chat.created.name)
@@ -427,12 +476,36 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       @chat.messages(db, "a", channel, root=Some(quick))
       is [{ "content": "DS: All clear", .. }, _],
     )
+    let sink = @agent_reaction.sink()
+    let locator = quick.to_string()
+    sink.update(db, channel, "ds", locator, false, [
+      { message: locator, addressed: true, progress: Some(NoReply), },
+    ])
+    assert_true(
+      @chat.messages(db, "a", channel, message=Some(quick))
+      is [{ "progress": "no_reply", "reactions": [{ "emoji": "❌", .. }], .. }],
+    )
+    sink.update(db, channel, "ds", locator, true, [
+      { message: locator, addressed: true, progress: Some(Processing), },
+    ])
+    assert_true(
+      @chat.messages(db, "a", channel, message=Some(quick))
+      is [{ "activity": "working", "reactions": [{ "emoji": "👀", .. }], .. }],
+    )
+    sink.update(db, channel, "ds", locator, false, [
+      { message: locator, addressed: true, progress: Some(Complete), },
+    ])
+    assert_true(
+      @chat.messages(db, "a", channel, message=Some(quick))
+      is [{ "activity": Null, "reactions": [{ "emoji": "✅", .. }], .. }],
+    )
     ignore(
       db.execute(
         "UPDATE dschat_message_progress SET typing=true WHERE message_id=$1",
         params=[root],
       ),
     )
+    ignore(@chat.messages(db, "a", channel))
     ignore(
       db.execute(
         "INSERT INTO dschat_message_reactions(message_id,actor_type,actor_id,emoji) VALUES ($1,'agent','ghost','👀')",
@@ -544,14 +617,7 @@ async test "Router and Worker sessions are mirrored into Channel memory" {
     let dispatch = @tasks.Worker::new(
       store=queue,
       queue_name=@jobs.worker_queue("devin_cloud"),
-      tasks=[
-        @worker_scheduler.handler(
-          db,
-          queues,
-          { "devin_cloud": agent },
-          progress=Some(@agent_reaction.sink()),
-        ),
-      ],
+      tasks=[@worker_scheduler.handler(db, queues, { "devin_cloud": agent })],
     )
     ignore(@chat.post(db, queue, "a", channel, "@ds investigate"))
     run_job(ingest, db, @chat.created.name)

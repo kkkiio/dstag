@@ -102,7 +102,7 @@ pub async fn messages(
     let sql =
       #|SELECT json_build_object('id',m.id::text,'author',COALESCE(u.name,$7::text),
       #| 'root',m.thread_root_id::text,'kind',m.author_type,'content',m.content,'time',m.created_at,
-      #| 'progress',CASE WHEN m.thread_root_id IS NULL AND (c.config->>'show_progress')::boolean THEN p.state END,
+      #| 'progress',CASE WHEN m.thread_root_id IS NULL AND (c.config->>'show_progress')::boolean THEN CASE WHEN p.typing THEN 'working' ELSE p.state END END,
       #| 'activity',CASE WHEN m.thread_root_id IS NULL AND p.typing THEN 'working' END,
       #| 'replies',(SELECT count(*) FROM dschat_messages r
       #|   WHERE r.channel_id=m.channel_id AND r.thread_root_id=m.id AND r.deleted_at IS NULL),
@@ -154,12 +154,12 @@ fn shows_presence(page : Array[Json]) -> Bool {
     if row is { "activity": String(_), .. } {
       return true
     }
-    if row
-      is {
-        "reactions": [{ "emoji": "👀", "agents": [String(_), ..], .. }, ..],
-        ..
-      } {
-      return true
+    if row is { "reactions": Array(reactions), .. } {
+      for reaction in reactions {
+        if reaction is { "emoji": "👀", "agents": [String(_), ..], .. } {
+          return true
+        }
+      }
     }
   }
   false

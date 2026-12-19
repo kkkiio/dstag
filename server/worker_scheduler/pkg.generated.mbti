@@ -4,7 +4,6 @@ package "KKKIIO/dstag/worker_scheduler"
 import {
   "KKKIIO/dstag/attachments",
   "KKKIIO/dstag/jobs",
-  "KKKIIO/dstag/orchestration",
   "KKKIIO/moondark/database",
   "KKKIIO/moondark/files",
   "KKKIIO/moondark/tasks",
@@ -12,7 +11,7 @@ import {
 }
 
 // Values
-pub fn handler(@database.DB, @jobs.Queues, Map[String, &Agent], files? : &@files.FileStore?, progress? : &@orchestration.ProgressSink?) -> @tasks.TaskHandler
+pub fn handler(@database.DB, @jobs.Queues, Map[String, &Agent], files? : &@files.FileStore?) -> @tasks.TaskHandler
 
 // Errors
 pub(all) suberror WorkerStopped {

@@ -1,6 +1,8 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
+  Check,
   CircleCheck,
+  Forward,
   CircleAlert,
   CircleStop,
   Clock,
@@ -19,11 +21,19 @@ import { MessageText } from "./mentions"
 import { Composer } from "./composer"
 
 const progressStates = {
-  working: [Clock, "Working on the request"],
+  working: [Clock, "is processing this turn"],
   complete: [CircleCheck, "finished this turn"],
-  failed: [CircleAlert, "Couldn’t complete the request"],
-  stopped: [CircleStop, "Request stopped"]
+  forwarded: [Forward, "forwarded the request"],
+  failed: [CircleAlert, "couldn’t process the request"],
+  no_reply: [CircleAlert, "didn’t reply"],
+  stopped: [CircleStop, "accepted the stop request"]
 } as const
+
+const receipts = new Map([
+  ["✅", "handled this message"],
+  ["👀", "is processing this message"],
+  ["❌", "couldn’t respond to this message"]
+])
 
 function TypingIndicator() {
   const router = useContext(RouterContext)
@@ -48,7 +58,7 @@ function AgentDetails({ state }: { state: keyof typeof progressStates }) {
       aria-label="Agent details"
     >
       <Icon size={15} aria-hidden="true" />
-      {state === "complete" ? `${router.label} ${label}` : label}
+      {router.label} {label}
     </div>
   )
 }
@@ -142,6 +152,16 @@ function Entry({
 }) {
   const [picker, setPicker] = useState(false)
   const agent = item.kind !== "user"
+  const router = useContext(RouterContext)
+  const receipt = item.reactions.find(
+    (r) => r.agents?.length && receipts.has(r.emoji)
+  )
+  const status = receipt && `${router.label} ${receipts.get(receipt.emoji)}`
+  const reactions = item.reactions.flatMap((r) => {
+    if (!r.agents?.length || !receipts.has(r.emoji)) return [r]
+    const count = r.count - r.agents.length
+    return count > 0 ? [{ ...r, count, agents: [] }] : []
+  })
   return (
     <article className="ds-message">
       <span className={`ds-avatar ${agent ? "ds-agent" : ""}`}>
@@ -166,12 +186,26 @@ function Entry({
               minute: "2-digit"
             })}
           </time>
+          {receipt && (
+            <span
+              role="img"
+              aria-label={status}
+              title={status}
+              className="self-center text-xs"
+            >
+              {receipt.emoji === "✅" ? (
+                <Check className="text-[#007a5a]" size={15} strokeWidth={3} />
+              ) : (
+                receipt.emoji
+              )}
+            </span>
+          )}
         </div>
         {item.content.trim() ? (
           <MessageText text={item.content} members={members} />
         ) : null}
         <MessageAttachments attachments={item.attachments ?? []} />
-        {item.reactions.map((r) => (
+        {reactions.map((r) => (
           <button
             key={r.emoji}
             className="ds-reaction"

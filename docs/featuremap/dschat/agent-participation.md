@@ -1,17 +1,15 @@
 # DS participation
 
-DS/router output appears as a normal conversation participant rather than as an operations console.
+DS participates in a Channel through thread replies. See [Router Agent receipts and typing](agent-progress.md) for message feedback.
 
 ## Sub-features
 
 - `ds-identity` renders DS messages with the DS name/avatar and an `APP` marker.
-- `ds-acknowledgement` replies in the thread when DS accepts a handoff.
+- `ds-acknowledgement` can confirm a handoff in the thread.
 - `ds-completion` replies in the thread when the work reaches a terminal report.
 - `ds-natural-message` renders user-facing Outbox content as ordinary conversation text.
 - `ds-no-operational-surface` keeps approvals, assignments, session status, and audit entries out of chat.
 - `ds-thread-details` optionally exposes only concise natural-language status lines in thread context.
-- `ds-activity-reaction` adds an agent `👀` reaction to the addressed message while the Router is processing it, then swaps it for `✅` on success or `❌` on failure.
-- `ds-activity-typing` shows `DS is typing…` on the Thread while its Eval is active, and clears it once the Router finishes.
 
 ## How to get to it (user POV)
 
@@ -30,9 +28,6 @@ Preconditions:
 - **Completion proof.** When work finishes, a concise DS completion or failure reply appears in the same thread.
 - **Clean proof.** No approval card, assignment state strip, tool transcript, session log, or internal id is rendered as a chat message.
 - **Details proof.** With thread details enabled, concise status lines appear only inside the thread's `Agent details` section.
-- **Receipt proof.** Post an `@ds` request; the original message shows the agent `👀` reaction while processing and then `✅` after a successful reply or delegation.
-- **Failure proof.** When the Router cannot complete a request, the agent reaction changes from `👀` to `❌` instead of leaving a stuck in-progress marker.
-- **Activity proof.** While the Thread's Eval is active, the Thread shows `DS is typing…`; after the reply or failure the indicator disappears.
 
 ## Gotchas
 

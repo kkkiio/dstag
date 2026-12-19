@@ -21,6 +21,10 @@ Feature: Asking DS for help
     And Alice opens the thread for "@ds investigate the failed deployment"
     Then Alice reads a reply from DS in the thread
     And Alice sees no agent details in the thread
+    And Alice sees that DS handled "@ds investigate the failed deployment"
+    When Alice reacts to "@ds investigate the failed deployment" with "✅"
+    Then Alice sees 1 "✅" reaction on "@ds investigate the failed deployment" including her own
+    And Alice sees that DS handled "@ds investigate the failed deployment"
 
   Scenario: Tracking a request from Chat in Tickets
     Given Alice enables Inspect for the Channel

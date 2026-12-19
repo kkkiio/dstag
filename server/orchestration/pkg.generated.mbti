@@ -12,11 +12,7 @@ pub async fn active_presence(@database.DB, Int64) -> ActivePresence
 
 pub async fn begin_eval(@database.DB, Router, policy_version~ : String, thread_id? : Int64?, limit? : Int32) -> Eval?
 
-pub fn decision_state(String, human~ : Bool) -> Progress?
-
 pub async fn ensure_router(@database.DB, Int64) -> Router
-
-pub async fn eval_target(@database.DB, Int64) -> EvalTarget?
 
 pub async fn finish_eval(@database.DB, Router, Int64, failed? : Bool) -> Unit
 
@@ -52,19 +48,7 @@ pub(all) struct Eval {
   policy_version : String
   triggers : Array[Trigger]
 }
-
-pub(all) struct EvalOutcome {
-  target : EvalTarget
-  succeeded : Bool?
-  state : Progress?
-  closed : Bool
-}
-
-pub(all) struct EvalTarget {
-  message : String?
-  thread : String?
-  addressed : Bool
-}
+pub async fn Eval::report(Self, @database.DB, &ProgressSink, String, active~ : Bool) -> Unit
 
 pub(all) struct IntakeResult {
   trigger_id : Int64
@@ -73,10 +57,18 @@ pub(all) struct IntakeResult {
 }
 
 pub(all) enum Progress {
-  Working
+  Processing
   Complete
+  Forwarded
   Failed
   Stopped
+  NoReply
+}
+
+pub(all) struct Receipt {
+  message : String
+  addressed : Bool
+  progress : Progress?
 }
 
 pub(all) enum RouteAction {
@@ -119,7 +111,5 @@ pub fn Trigger::required(Self) -> Bool
 
 // Traits
 pub(open) trait ProgressSink {
-  async fn eval_started(Self, @database.DB, Int64, String, Array[EvalTarget]) -> Unit
-  async fn eval_decided(Self, @database.DB, Int64, String, Array[EvalOutcome]) -> Unit
-  async fn input_failed(Self, @database.DB, Int64, Array[String]) -> Unit
+  async fn update(Self, @database.DB, Int64, String, String, Bool, Array[Receipt]) -> Unit
 }

@@ -137,7 +137,6 @@ pub async fn run(
           queues,
           agents,
           files=Some(files),
-          progress=Some(presence),
         )
         let dispatch_queues : Map[String, Unit] = Map([])
         for name, _ in agents {

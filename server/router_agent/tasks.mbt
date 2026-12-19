@@ -1,76 +1,4 @@
 ///|
-/// Resolves the chat presentation target of every Trigger in one Eval.
-/// Triggers deleted mid-Eval are skipped.
-async fn eval_targets(
-  db : @database.DB,
-  batch : @orchestration.Eval,
-) -> Array[@orchestration.EvalTarget] {
-  let targets : Array[@orchestration.EvalTarget] = []
-  for trigger in batch.triggers {
-    match @orchestration.eval_target(db, trigger.id) {
-      Some(target) => targets.push(target)
-      None => ()
-    }
-  }
-  targets
-}
-
-///|
-/// Reports one Eval's final dispositions to the presentation sink. Verdicts
-/// mirror the recorded Decisions, with an undecided batch under retry
-/// keeping its typing indicator. Skipped when no sink is wired.
-async fn report_eval(
-  db : @database.DB,
-  channel : Int64,
-  batch : @orchestration.Eval,
-  agent : String,
-  failed~ : Bool,
-  last_attempt~ : Bool,
-  cancelled~ : Bool = false,
-  progress~ : &@orchestration.ProgressSink? = None,
-) -> Unit {
-  guard progress is Some(sink) else { return }
-  let decisions : Map[Int64, String] = Map([])
-  for
-    row in db.query_all(
-      "SELECT primary_trigger_id,kind FROM decisions WHERE eval_id=$1",
-      params=[batch.id],
-    ) {
-    let id : Int64 = row.get(0)
-    let kind : String = row.get(1)
-    decisions.set(id, kind)
-  }
-  let outcomes : Array[@orchestration.EvalOutcome] = []
-  for trigger in batch.triggers {
-    guard @orchestration.eval_target(db, trigger.id) is Some(target) else {
-      continue
-    }
-    let kind : String? = decisions.get(trigger.id)
-    let succeeded : Bool? = if cancelled {
-      None
-    } else {
-      match kind {
-        Some("unavailable") => Some(false)
-        Some(_) => Some(true)
-        None => Some(!failed)
-      }
-    }
-    let state : @orchestration.Progress? = match kind {
-      Some(value) =>
-        @orchestration.decision_state(value, human=trigger.is_human)
-      None => None
-    }
-    outcomes.push({
-      target,
-      succeeded,
-      state,
-      closed: !cancelled && (!failed || last_attempt),
-    })
-  }
-  sink.eval_decided(db, channel, agent, outcomes)
-}
-
-///|
 fn attachment_manifest(
   entries : Array[(Int64, @attachments.ImageData)],
 ) -> String {
@@ -236,12 +164,15 @@ async fn evaluate(
     guard @orchestration.begin_eval(db, router, policy_version~) is Some(batch) else {
       return
     }
-    if !batch.triggers.is_empty() && progress is Some(sink) {
-      sink.eval_started(db, channel, identity.handle, eval_targets(db, batch)) catch {
-        _ => ()
+    async fn report(active : Bool) -> Unit {
+      if progress is Some(sink) {
+        batch.report(db, sink, identity.handle, active~) catch {
+          _ => ()
+        }
       }
     }
     if !batch.triggers.is_empty() {
+      report(true)
       let outcome : Result[Unit, Error] = try {
         prompt(
           db,
@@ -268,51 +199,12 @@ async fn evaluate(
         if last_attempt && !cancelled {
           @orchestration.finish_eval(db, router, batch.id, failed=true)
         }
-        if cancelled {
-          @async.protect_from_cancel(() => {
-            report_eval(
-              db,
-              channel,
-              batch,
-              identity.handle,
-              failed=true,
-              last_attempt~,
-              cancelled=true,
-              progress~,
-            ) catch {
-              _ => ()
-            }
-          })
-        } else {
-          report_eval(
-            db,
-            channel,
-            batch,
-            identity.handle,
-            failed=true,
-            last_attempt~,
-            progress~,
-          ) catch {
-            _ => ()
-          }
-        }
+        @async.protect_from_cancel(() => report(false))
         raise e
       }
     }
     @orchestration.finish_eval(db, router, batch.id)
-    if !batch.triggers.is_empty() {
-      report_eval(
-        db,
-        channel,
-        batch,
-        identity.handle,
-        failed=false,
-        last_attempt~,
-        progress~,
-      ) catch {
-        _ => ()
-      }
-    }
+    report(false)
   }
 }
 

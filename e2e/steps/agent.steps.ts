@@ -23,13 +23,11 @@ Then(
   }
 )
 Then("{word} sees no agent details in the thread", (name: string) =>
-  expect(
-    actor(name).thread.getByText("Agent details", { exact: true })
-  ).toHaveCount(0)
+  expect(actor(name).thread.getByLabel("Agent details")).toHaveCount(0)
 )
 Then("{word} sees a completion update in the thread", (name: string) =>
   expect(actor(name).thread.getByLabel("Agent details")).toContainText(
-    /complete|finished|done/i,
+    /finished this turn|forwarded the request/i,
     { timeout: 15000 }
   )
 )
@@ -52,3 +50,14 @@ Then("{word} receives no reply", async (name: string) => {
   }
   await expect(thread.getByRole("article")).toHaveCount(1)
 })
+
+Then(
+  "{word} sees that DS handled {string}",
+  async (name: string, text: string) => {
+    await expect(
+      actor(name)
+        .post(text)
+        .getByRole("img", { name: "DS handled this message" })
+    ).toBeVisible({ timeout: 9000 })
+  }
+)
