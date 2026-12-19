@@ -7,6 +7,7 @@ Channel settings let a user configure channel-scoped DS behavior without leaving
 - `settings-open` opens the settings panel for the active channel.
 - `settings-purpose` edits the shared Channel purpose.
 - `settings-inspect` controls whether Channel members see the Tickets tab.
+- `settings-wiki` lets owners and admins show the read-only Wiki tab to members. It defaults to off even when files exist.
 - `settings-router` enables or disables the DS router for that channel.
 - `settings-prompt` edits the channel-specific router instruction.
 - `settings-agent-details` chooses whether concise agent details appear inside threads.
@@ -16,7 +17,7 @@ Channel settings let a user configure channel-scoped DS behavior without leaving
 ## How to get to it (user POV)
 
 - Open a channel and choose the settings control in the channel header.
-- Edit the Channel purpose or Inspect toggle under General.
+- Edit the Channel purpose, Inspect or Wiki under General.
 - Edit the Channel prompt, router toggle, or progress details under Router.
 - Save or cancel the changes.
 
@@ -29,6 +30,7 @@ Preconditions:
 
 - **Open proof.** Open `#general` and choose the channel settings control. A settings panel for `#general` appears.
 - **Default proof.** The router is enabled, the prompt is empty, and agent details are hidden.
+- **Wiki proof.** Enable Wiki before the first file exists and open the empty index. Hide and show the tab in a Channel with files and confirm the files remain readable.
 - **Purpose proof.** Set a Channel purpose, reload, and confirm another Channel member sees it and can expand long text.
 - **Purpose clearing proof.** Clear the Channel purpose; the saved Channel instruction remains.
 - **Instruction proof.** Set the Channel instruction to `Begin every reply with Ops:` and post a `@ds` request; the DS reply starts with `Ops:`.

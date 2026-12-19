@@ -8,9 +8,7 @@ Given(
   (name: string, channel: string) =>
     maintainedWikiFile(workspace.db, channel, name)
 )
-When("{word} opens Wiki", (name: string) =>
-  actor(name).button("Wiki").click()
-)
+When("{word} opens Wiki", (name: string) => actor(name).button("Wiki").click())
 Then("{word} sees the Wiki tab", (name: string) =>
   expect(actor(name).button("Wiki")).toBeVisible()
 )
@@ -27,9 +25,7 @@ When("{word} opens the Wiki file {string}", (name: string, file: string) =>
   fileButton(name, file).click()
 )
 const panel = (name: string) =>
-  actor(name)
-    .page.getByRole("complementary")
-    .filter({ hasText: "Updated" })
+  actor(name).page.getByRole("complementary").filter({ hasText: "Updated" })
 Then("{word} sees the wiki note {string}", (name: string, text: string) =>
   expect(panel(name).getByText(text)).toBeVisible()
 )
@@ -40,3 +36,17 @@ Then("{word} can only read the Wiki", async (name: string) => {
   await expect(panel(name).getByRole("textbox")).toHaveCount(0)
   await expect(panel(name).getByTitle("Close file")).toBeVisible()
 })
+
+When(
+  /^([A-Za-z]+) turns (on|off) Wiki$/,
+  async (name: string, value: string) => {
+    const toggle = actor(name).page.getByRole("checkbox", { name: /^Wiki/ })
+    await toggle.click()
+    await expect(toggle).toBeChecked({ checked: value === "on" })
+  }
+)
+Then("{word} sees the empty Wiki", (name: string) =>
+  expect(
+    actor(name).page.getByRole("heading", { name: "The index is empty" })
+  ).toBeVisible()
+)

@@ -22,4 +22,6 @@ Use this read-only view for an occasional check or to investigate a problem. Ope
 
 ### Wiki — what do agents understand?
 
-The Wiki tab appears once agents maintain an index for the Channel: a read-only projection of the knowledge the Router distilled while working — setups, decisions, recurring procedures. It is not a human-edited knowledge base; request corrections through Chat and the Router applies them. Open a file to read it rendered as Markdown.
+Open a file in the read-only Wiki to review setups, decisions and procedures that agents learned while working. Ask for corrections in Chat.
+
+The Wiki tab is off by default. Owners and admins can show it to Channel members under **Channel settings → General → Wiki**. Agents continue to maintain and use the Wiki while the tab is hidden.

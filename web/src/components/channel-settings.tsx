@@ -9,7 +9,12 @@ import type { Channel, Viewer } from "@/lib/channel-api"
 export type SettingsPatch = Partial<
   Pick<
     Channel,
-    "purpose" | "routerPrompt" | "inspect" | "routerEnabled" | "showProgress"
+    | "purpose"
+    | "routerPrompt"
+    | "inspect"
+    | "wiki"
+    | "routerEnabled"
+    | "showProgress"
   >
 > & {
   workers?: Record<
@@ -147,6 +152,17 @@ export function ChannelSettings({
           />
           <span>
             Inspect<small>Show the Tickets tab to channel members.</small>
+          </span>
+        </label>
+        <label className="ds-option">
+          <input
+            type="checkbox"
+            checked={channel.wiki}
+            disabled={pending}
+            onChange={(e) => void save({ wiki: e.target.checked })}
+          />
+          <span>
+            Wiki<small>Show the read-only Wiki tab to channel members.</small>
           </span>
         </label>
       </Tabs.Content>
