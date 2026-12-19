@@ -54,6 +54,12 @@ import "./workspace.css"
 
 const LAST_CHANNEL_KEY = "ds:last-channel"
 
+function shareTargetChannel(viewer: Viewer) {
+  const last = localStorage.getItem(LAST_CHANNEL_KEY)
+  const writable = viewer.channels.filter((entry) => entry.role !== "guest")
+  return writable.find((entry) => entry.id === last) ?? writable[0]
+}
+
 function ChannelPurpose({ text }: { text: string }) {
   const [expanded, setExpanded] = useState(false)
   return (
@@ -358,15 +364,14 @@ export function App() {
     if (!viewer) return
     const id = pendingShareId()
     if (!id || shareLoad.current === id) return
-    const last = localStorage.getItem(LAST_CHANNEL_KEY)
-    const target =
-      viewer.channels.find((entry) => entry.id === last) ?? viewer.channels[0]
-    if (!target) return
+    const target = shareTargetChannel(viewer)
+    if (!target) {
+      setShareError("Create or join a writable Channel to share this content.")
+      return
+    }
     shareLoad.current = id
-    let active = true
     void takeShare(id)
       .then((payload) => {
-        if (!active) return
         clearPendingShareId()
         if (!payload) {
           shareLoad.current = ""
@@ -380,16 +385,10 @@ export function App() {
         select(target.id)
       })
       .catch((error) => {
-        if (!active) return
         clearPendingShareId()
         shareLoad.current = ""
         setShareError((error as Error).message)
       })
-    return () => {
-      active = false
-      if (shareLoad.current === id && pendingShareId() === id)
-        shareLoad.current = ""
-    }
   }, [viewer, path])
   if (viewer === undefined)
     return (
