@@ -384,3 +384,30 @@ Then("{word}'s pending share is cleared", async (name: string) => {
     )
     .toBe(0)
 })
+
+When("{word} drafts {string} in the thread", (name: string, text: string) =>
+  actor(name).thread.getByPlaceholder("Reply in thread").fill(text)
+)
+When("{word} expands the thread", (name: string) =>
+  actor(name).button("Expand thread").click()
+)
+When("{word} restores the split view", (name: string) =>
+  actor(name).button("Restore split view").click()
+)
+When("{word} views the conversation on a phone-sized screen", (name: string) =>
+  actor(name).page.setViewportSize({ width: 390, height: 740 })
+)
+Then("{word} sees only the thread conversation", async (name: string) => {
+  await expect(actor(name).composer).toBeHidden()
+  await expect(
+    actor(name).thread.getByPlaceholder("Reply in thread")
+  ).toBeInViewport()
+})
+Then("{word}'s thread draft is {string}", (name: string, text: string) =>
+  expect(actor(name).thread.getByPlaceholder("Reply in thread")).toHaveValue(
+    text
+  )
+)
+When("{word} closes the thread", (name: string) =>
+  actor(name).button("Close thread").click()
+)

@@ -16,6 +16,7 @@ import {
   type Channel
 } from "@/lib/channel-api"
 import { MessageText } from "./mentions"
+import { ThreadPanel } from "./thread-panel"
 import { Composer } from "./composer"
 import type { IncomingShare } from "@/lib/share-target"
 
@@ -166,7 +167,7 @@ function Entry({
         )}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
+        <div className="ds-message-meta">
           <strong className="truncate">{item.author}</strong>
           {agent && <small>APP</small>}
           <time title={new Date(item.time).toLocaleString()}>
@@ -175,6 +176,20 @@ function Entry({
               minute: "2-digit"
             })}
           </time>
+          {(react || open) && (
+            <div className="ds-actions">
+              {react && (
+                <button title="Add reaction" onClick={() => setPicker(!picker)}>
+                  <SmilePlus size={16} />
+                </button>
+              )}
+              {open && (
+                <button title="Open thread" onClick={open}>
+                  <MessageSquare size={16} />
+                </button>
+              )}
+            </div>
+          )}
         </div>
         {item.content.trim() ? (
           <MessageText text={item.content} members={members} />
@@ -214,18 +229,6 @@ function Entry({
               </button>
             ))}
           </div>
-        )}
-      </div>
-      <div className="ds-actions">
-        {react && (
-          <button title="Add reaction" onClick={() => setPicker(!picker)}>
-            <SmilePlus size={16} />
-          </button>
-        )}
-        {open && (
-          <button title="Open thread" onClick={open}>
-            <MessageSquare size={16} />
-          </button>
         )}
       </div>
     </article>
@@ -284,6 +287,14 @@ function Timeline({
       previousHeight.current = 0
     } else if (stick.current) view.scrollTop = view.scrollHeight
   }, [feed.items])
+  useLayoutEffect(() => {
+    const view = viewport.current!
+    const observer = new ResizeObserver(() => {
+      if (stick.current && view.clientHeight) view.scrollTop = view.scrollHeight
+    })
+    observer.observe(view)
+    return () => observer.disconnect()
+  }, [])
   function edit(text: string) {
     setDraft(text)
     if (text) sessionStorage.setItem(key, text)
@@ -415,22 +426,15 @@ function Timeline({
         )}
       </section>
       {parent && (
-        <aside className="ds-panel">
-          <div className="ds-row ds-panel-title">
-            <h2>Thread</h2>
-            <button title="Close thread" onClick={() => setThread("")}>
-              <X size={19} />
-            </button>
-          </div>
+        <ThreadPanel close={() => setThread("")}>
           <Timeline
             key={parent.id}
             root={parent}
             user={user}
             channel={channel}
-
             onChange={feed.refresh}
           />
-        </aside>
+        </ThreadPanel>
       )}
     </>
   )
@@ -502,13 +506,7 @@ export function SearchResults({
         </div>
       </section>
       {root && (
-        <aside className="ds-panel">
-          <div className="ds-row ds-panel-title">
-            <h2>Thread</h2>
-            <button title="Close thread" onClick={() => setRoot(undefined)}>
-              <X size={19} />
-            </button>
-          </div>
+        <ThreadPanel close={() => setRoot(undefined)}>
           <Timeline
             key={root.id}
             root={root}
@@ -516,7 +514,7 @@ export function SearchResults({
             channel={channel}
             onChange={feed.refresh}
           />
-        </aside>
+        </ThreadPanel>
       )}
     </div>
   )

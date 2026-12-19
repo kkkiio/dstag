@@ -5,7 +5,7 @@ Threads let a user move detailed discussion into a side panel, read replies, rep
 ## Sub-features
 
 - `thread-open` opens a thread from a reply count or reply action.
-- `thread-context` shows the root message and channel name.
+- `thread-context` shows the root message.
 - `thread-replies` shows ordinary conversation replies in order.
 - `thread-reply-send` posts a reply to the server.
 - `thread-close` closes the panel.
@@ -15,7 +15,7 @@ Threads let a user move detailed discussion into a side panel, read replies, rep
 ## How to get to it (user POV)
 
 - Choose a reply count under a message.
-- Hover or keyboard-focus a message and choose `Reply in thread`.
+- Choose `Open thread` on a message. Drag the divider or focus it and use the arrow keys. Choose `Expand thread` to use the whole conversation area.
 - Use the reply composer at the bottom of the thread panel.
 - Choose the close button to dismiss the panel.
 
@@ -32,7 +32,7 @@ Preconditions:
 - **Details hidden proof.** With default channel settings, no `Agent details` section appears even after a completed handoff.
 - **Details enabled proof.** Enable `Show concise details in threads`, complete a `@ds` handoff, and open the thread. Only short natural-language status lines appear.
 - **Close proof.** Choose `Close thread`. The panel disappears.
-- **Responsive proof.** At `900x800`, the thread remains readable and the reply composer stays inside the viewport.
+- **Responsive proof.** At `900x800`, resize the thread and reopen it to check the saved split. Expand and restore the conversation. At `390x740`, confirm the thread fills the screen, the reply draft survives, and the back arrow returns to the conversation.
 
 ## Gotchas
 
