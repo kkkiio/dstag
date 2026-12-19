@@ -35,6 +35,10 @@ async fn dschat_migrations() -> Array[@migration.Migration] {
       dir="../migrations/dschat/v0004_attachments",
       dialect=@migration.Dialect::Postgres,
     ),
+    @migration.Migration::load(
+      dir="../migrations/dschat/v0005_message_progress",
+      dialect=@migration.Dialect::Postgres,
+    ),
   ]
 }
 

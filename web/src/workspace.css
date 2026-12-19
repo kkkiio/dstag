@@ -1135,8 +1135,37 @@ form .ds-primary,
   accent-color: var(--pine);
 }
 
-.ds-activity {
+.ds-typing {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 18px 0;
+  font-size: 13px;
   font-style: italic;
+  color: var(--quiet);
+}
+.ds-typing-dots {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  white-space: nowrap;
+  width: 0;
+  animation: ds-typing 2.45s steps(7, end) infinite;
+}
+@keyframes ds-typing {
+  from {
+    width: 0;
+  }
+  to {
+    width: 7ch;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-typing-dots {
+    animation: none;
+    width: 3ch;
+  }
 }
 
 .ds-wiki-content {

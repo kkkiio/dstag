@@ -8,6 +8,8 @@ import {
 }
 
 // Values
+pub async fn active_presence(@database.DB, Int64) -> ActivePresence
+
 pub async fn begin_eval(@database.DB, Router, policy_version~ : String, thread_id? : Int64?, limit? : Int32) -> Eval?
 
 pub async fn ensure_router(@database.DB, Int64) -> Router
@@ -29,6 +31,11 @@ pub(all) suberror OrchestrationError {
 }
 
 // Types and methods
+pub(all) struct ActivePresence {
+  threads : Array[String]
+  messages : Array[String]
+}
+
 pub(all) enum Addressed {
   Direct
   Mention
@@ -41,11 +48,27 @@ pub(all) struct Eval {
   policy_version : String
   triggers : Array[Trigger]
 }
+pub async fn Eval::report(Self, @database.DB, &ProgressSink, String, active~ : Bool) -> Unit
 
 pub(all) struct IntakeResult {
   trigger_id : Int64
   thread_id : Int64
   duplicate : Bool
+}
+
+pub(all) enum Progress {
+  Processing
+  Complete
+  Forwarded
+  Failed
+  Stopped
+  NoReply
+}
+
+pub(all) struct Receipt {
+  message : String
+  addressed : Bool
+  progress : Progress?
 }
 
 pub(all) enum RouteAction {
@@ -87,3 +110,6 @@ pub fn Trigger::required(Self) -> Bool
 // Type aliases
 
 // Traits
+pub(open) trait ProgressSink {
+  async fn update(Self, @database.DB, Int64, String, String, Bool, Array[Receipt]) -> Unit
+}

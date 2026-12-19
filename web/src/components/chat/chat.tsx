@@ -1,6 +1,8 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
+  Check,
   CircleCheck,
+  Forward,
   CircleAlert,
   CircleStop,
   Clock,
@@ -21,23 +23,28 @@ import { Composer } from "./composer"
 import type { IncomingShare } from "@/lib/share-target"
 
 const progressStates = {
-  working: [Clock, "Working on the request"],
+  working: [Clock, "is processing this turn"],
   complete: [CircleCheck, "finished this turn"],
-  failed: [CircleAlert, "Couldn’t complete the request"],
-  stopped: [CircleStop, "Request stopped"]
+  forwarded: [Forward, "forwarded the request"],
+  failed: [CircleAlert, "couldn’t process the request"],
+  no_reply: [CircleAlert, "didn’t reply"],
+  stopped: [CircleStop, "accepted the stop request"]
 } as const
 
-function AgentActivity({ state }: { state: "working" }) {
+const receipts = new Map([
+  ["✅", "handled this message"],
+  ["👀", "is processing this message"],
+  ["❌", "couldn’t respond to this message"]
+])
+
+function TypingIndicator() {
   const router = useContext(RouterContext)
   return (
-    <div
-      className="ds-progress ds-activity"
-      data-state={state}
-      role="status"
-      aria-label="Agent activity"
-    >
-      <Clock size={15} aria-hidden="true" />
-      {`${router.label} is typing…`}
+    <div className="ds-typing" role="status" aria-label="Agent activity">
+      {`${router.label} is typing`}
+      <span className="ds-typing-dots" aria-hidden="true">
+        ......
+      </span>
     </div>
   )
 }
@@ -53,7 +60,7 @@ function AgentDetails({ state }: { state: keyof typeof progressStates }) {
       aria-label="Agent details"
     >
       <Icon size={15} aria-hidden="true" />
-      {state === "complete" ? `${router.label} ${label}` : label}
+      {router.label} {label}
     </div>
   )
 }
@@ -152,6 +159,16 @@ function Entry({
 }) {
   const [picker, setPicker] = useState(false)
   const agent = item.kind !== "user"
+  const router = useContext(RouterContext)
+  const receipt = item.reactions.find(
+    (r) => r.agents?.length && receipts.has(r.emoji)
+  )
+  const status = receipt && `${router.label} ${receipts.get(receipt.emoji)}`
+  const reactions = item.reactions.flatMap((r) => {
+    if (!r.agents?.length || !receipts.has(r.emoji)) return [r]
+    const count = r.count - r.agents.length
+    return count > 0 ? [{ ...r, count, agents: [] }] : []
+  })
   return (
     <article className="ds-message">
       <span className={`ds-avatar ${agent ? "ds-agent" : ""}`}>
@@ -170,6 +187,20 @@ function Entry({
         <div className="ds-message-meta">
           <strong className="truncate">{item.author}</strong>
           {agent && <small>APP</small>}
+          {receipt && (
+            <span
+              role="img"
+              aria-label={status}
+              title={status}
+              className="self-center text-xs"
+            >
+              {receipt.emoji === "✅" ? (
+                <Check className="text-[#007a5a]" size={15} strokeWidth={3} />
+              ) : (
+                receipt.emoji
+              )}
+            </span>
+          )}
           <time title={new Date(item.time).toLocaleString()}>
             {new Date(item.time).toLocaleTimeString([], {
               hour: "numeric",
@@ -195,7 +226,7 @@ function Entry({
           <MessageText text={item.content} members={members} />
         ) : null}
         <MessageAttachments attachments={item.attachments ?? []} />
-        {item.reactions.map((r) => (
+        {reactions.map((r) => (
           <button
             key={r.emoji}
             className="ds-reaction"
@@ -342,7 +373,6 @@ function Timeline({
           {liveRoot ? (
             <div className="ds-root">
               <Entry members={channel.members} item={liveRoot} />
-              {liveRoot.activity && <AgentActivity state={liveRoot.activity} />}
               {channel.showProgress && liveRoot.progress && (
                 <AgentDetails state={liveRoot.progress} />
               )}
@@ -404,12 +434,14 @@ function Timeline({
                         }
                   }
                 />
-                {m.activity && <AgentActivity state={m.activity} />}
               </div>
             )
           })}
         </div>
         {issue && <p role="alert">{issue}</p>}
+        {(liveRoot?.activity ?? rows.some((m) => m.activity)) && (
+          <TypingIndicator />
+        )}
         {!guest && !feed.error && (
           <Composer
             channelId={channel.id}

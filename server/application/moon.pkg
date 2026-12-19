@@ -8,6 +8,7 @@ import {
   "KKKIIO/dstag/worker_scheduler",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/dstag/api",
+  "KKKIIO/dstag/dschat/agent_reaction",
   "KKKIIO/dstag/sources/dschat",
   "KKKIIO/moondark/auth",
   "KKKIIO/moondark/database",

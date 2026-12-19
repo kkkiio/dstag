@@ -85,6 +85,10 @@ pub async fn run(
           key=files_key,
           url_prefix="/api/files",
         )
+        let presence = @agent_reaction.sink()
+        @agent_reaction.sweep(db) catch {
+          _ => ()
+        }
         let (catalog, github, urls) = @workers.configure(
           db,
           agents,
@@ -122,6 +126,7 @@ pub async fn run(
                 identity~,
                 mcp=Some(mcp),
                 files=Some(files),
+                progress=Some(presence),
               ),
             ],
           )

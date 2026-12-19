@@ -1,0 +1,7 @@
+import {
+  "KKKIIO/dstag/orchestration",
+  "KKKIIO/moondark/database",
+  "moonbitlang/core/string",
+}
+
+supported_targets = "native"
