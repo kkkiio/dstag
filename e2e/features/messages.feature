@@ -135,3 +135,17 @@ Feature: Conversations
     Then Alice sees Alice's message "Hi @Alice, ask @ds!"
     And Alice hovers over "@Alice" and sees "Alice" as "Channel member"
     And Alice hovers over "@ds" and sees "DS" as "Channel agent"
+
+  Scenario: Keeping a thread draft while changing the reading layout
+    Given Alice posts "Review the launch plan"
+    When Alice opens the thread for "Review the launch plan"
+    And Alice drafts "What about mobile?" in the thread
+    And Alice expands the thread
+    Then Alice sees only the thread conversation
+    When Alice restores the split view
+    Then Alice sees Alice's message "Review the launch plan"
+    When Alice views the conversation on a phone-sized screen
+    Then Alice sees only the thread conversation
+    And Alice's thread draft is "What about mobile?"
+    When Alice closes the thread
+    Then Alice sees Alice's message "Review the launch plan"

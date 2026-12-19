@@ -574,7 +574,7 @@ export function Composer({
               <ImagePlus className="size-4" />
             </Button>
             {handoff ? (
-              <span className="hidden rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 sm:inline">
+              <span className="ds-handoff hidden rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 sm:inline">
                 {router.label} mentioned
               </span>
             ) : null}
