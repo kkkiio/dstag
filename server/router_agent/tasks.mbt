@@ -235,7 +235,7 @@ async fn evaluate(
 ) -> Unit {
   let settings =
     #|SELECT COALESCE((config->>'router_enabled')::boolean,true),
-    #| COALESCE(config->>'router_prompt',''),md5((config - 'inspect' - 'show_progress' - 'purpose')::text || w.descriptions::text),
+    #| COALESCE(config->>'router_prompt',''),md5((config - 'inspect' - 'wiki' - 'show_progress' - 'purpose')::text || w.descriptions::text),
     #| COALESCE(config->>'purpose',''),w.descriptions,COALESCE(config->'mcp','{}'::jsonb)
     #|FROM channels c JOIN channel_workers w ON w.channel_id=c.id WHERE c.id=$1
   let router = @orchestration.ensure_router(db, channel)

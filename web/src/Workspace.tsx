@@ -417,6 +417,7 @@ export function App() {
       await request(`channels/${channel.id}/settings`, patch)
       await reload()
       if (patch.inspect === false) setTickets(false)
+      if (patch.wiki === false) setShowWiki(false)
       return true
     } catch (error) {
       setIssue((error as Error).message)
@@ -643,30 +644,32 @@ export function App() {
               </div>
               {channel && (
                 <>
-                  <form
-                    className="ds-search"
-                    role="search"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      if (!tickets && filter.trim())
-                        navigate(
-                          `/channels/${channel.id}/search?q=${encodeURIComponent(filter.trim())}`
-                        )
-                    }}
-                  >
-                    <Search size={15} />
-                    <input
-                      type="search"
-                      aria-label={
-                        tickets ? "Filter tickets" : "Search messages"
-                      }
-                      placeholder={
-                        tickets ? "Filter tickets" : "Search messages"
-                      }
-                      value={filter}
-                      onChange={(e) => setFilter(e.target.value)}
-                    />
-                  </form>
+                  {!wiki && (
+                    <form
+                      className="ds-search"
+                      role="search"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        if (!tickets && filter.trim())
+                          navigate(
+                            `/channels/${channel.id}/search?q=${encodeURIComponent(filter.trim())}`
+                          )
+                      }}
+                    >
+                      <Search size={15} />
+                      <input
+                        type="search"
+                        aria-label={
+                          tickets ? "Filter tickets" : "Search messages"
+                        }
+                        placeholder={
+                          tickets ? "Filter tickets" : "Search messages"
+                        }
+                        value={filter}
+                        onChange={(e) => setFilter(e.target.value)}
+                      />
+                    </form>
+                  )}
                   {["owner", "admin"].includes(channel.role) && (
                     <button
                       title="Channel settings"
