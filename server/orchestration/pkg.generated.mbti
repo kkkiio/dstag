@@ -14,7 +14,9 @@ pub async fn begin_eval(@database.DB, Router, policy_version~ : String, thread_i
 
 pub async fn ensure_router(@database.DB, Int64) -> Router
 
-pub async fn finish_eval(@database.DB, Router, Int64, failed? : Bool) -> Unit
+pub async fn finish_eval(@database.DB, Router, Int64, failed? : Bool, on_completed? : async (@database.Transaction) -> Unit) -> Unit
+
+pub async fn handoff_router(@database.Transaction, Router, Int64, String) -> Router
 
 pub async fn ingest(@database.DB, source_id~ : Int64, thread_key~ : String, event_key~ : String, content~ : String, is_human~ : Bool, actor? : String?, addressed? : Addressed?, occurred_at? : String?, meta? : @json.Json, queues? : @jobs.Queues?) -> IntakeResult
 

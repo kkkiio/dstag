@@ -23,7 +23,8 @@ async function freePort() {
 export async function start(
   resources: AsyncDisposableStack,
   mode: "server" | "bdd" | "router" | "cloud",
-  routerName = "ds"
+  routerName = "ds",
+  headed = false
 ) {
   const live = mode === "router" || mode === "cloud"
   const key = process.env.DS_ROUTER_API_KEY || process.env.DEEPSEEK_API_KEY
@@ -107,7 +108,7 @@ export async function start(
     preview: { host: "127.0.0.1", port: 0, proxy: { "/api": target } }
   })
   resources.defer(() => web.close())
-  const browser = await chromium.launch()
+  const browser = await chromium.launch({ headless: !headed })
   resources.defer(() => browser.close())
   return {
     db,

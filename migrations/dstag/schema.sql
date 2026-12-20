@@ -109,7 +109,6 @@ CREATE INDEX IF NOT EXISTS trigger_threads_thread_idx
 CREATE TABLE IF NOT EXISTS agent_sessions (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     channel_id BIGINT NOT NULL REFERENCES channels(id),
-    parent_session_id BIGINT REFERENCES agent_sessions(id),
     alias VARCHAR(255) NOT NULL UNIQUE,
     role VARCHAR(32) NOT NULL
         CHECK (role IN ('router', 'worker', 'watchdog')),
@@ -131,9 +130,6 @@ CREATE INDEX IF NOT EXISTS agent_sessions_channel_role_status_idx
 
 CREATE INDEX IF NOT EXISTS agent_sessions_channel_status_idx
     ON agent_sessions(channel_id, status);
-
-CREATE INDEX IF NOT EXISTS agent_sessions_parent_idx
-    ON agent_sessions(parent_session_id);
 
 CREATE TABLE IF NOT EXISTS evals (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -397,3 +393,21 @@ CREATE TABLE IF NOT EXISTS memory_wiki_files (
 
 CREATE INDEX IF NOT EXISTS memory_wiki_files_channel_idx
     ON memory_wiki_files (channel_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS memory_eval_clocks (
+    channel_id BIGINT PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
+    completed BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS memory_l1_entries (
+    channel_id BIGINT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    log_id BIGINT NOT NULL REFERENCES memory_raw_logs(id) ON DELETE CASCADE,
+    score DOUBLE PRECISION NOT NULL CHECK (score > 0),
+    last_eval_seq BIGINT NOT NULL,
+    keywords TEXT[] NOT NULL,
+    snippet TEXT,
+    PRIMARY KEY (channel_id, log_id)
+);
+
+CREATE INDEX IF NOT EXISTS memory_l1_rank ON memory_l1_entries
+    (channel_id, (ln(score) + last_eval_seq * (ln(2::float8) / 10)) DESC, last_eval_seq DESC, log_id);

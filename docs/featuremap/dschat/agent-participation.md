@@ -17,20 +17,19 @@ DS participates in a Channel through thread replies. See [Router Agent receipts 
 - Open the resulting thread.
 - Read DS replies alongside ordinary user messages.
 
-## Driving it with Playwright
+## Driving it with control-dstag
 
 Preconditions:
 
-- The app is healthy at `http://127.0.0.1:5173/`.
-- The backend can complete a deterministic `@ds` handoff.
+- Start a fresh default run and confirm Alice is in `#general` with `control-dstag doctor --json`.
 
-- **Acknowledgement proof.** Send `@ds please investigate this` and open the thread. DS appears as a normal participant with a concise acknowledgement.
-- **Completion proof.** When work finishes, a concise DS completion or failure reply appears in the same thread.
-- **Clean proof.** No approval card, assignment state strip, tool transcript, session log, or internal id is rendered as a chat message.
-- **Details proof.** With thread details enabled, concise status lines appear only inside the thread's `Agent details` section.
+- **Ordinary conversation.** `control-dstag chat send --text "Build ready"` → `control-dstag chat thread --text "Build ready"` → `control-dstag browser snapshot`. The thread shows Alice's message. Close it with `control-dstag browser click --role button --name 'Close thread'`.
+- **Mention.** `control-dstag agent prompt --text "check the deployment"`. Alice's @ds request appears at the top of the opened thread.
+- **Acknowledgement.** `control-dstag browser wait --thread --text "I'll look into that." --exact`. DS appears as an APP participant.
+- **Result.** `control-dstag browser wait --thread --text 'Reviewed the request: check the deployment' --exact` → `control-dstag browser snapshot`. Both replies appear in the same thread. Progress details are hidden by default.
+- **Persistence.** `control-dstag browser reload` → `control-dstag chat thread --text "@ds check the deployment"` → `control-dstag browser wait --thread --text "Reviewed the request"`. The replies survive reload. Use `control-dstag transcript --json` to find the root ID and read the replies with `transcript --root ID`.
 
 ## Gotchas
 
-- Progress chatter, tool output, and intermediate worker messages are not mirrored into chat.
-- If no user-facing reply exists, the UI must not invent status messages in the main timeline.
-- Operational observability belongs to a future `dstag console`, not dschat.
+- The default reviewer produces predictable replies. Use a live run for questions that need model judgment.
+- Check the acknowledgement and the report separately. A receipt alone proves neither.

@@ -220,3 +220,52 @@ async test "memory_list_sessions and memory_read_logs stay channel-scoped and bo
     assert_true(rejected)
   })
 }
+
+///|
+async test "Router recall follows strong reads, decays by Channel and locates long results" {
+  with_memory_channels((db, alpha, beta) => {
+    let sql =
+      #|INSERT INTO memory_raw_logs(channel_id,session_key,role,content)
+      #|VALUES ($1,'router-2','toolResult',repeat('line ',900)||'migration sentinel') RETURNING id::text
+    let id : String = db.query_one(sql, params=[alpha]).get(0)
+    let accesses = @memory.Accesses::new()
+    let tools = @memory.for_eval(db, alpha, accesses~)
+    let rows = search(tools[0], { "query": "sentinel" })
+    guard rows is [{ "preview": String(fragment), .. }] else {
+      fail("missing hit")
+    }
+    assert_true(fragment.contains("sentinel"))
+    for _ in 0..<6 {
+      ignore(search(tools[0], { "query": "proxy" }))
+    }
+    let args : Json = { "id": id, "before": 1 }
+    let messages = invoke(tools[2], args, "messages")
+    guard messages is [_, { "content": String(body), .. }] else {
+      fail("missing context")
+    }
+    assert_true(body.contains("sentinel"))
+    assert_eq(
+      invoke(@memory.for_eval(db, beta)[2], args, "messages").length(),
+      0,
+    )
+    db.with_transaction(tx => accesses.commit(tx, alpha))
+    let ranked = () => @memory.recent(db, alpha, 2, _ => 1)
+    assert_true(ranked().contains("sentinel"))
+    for _ in 0..<21 {
+      db.with_transaction(tx => @memory.Accesses::new().commit(tx, beta))
+    }
+    let fresh = @memory.Accesses::new()
+    ignore(
+      search(@memory.for_eval(db, alpha, accesses=fresh)[0], {
+        "query": "proxy",
+      }),
+    )
+    db.with_transaction(tx => fresh.commit(tx, alpha))
+    assert_true(ranked().contains("sentinel"))
+    for _ in 0..<20 {
+      db.with_transaction(tx => @memory.Accesses::new().commit(tx, alpha))
+    }
+    db.with_transaction(tx => fresh.commit(tx, alpha))
+    assert_true(ranked().contains("proxy"))
+  })
+}

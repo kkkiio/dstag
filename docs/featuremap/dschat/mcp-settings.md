@@ -19,25 +19,17 @@ Channel settings let a Channel owner or admin connect remote MCP servers that th
 - Choose `Add server`, select a connection, configure repository scope or headers, and save.
 - Use `Edit <server>` to test, change, disable, or remove an existing server.
 
-## Driving it with Playwright
+## Driving it with control-dstag
 
 Preconditions:
 
-- The app is healthy at `http://127.0.0.1:5173/`.
-- The test server exposes an MCP integration or an approved HTTP URL.
-- The signed-in user is an owner or admin of the active Channel.
+- Start a fresh default run and confirm Alice is in `#general` with `control-dstag doctor --json`.
 
-- **Add proof.** In `Channel settings → MCP`, choose `Add server`, fill `Name` with `monitor`, leave `Enable for this Channel` unchecked, and choose `Save server`. The `monitor` server appears with `Edit monitor`.
-- **Disabled proof.** Reopen `MCP` after reloading; `monitor` is visible with `Disabled`.
-- **Remove proof.** Choose `Edit monitor` → `Remove` → `Confirm removal`. The page shows `No servers connected.` when no servers remain.
-- **Enabled proof.** Add or edit a server with `Enable for this Channel` checked; the server shows `Enabled`.
-- **Test proof.** Open the server editor and choose `Test`. The form lists the tools returned by the connection or shows an inline error.
-- **Persistence proof.** Reload the workspace; saved server names, enabled state, and repository scope remain.
+- **Open.** `control-dstag browser click --role button --name 'Open #general settings'` → `control-dstag browser click --role tab --name MCP` → `control-dstag browser click --role button --name "Add server"` → `control-dstag browser snapshot`. The approved status.example.test URL is selected.
+- **Save disabled.** `control-dstag browser fill --role textbox --name Name --exact --value monitor` → `control-dstag browser uncheck --role checkbox --name "Enable for this Channel"` → `control-dstag browser click --role button --name "Save server"` → `control-dstag browser wait --role button --name "Edit monitor"`. The server is listed as Disabled.
+- **Remove.** `control-dstag browser click --role button --name "Edit monitor"` → `control-dstag browser click --role button --name Remove --exact` → `control-dstag browser click --role button --name "Confirm removal"` → `control-dstag browser wait --text "No servers connected."`. The empty state appears.
 
 ## Gotchas
 
-- Only Channel owners and admins can change MCP settings; regular members can ask the Router questions that use enabled tools.
-- Only deployment-approved GitHub installations and HTTP URLs appear in the connection selector.
-- Disabled servers must not be used by the Router.
-- MCP tools are exposed to the Router through codemode; they do not render as separate chat messages or a tool trace.
-- Stored secret header values must not be returned to the browser; header edits must not leak credentials.
+- Only use disposable values for headers. Never include credentials in proof.
+- The sample URL is for settings verification only. Connection tests, GitHub scope and tool discovery require a separately configured test installation.

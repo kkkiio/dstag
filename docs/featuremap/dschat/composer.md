@@ -18,22 +18,18 @@ The composer lets a user write and send channel messages with Slack-like keyboar
 - Type a message and press Enter or choose Send.
 - Choose `@ds` or type it when the user wants DS to act.
 
-## Driving it with Playwright
+## Driving it with control-dstag
 
 Preconditions:
 
-- The app is healthy at `http://127.0.0.1:5173/`.
-- The active channel is `#general`.
+- Start a fresh default run and confirm Alice is in `#general` with `control-dstag doctor --json`.
 
-- **Send plain message.** Fill `Message #general` with `verification plain message` and press Enter. The message appears once and the composer clears.
-- **Multiline.** Use Shift+Enter for a newline and confirm the message is not sent early.
-- **Draft proof.** Type a draft in one channel, switch away, return, and confirm the draft remains.
-- **Insert proof.** Choose the `@ds` button. The handle is inserted at the cursor and the Ask DS state becomes visible.
-- **Plain mention boundary.** Send a message without `@ds`; no agent handoff should occur.
-- **ds handoff.** Send `@ds please investigate this`. The product may open the thread and later show DS as a normal participant, but must not open a dense supervision dashboard.
+- **Draft.** `control-dstag browser fill --placeholder "Message #general" --value "Review pending"` → `control-dstag browser reload` → `control-dstag browser snapshot`. The draft remains in the composer.
+- **Newline.** `control-dstag browser fill --placeholder "Message #general" --value "Line one"` → `control-dstag browser press --key Shift+Enter` → `control-dstag browser press --key X` → `control-dstag browser press --key Enter`. A single post contains both lines. The composer clears.
+- **Send button.** `control-dstag browser fill --placeholder "Message #general" --value "Ready"` → `control-dstag browser click --role button --name Send --exact` → `control-dstag browser wait --text Ready --exact`. The timeline shows the new post.
+- **Mention.** `control-dstag browser click --role button --name "@ds" --exact` → `control-dstag browser snapshot`. The draft includes the DS mention.
+- **Upload.** `control-dstag browser upload --path web/public/icon-192.png` → `control-dstag browser snapshot`. Check the pending attachment before sending.
 
 ## Gotchas
 
-- `@ds` is the target user-facing handle. Do not treat `@router` or `@devin` as handoff handles.
-- Do not add persistent helper copy explaining keyboard behavior or agent routing.
-- Attachment, emoji picker, and mention autocomplete are not required until explicitly requested.
+- Close the thread before targeting Send by name. Use `--thread` to address the reply composer.

@@ -17,23 +17,18 @@ Once DS is present in a thread, ordinary human follow-up replies reach the Route
 - In a thread where people never mentioned `@ds`, reply freely; DS stays silent.
 - If DS paused a noisy discussion, mention `@ds` again to get its attention immediately.
 
-## Driving it with Playwright
+## Driving it with control-dstag
 
 Preconditions:
 
-- The app is healthy at `http://127.0.0.1:5173/`.
-- `DS_ROUTER_API_KEY` is configured with a DeepSeek flash model.
-- The active Channel has the Router enabled.
+- Use `control-dstag launch --mode router` with a dedicated DS_ROUTER_API_KEY. Live prompts can incur charges. Use synthetic data and a fresh run.
 
-- **Follow-up proof.** Post `@ds Search the web for one current source about DeepSeek and reply with its URL.`, wait for DS's reply, then reply in the same thread with a follow-up question and no mention. DS continues the conversation in context.
-- **Silent thread proof.** Post a plain message with no mention and reply to it in the thread. No DS reply appears.
-- **Mute and restore proof.** In a thread DS has muted, post a plain reply and observe silence; then reply with `@ds` and DS responds.
-- **Debounce proof.** Post several rapid follow-ups in an engaged thread; DS answers once, addressing them together.
+- **Start.** `control-dstag agent prompt --text "Reply with just the code name Marigold."` → `control-dstag browser wait --thread --text Marigold --timeout 110000 --exact`. Check the DS reply separately from the request.
+- **Follow up.** `control-dstag chat reply --text "Which flower did you just name? Reply with its first three letters."` → `control-dstag browser snapshot`. Wait for a new DS reply in the same thread and check its first three letters.
+- **Silent thread.** `control-dstag browser click --role button --name "Close thread"` → `control-dstag chat send --text "Coffee break"` → `control-dstag chat thread --text "Coffee break"` → `control-dstag chat reply --text "At two"` → `control-dstag browser snapshot`. Both human posts appear together. Record the observation interval for silence.
+- **Re-engage.** `control-dstag chat reply --text "@ds what time did we agree?"` → `control-dstag browser wait --thread --text APP --timeout 110000`. Read the response and check the agreed time.
 
 ## Gotchas
 
-- Engagement is permanent until mute; there is no time-based expiry.
-- Ignore is a per-message disposition, not thread disengagement; follow-ups still reach the Router.
-- An open Ticket is not required for follow-up routing; direct answers count as presence too.
-- The debounce window exists so rapid consecutive messages are evaluated together, not one reply per message.
-- Do not surface Router internals (evals, decisions, tickets) in the thread view; only the natural DS reply belongs there.
+- Only claim mute coverage if DS actually paused the conversation. An unanswered question alone does not establish mute.
+- For the rapid-reply path, send two different follow-ups back to back and inspect the resulting replies together.

@@ -17,6 +17,7 @@ pub struct PostgresSessionJournal {
 pub async fn PostgresSessionJournal::append(Self, ArrayView[@agent_session.NewSessionEntry]) -> Array[@agent_session.SessionEntry]
 pub fn PostgresSessionJournal::generate_id(Self) -> String
 pub fn PostgresSessionJournal::get_entries(Self) -> ArrayView[@agent_session.SessionEntry]
+pub async fn PostgresSessionJournal::handoff_to(Self, @database.Transaction, Int64, ArrayView[@agent_session.NewSessionEntry]) -> Unit
 pub async fn PostgresSessionJournal::open(@database.DB, Int64) -> Self
 pub impl @agent_session.SessionJournal for PostgresSessionJournal
 

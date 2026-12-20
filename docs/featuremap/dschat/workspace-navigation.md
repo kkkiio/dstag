@@ -16,20 +16,16 @@ Workspace navigation lets a user orient themselves in DS Chat, move between chan
 - Choose a channel in the `Channels` section of the sidebar.
 - Return to another channel by choosing it in the same list.
 
-## Driving it with Playwright
+## Driving it with control-dstag
 
 Preconditions:
 
-- The app is healthy at `http://127.0.0.1:5173/`.
-- The backend workspace has the default channel list.
+- Start a fresh default run and confirm Alice is in `#general` with `control-dstag doctor --json`.
 
-- **Open channel.** Click the channel named `agents` in the `Channels` navigation. The header reads `agents` and the composer placeholder targets `#agents`.
-- **Return channel.** Click `general`. The header and composer target `#general` again.
-- **Shell proof.** The sidebar shows only workspace identity, channels, and the current user.
-- **Placeholder proof.** Workspace rail items, Agents panels, Activity/Tasks/More entries, and non-functional plus buttons are absent.
+- **Identity.** `control-dstag browser snapshot`. Check DS Chat, Alice, the Channels navigation and the `# general` heading.
+- **New Channel.** `control-dstag browser click --role button --name "New channel"` → `control-dstag browser fill --role textbox --name "Channel name" --value planning` → `control-dstag browser click --role button --name "Create channel"` → `control-dstag browser wait --placeholder "Message #planning"`. The composer targets planning.
+- **Switch.** `control-dstag browser click --role button --name general --exact` → `control-dstag browser wait --placeholder "Message #general"` → `control-dstag browser click --role button --name planning --exact`. The active channel and composer change together.
 
 ## Gotchas
 
-- Do not treat an Agents panel or operations dashboard as part of Slack-like navigation.
-- Visible icons are not proof of functionality.
-- Unread state is local until the backend owns read states.
+- Only Channels Alice belongs to are listed. Unread activity needs a second participant. Record that path as skipped if unavailable.

@@ -11,11 +11,13 @@ import {
 // Values
 pub async fn attach(@database.DB, @agent_session.AgentSession, Int64, Int64) -> Unit
 
-pub fn for_eval(@database.DB, Int64) -> Array[@tools.ToolDefinition]
+pub fn for_eval(@database.DB, Int64, accesses? : Accesses) -> Array[@tools.ToolDefinition]
 
 pub async fn log(@database.DB, Int64, String, String, String) -> Unit
 
 pub fn mirror(@database.DB, Int64, String) -> async (@agent_session.AgentSessionEvent) -> Unit
+
+pub async fn recent(@database.DB, Int64, Int32, (String) -> Int32) -> String
 
 pub async fn session_alias(@database.DB, Int64) -> String
 
@@ -26,6 +28,11 @@ pub fn wiki_for_eval(@database.DB, Int64) -> Array[@tools.ToolDefinition]
 // Errors
 
 // Types and methods
+pub struct Accesses {
+  // private fields
+}
+pub async fn Accesses::commit(Self, @database.Transaction, Int64) -> Unit
+pub fn Accesses::new() -> Self
 
 // Type aliases
 

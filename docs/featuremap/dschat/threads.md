@@ -19,24 +19,19 @@ Threads let a user move detailed discussion into a side panel, read replies, rep
 - Use the reply composer at the bottom of the thread panel.
 - Choose the close button to dismiss the panel.
 
-## Driving it with Playwright
+## Driving it with control-dstag
 
 Preconditions:
 
-- The app is healthy at `http://127.0.0.1:5173/`.
-- At least one conversation has replies.
+- Start a fresh default run and confirm Alice is in `#general` with `control-dstag doctor --json`.
 
-- **Open proof.** Choose the reply count. The `Thread` heading, root message, and existing replies appear.
-- **Reply proof.** Fill `Reply…` and press Enter. The reply appears once in the thread and the input clears.
-- **DS participant proof.** In a completed `@ds` handoff, DS acknowledgement and completion messages render as ordinary thread messages with the DS identity.
-- **Details hidden proof.** With default channel settings, no `Agent details` section appears even after a completed handoff.
-- **Details enabled proof.** Enable `Show concise details in threads`, complete a `@ds` handoff, and open the thread. Only short natural-language status lines appear.
-- **Close proof.** Choose `Close thread`. The panel disappears.
-- **Responsive proof.** At `900x800`, resize the thread and reopen it to check the saved split. Expand and restore the conversation. At `390x740`, confirm the thread fills the screen, the reply draft survives, and the back arrow returns to the conversation.
+- **Open.** `control-dstag chat send --text "Release window"` → `control-dstag chat thread --text "Release window"`. The Thread heading and original post appear together.
+- **Reply.** `control-dstag chat reply --text "Friday at noon"` → `control-dstag browser wait --thread --text "Friday at noon" --exact`. The reply appears and the composer clears.
+- **Reopen.** `control-dstag browser click --role button --name "Close thread"` → `control-dstag browser reload` → `control-dstag browser click --role button --name "1 reply"` → `control-dstag browser wait --thread --text "Friday at noon"`. The reply count opens the same conversation after reload.
+- **Expand.** `control-dstag browser viewport --value 900x800` → `control-dstag browser click --role button --name "Expand thread"` → `control-dstag browser click --role button --name "Restore split view"`. The split view returns. Focus the Thread width separator and use arrow keys to resize.
+- **Narrow view.** `control-dstag browser fill --placeholder "Reply in thread" --value "Hold"` → `control-dstag browser viewport --value 390x740` → `control-dstag browser snapshot`. The thread fills the screen and keeps the draft. Use `control-dstag browser click --role button --name 'Close thread'` to return.
 
 ## Gotchas
 
-- The root message appearing in both timeline and thread panel is expected.
-- Do not add ticket, eval, assignment, mandate, source, session, journal, or subscription metadata to the thread surface.
-- Agent details are not a waterfall of tool calls, approvals, or audit events.
-- Follow/unread thread behavior is out of scope unless explicitly requested.
+- The root appears twice in split view. Use `--thread` to scope checks.
+- See [DS participation](agent-participation.md) for assistant replies and [receipts](agent-progress.md) for details.
