@@ -4,13 +4,13 @@
 
 ## Sub-features
 
-| 你看到的提示 | 它表示什么 |
-| --- | --- |
-| 消息时间旁的 👀 | Router Agent 正在处理这条点名它的消息。 |
-| 时间旁的绿色小勾 | DS 已作答、成功转交要求，或处理了停止请求。有文字回复时也保留小勾。 |
-| 时间旁的 ❌ | DS 无法处理这条请求，或没有给出回应。 |
-| 输入框上方的 DS is typing… | DS 正在处理这个对话中的消息，或整理要发回这里的结果。 |
-| Thread 首条消息下的简短状态 | 可选。显示 DS 正在处理、已结束本轮、已转交、已接受停止请求、未能处理或没有回复。 |
+| 标识 | 你看到的提示 | 它表示什么 |
+| --- | --- | --- |
+| `agent-progress-processing` | 消息时间旁的 👀 | Router Agent 正在处理这条点名它的消息。 |
+| `agent-progress-handled` | 时间旁的绿色小勾 | DS 已作答、成功转交要求，或处理了停止请求。有文字回复时也保留小勾。 |
+| `agent-progress-failed` | 时间旁的 ❌ | DS 无法处理这条请求，或没有给出回应。 |
+| `agent-progress-typing` | 输入框上方的 DS is typing… | DS 正在处理这个对话中的消息，或整理要发回这里的结果。 |
+| `agent-progress-details` | Thread 首条消息下的简短状态 | 可选。显示 DS 正在处理、已结束本轮、已转交、已接受停止请求、未能处理或没有回复。 |
 
 ## How to get to it (user POV)
 
@@ -19,21 +19,18 @@
 3. 如果希望这条追问也有独立回执，发「@ds 也检查一下平板」。新的小勾留在这条追问旁，第一条消息的回执保持原样。
 4. 要看简短状态，频道所有者或管理员可在 **Channel settings → Router → Progress details** 选择 **Show concise details in threads**。默认的 **Hidden** 只隐藏简短状态。
 
-## Driving it with Playwright
+## Driving it with control-dstag
 
-在启用 DS 的测试频道里，用可控的慢速答复观察短暂提示。
+Preconditions:
 
-| 场景 | 操作和预期 |
-| --- | --- |
-| 直接回答 | 点名 DS，等文字答复出现。原消息时间旁仍有一个小勾，DS 的回复本身没有勾。 |
-| 成功转交 | 让 DS 转交请求，暂缓返回结果。即使没有确认文字，原消息也出现小勾，输入提示收起。 |
-| 连续追问 | 在同一 Thread 先普通追问，再点名追问。只有点名的追问有独立回执。 |
-| 返回结果 | 让 DS 整理调查结果。对应 Thread 再次显示输入提示。回复发出后提示收起，之前的回执不变。 |
-| 无法处理 | 让 DS 无法受理一次点名请求。确认 👀 被 ❌ 取代，输入提示消失。 |
-| 成员表情 | 给已有小勾的消息手动添加 ✅。成员表情计数为 1，撤回自己的表情后小勾依旧可见。 |
+- 运行 `control-dstag launch`，确认 `#general` 已启用 DS 和 reviewer。
+
+- **开启简短状态.** `control-dstag browser click --role button --name 'Open #general settings'` → `control-dstag browser click --role tab --name Router` → `control-dstag browser check --role radio --name "Show concise details in threads"` → `control-dstag browser click --role button --name 'Back to #general'`. 回到聊天页。
+- **查看回执.** `control-dstag agent prompt --text "check sign-in"` → `control-dstag browser wait --post "@ds check sign-in" --role img --name "DS handled this message"`. 原消息的时间旁出现处理回执。
+- **核对回复.** `control-dstag browser wait --thread --text "Reviewed the request"` → `control-dstag browser snapshot`. 在同一 Thread 中查看 DS 的回复和简短状态。
+- **添加成员表情.** `control-dstag browser click --post "@ds check sign-in" --title "Add reaction"` → `control-dstag browser click --post "@ds check sign-in" --role button --name "✅" --exact` → `control-dstag browser wait --post "@ds check sign-in" --role button --name "✅ 1"`. 成员表情计数为 1，原处理回执仍在。
 
 ## Gotchas
 
-- 转交后即使调查失败，原消息上的小勾仍表示转交成功。请读 DS 发回的结果，或在 Thread 里追问。
-- 频道的输入框上方最多显示一条输入提示。查看特定对话时，打开对应 Thread。
-- 如果 DS 回复得很快，你可能只看到最终回执。
+- 处理回执表示 DS 已处理或转交请求，结果要看 Thread 里的回复。
+- 快速回复时可能看不到输入提示。未观察到的临时状态和失败路径要单独标注。

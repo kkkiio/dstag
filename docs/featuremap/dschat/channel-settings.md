@@ -21,29 +21,20 @@ Channel settings let a user configure channel-scoped DS behavior without leaving
 - Edit the Channel prompt, router toggle, or progress details under Router.
 - Save or cancel the changes.
 
-## Driving it with Playwright
+## Driving it with control-dstag
 
 Preconditions:
 
-- The app is healthy at `http://127.0.0.1:5173/`.
-- `#general` uses default settings before the scenario starts.
+- Start a fresh default run and confirm Alice is in `#general` with `control-dstag doctor --json`.
 
-- **Open proof.** Open `#general` and choose the channel settings control. A settings panel for `#general` appears.
-- **Default proof.** The router is enabled, the prompt is empty, and agent details are hidden.
-- **Wiki proof.** Enable Wiki before the first file exists and open the empty index. Hide and show the tab in a Channel with files and confirm the files remain readable.
-- **Purpose proof.** Set a Channel purpose, reload, and confirm another Channel member sees it and can expand long text.
-- **Purpose clearing proof.** Clear the Channel purpose; the saved Channel instruction remains.
-- **Instruction proof.** Set the Channel instruction to `Begin every reply with Ops:` and post a `@ds` request; the DS reply starts with `Ops:`.
-- **Router proof.** Change the router setting. The control reflects the edited state before save.
-- **Prompt proof.** Edit the channel prompt field. The entered text remains while the panel is open.
-- **Detail proof.** Choose `Show concise details in threads`. The radio selection changes before save.
-- **Save proof.** Choose Save. The panel closes; reopen it and the same values are present.
-- **Cancel proof.** Make another edit and choose Cancel. The edit is discarded.
-- **API proof.** After save, `GET /api/channels/general/settings` returns the same values.
+- **Open.** `control-dstag browser click --role button --name 'Open #general settings'`. The General tab shows the Channel purpose, Inspect and Wiki.
+- **Purpose.** `control-dstag browser click --role button --name "Edit Channel purpose"` → `control-dstag browser fill --role textbox --name "Channel purpose" --value "Release coordination"` → `control-dstag browser click --role button --name "Save Channel purpose"` → `control-dstag browser wait --text "Release coordination"`. The saved purpose appears.
+- **Views.** `control-dstag browser check --role checkbox --name Inspect` → `control-dstag browser check --role checkbox --name Wiki` → `control-dstag browser click --role button --name 'Back to #general'` → `control-dstag browser reload` → `control-dstag browser wait --role button --name Tickets` → `control-dstag browser wait --role button --name Wiki`. Both tabs survive reload.
+- **Cancel a draft.** `control-dstag browser click --role button --name 'Open #general settings'` → `control-dstag browser click --role tab --name Router` → `control-dstag browser click --role button --name "Edit Channel prompt"` → `control-dstag browser fill --role textbox --name "Channel prompt" --value "Draft"` → `control-dstag browser click --role button --name Cancel` → `control-dstag browser wait --role button --name "Edit Channel prompt"`. The editor closes without saving the draft.
+- **Save instructions.** `control-dstag browser click --role button --name "Edit Channel prompt"` → `control-dstag browser fill --role textbox --name "Channel prompt" --value "Start each reply with Hello"` → `control-dstag browser click --role button --name "Save Channel prompt"` → `control-dstag browser wait --text "Start each reply with Hello"`. The instruction is visible in Router.
+- **Routing.** `control-dstag browser uncheck --role checkbox --name "Enable DS router"` → `control-dstag browser check --role radio --name "Show concise details in threads"` → `control-dstag browser reload` → `control-dstag browser click --role tab --name Router` → `control-dstag browser snapshot`. The router is unchecked, the prompt persists and concise details are selected.
 
 ## Gotchas
 
-- Do not turn channel settings into a broad operations dashboard.
-- Keep copy concise; avoid explanations of Trigger/Eval/Ticket internals.
-- Disabling the router must change real server behavior, not only the visible control.
-- Channel purpose and Channel instructions are both delivered to the Router in its system prompt; empty values must not add empty prompt sections.
+- Only owners and admins can change settings. Use fresh runs to test defaults.
+- A disabled Router is a separate setting from hidden progress details.

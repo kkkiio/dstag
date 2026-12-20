@@ -596,3 +596,47 @@ async test "each Worker name dispatches on its own queue" {
     )
   })
 }
+
+///|
+async test "Router handoff rolls back with failed initialization and resumes the same frozen Eval after commit" {
+  with_channel((db, router, source) => {
+    let trigger = request(db, source, "transfer")
+    let work = batch(db, router)
+    let rolled_back : Bool = try {
+      db.with_transaction(tx => {
+        ignore(@orchestration.handoff_router(tx, router, work.id, "note"))
+        raise Failure("initialization failed")
+      })
+      false
+    } catch {
+      Failure("initialization failed") => true
+      err => raise err
+    }
+    assert_true(rolled_back)
+    assert_eq(
+      @orchestration.ensure_router(db, router.channel_id).session_id,
+      router.session_id,
+    )
+    assert_eq(batch(db, router).id, work.id)
+    let replacement = db.with_transaction(tx => {
+      @orchestration.handoff_router(tx, router, work.id, "note")
+    })
+    let resumed = @orchestration.ensure_router(db, router.channel_id)
+    assert_eq(resumed.session_id, replacement.session_id)
+    assert_not_eq(resumed.session_id, router.session_id)
+    assert_eq(batch(db, resumed).id, work.id)
+    ignore(
+      @orchestration.route(
+        db,
+        resumed,
+        eval_id=work.id,
+        trigger_id=trigger.trigger_id,
+        Ignore(reason="handled"),
+      ),
+    )
+    @orchestration.finish_eval(db, resumed, work.id)
+    assert_true(
+      @orchestration.begin_eval(db, resumed, policy_version="v1") is None,
+    )
+  })
+}

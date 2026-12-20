@@ -53,6 +53,7 @@ fn tool(
 pub fn for_eval(
   db : @database.DB,
   channel_id : Int64,
+  accesses? : Accesses,
 ) -> Array[@tools.ToolDefinition] {
   [
     tool(
@@ -91,7 +92,7 @@ pub fn for_eval(
           _ => 10
         }
         let sql =
-          #|SELECT id, session_key, role, left(content, 512) AS preview, created_at
+          #|SELECT id, session_key, role, pdb.snippet(content,'','',64) AS preview, created_at
           #|FROM memory_raw_logs
           #|WHERE channel_id = $1 AND content ||| $2
           #|ORDER BY pdb.score(id) DESC
@@ -101,7 +102,11 @@ pub fn for_eval(
           let id : Int64 = row.get(0)
           let session_key : String = row.get(1)
           let role : String = row.get(2)
-          let preview : String = row.get(3)
+          let fragment : String? = row.get(3)
+          let preview = fragment.unwrap_or("")
+          if accesses is Some(batch) {
+            batch.hit(id, query.to_owned(), preview)
+          }
           let created_at : @time.ZonedDateTime = row.get(4)
           results.push({
             "id": id.to_string(),
@@ -111,7 +116,7 @@ pub fn for_eval(
             "created_at": created_at.to_string(),
           })
         }
-        { "results": results }
+        { "results": results, "returned": results.length() }
       },
     ),
     tool(
@@ -168,11 +173,14 @@ pub fn for_eval(
     ),
     tool(
       "memory_read_logs",
-      "Read ordered messages from one agent session recorded in this Channel's memory. Tool-result text is truncated in this projection.",
+      "Read by log id with optional before/after counts, or page by session_key with limit/offset. Only the stored text is available.",
       [
-        "Read one located session end to end before drawing conclusions about what an earlier agent did.",
+        "Use memory_read_logs by id to read a memory reference. Include nearby messages when context matters.",
       ],
       {
+        "id": { "type": "string" },
+        "before": { "type": "integer", "minimum": 0, "maximum": 10 },
+        "after": { "type": "integer", "minimum": 0, "maximum": 10 },
         "session_key": { "type": "string" },
         "limit": {
           "type": "integer",
@@ -182,8 +190,50 @@ pub fn for_eval(
         },
         "offset": { "type": "integer", "minimum": 0, "default": 0 },
       },
-      ["session_key"],
+      [],
       args => {
+        if args is { "id": String(raw), .. } {
+          let id = @string.parse_int64(raw)
+          let before = match args {
+            { "before": Number(n, ..), .. } => n.to_int().clamp(min=0, max=10)
+            _ => 0
+          }
+          let after = match args {
+            { "after": Number(n, ..), .. } => n.to_int().clamp(min=0, max=10)
+            _ => 0
+          }
+          let sql =
+            #|WITH target AS (SELECT * FROM memory_raw_logs WHERE channel_id=$1 AND id=$2),
+            #|context AS (
+            #| SELECT * FROM target UNION ALL
+            #| (SELECT l.* FROM memory_raw_logs l JOIN target t USING(channel_id,session_key)
+            #| WHERE (l.created_at,l.id)<(t.created_at,t.id) ORDER BY l.created_at DESC,l.id DESC LIMIT $3)
+            #| UNION ALL
+            #| (SELECT l.* FROM memory_raw_logs l JOIN target t USING(channel_id,session_key)
+            #| WHERE (l.created_at,l.id)>(t.created_at,t.id) ORDER BY l.created_at,l.id LIMIT $4))
+            #|SELECT id,role,content,created_at,session_key FROM context ORDER BY created_at,id
+          let messages : Array[Json] = []
+          for row in db.query_all(sql, params=[channel_id, id, before, after]) {
+            let found : Int64 = row.get(0)
+            let role : String = row.get(1)
+            let content : String = row.get(2)
+            let at : @time.ZonedDateTime = row.get(3)
+            let key : String = row.get(4)
+            messages.push({
+              "id": found.to_string(),
+              "session_key": key,
+              "role": role,
+              "content": content,
+              "created_at": at.to_string(),
+              "possibly_truncated": role == "toolResult" &&
+              content.char_length_ge(8192),
+            })
+          }
+          if !messages.is_empty() && accesses is Some(batch) {
+            batch.read(id)
+          }
+          return { "messages": messages }
+        }
         guard args is { "session_key": String(raw_key), .. } else {
           fail("Expected session_key as a string")
         }

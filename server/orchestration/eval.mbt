@@ -213,14 +213,19 @@ async fn lock_eval(
 ///|
 /// Close a frozen batch and record unavailable only for unresolved required events.
 /// Optional conversation can finish without a Decision. Committed actions survive retries.
+/// On success, on_completed runs under the active Eval lock. Its writes commit or roll back with the Eval.
 pub async fn finish_eval(
   db : @database.DB,
   router : Router,
   id : Int64,
   failed~ : Bool = false,
+  on_completed~ : async (@database.Transaction) -> Unit = _ => (),
 ) -> Unit {
   db.with_transaction(tx => {
     lock_eval(tx, router, id)
+    if !failed {
+      on_completed(tx)
+    }
     let missing =
       #|WITH inserted AS (
       #| INSERT INTO decisions(eval_id,primary_trigger_id,thread_id,kind,strength,policy_version,reason)

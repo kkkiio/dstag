@@ -13,6 +13,14 @@ async fn dstag_migrations() -> Array[@migration.Migration] {
       dir="../migrations/dstag/v0003_memory_wiki_files",
       dialect=@migration.Dialect::Postgres,
     ),
+    @migration.Migration::load(
+      dir="../migrations/dstag/v0004_router_memory",
+      dialect=@migration.Dialect::Postgres,
+    ),
+    @migration.Migration::load(
+      dir="../migrations/dstag/v0005_drop_session_parent",
+      dialect=@migration.Dialect::Postgres,
+    ),
   ]
 }
 

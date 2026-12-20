@@ -77,41 +77,8 @@ pub impl @agent_session.SessionJournal for PostgresSessionJournal with fn append
   }
   self.writable = false
   let leaf = self.entries.last().map(e => e.id)
-  let stored : Array[@agent_session.SessionEntry] = []
-  self.db.with_transaction(tx => {
-    ignore(
-      tx.query_one("SELECT id FROM agent_sessions WHERE id = $1 FOR UPDATE", params=[
-        self.session_id,
-      ]),
-    )
-    let last = tx.query_opt(
-      "SELECT entry_id FROM session_entries WHERE session_id = $1 ORDER BY seq DESC LIMIT 1",
-      params=[self.session_id],
-    )
-    let current : String? = match last {
-      Some(row) => Some(row.get(0))
-      None => None
-    }
-    guard current == leaf else {
-      fail("stale journal; reopen before appending")
-    }
-    let mut parent_id = leaf
-    for item in batch {
-      let entry : @agent_session.SessionEntry = {
-        id: item.id,
-        parent_id,
-        timestamp: @env.now(),
-        content: item.content,
-      }
-      ignore(
-        tx.execute(
-          "INSERT INTO session_entries (session_id, entry_id, entry_data) VALUES ($1, $2, $3::text::jsonb)",
-          params=[self.session_id, entry.id, entry.to_json().stringify()],
-        ),
-      )
-      stored.push(entry)
-      parent_id = Some(entry.id)
-    }
+  let stored = self.db.with_transaction(tx => {
+    append_entries(tx, self.session_id, leaf, batch)
   })
   self.entries.append(stored)
   for entry in stored {
@@ -119,4 +86,68 @@ pub impl @agent_session.SessionJournal for PostgresSessionJournal with fn append
   }
   self.writable = true
   stored
+}
+
+///|
+/// Seeds a fresh Journal in the transaction that ended the previous session.
+/// Fails if the locked source changed after its snapshot or the destination already has entries.
+pub async fn PostgresSessionJournal::handoff_to(
+  self : PostgresSessionJournal,
+  tx : @database.Transaction,
+  session_id : Int64,
+  batch : ArrayView[@agent_session.NewSessionEntry],
+) -> Unit {
+  check_leaf(tx, self.session_id, self.entries.last().map(entry => entry.id))
+  ignore(append_entries(tx, session_id, None, batch))
+}
+
+///|
+async fn append_entries(
+  tx : @database.Transaction,
+  session_id : Int64,
+  leaf : String?,
+  batch : ArrayView[@agent_session.NewSessionEntry],
+) -> Array[@agent_session.SessionEntry] {
+  let stored : Array[@agent_session.SessionEntry] = []
+  ignore(
+    tx.query_one("SELECT id FROM agent_sessions WHERE id = $1 FOR UPDATE", params=[
+      session_id,
+    ]),
+  )
+  check_leaf(tx, session_id, leaf)
+  let mut parent_id = leaf
+  for item in batch {
+    let entry : @agent_session.SessionEntry = {
+      id: item.id,
+      parent_id,
+      timestamp: @env.now(),
+      content: item.content,
+    }
+    ignore(
+      tx.execute(
+        "INSERT INTO session_entries (session_id, entry_id, entry_data) VALUES ($1, $2, $3::text::jsonb)",
+        params=[session_id, entry.id, entry.to_json().stringify()],
+      ),
+    )
+    stored.push(entry)
+    parent_id = Some(entry.id)
+  }
+  stored
+}
+
+///|
+async fn check_leaf(
+  tx : @database.Transaction,
+  session_id : Int64,
+  leaf : String?,
+) -> Unit {
+  let last = tx.query_opt(
+    "SELECT entry_id FROM session_entries WHERE session_id = $1 ORDER BY seq DESC LIMIT 1",
+    params=[session_id],
+  )
+  let current : String? = match last {
+    Some(row) => Some(row.get(0))
+    None => None
+  }
+  guard current == leaf else { fail("stale journal; reopen before appending") }
 }

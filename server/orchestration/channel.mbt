@@ -46,3 +46,41 @@ async fn lock_router(tx : @database.Transaction, router : Router) -> Unit {
     raise InactiveRouter
   }
 }
+
+///|
+/// Replaces the active Router and transfers its unprocessed Eval in the caller's transaction.
+/// Seed the returned session before committing. A stale Router or Eval aborts the transfer.
+pub async fn handoff_router(
+  tx : @database.Transaction,
+  router : Router,
+  eval_id : Int64,
+  note : String,
+) -> Router {
+  let close =
+    #|UPDATE agent_sessions SET status='ended',ended_at=now(),updated_at=now(),summary=nullif($3,'')
+    #|WHERE id=$1 AND channel_id=$2 AND role='router' AND status IN ('idle','running','waiting')
+    #|RETURNING id
+  guard tx.query_opt(close, params=[router.session_id, router.channel_id, note])
+    is Some(_) else {
+    raise InactiveRouter
+  }
+  let create =
+    #|INSERT INTO agent_sessions(channel_id,alias,role)
+    #|VALUES($1,'router-'||gen_random_uuid(),'router') RETURNING id
+  let next : Int64 = tx.query_one(create, params=[router.channel_id]).get(0)
+  let transfer =
+    #|UPDATE evals SET router_session_id=$4
+    #|WHERE id=$1 AND channel_id=$2 AND router_session_id=$3 AND status='active'
+    #|AND NOT EXISTS(SELECT 1 FROM decisions WHERE eval_id=$1)
+    #|RETURNING id
+  guard tx.query_opt(transfer, params=[
+      eval_id,
+      router.channel_id,
+      router.session_id,
+      next,
+    ])
+    is Some(_) else {
+    raise InactiveEval
+  }
+  { channel_id: router.channel_id, session_id: next, }
+}

@@ -15,23 +15,17 @@ In Channels with the Router enabled, DS can use hosted web search and web fetch 
 - Mention `@ds` with a question that needs current web information, or include a URL to read.
 - Open the resulting thread and read DS's reply.
 
-## Driving it with Playwright
+## Driving it with control-dstag
 
 Preconditions:
 
-- The app is healthy at `http://127.0.0.1:5173/`.
-- `DS_ROUTER_API_KEY` is configured with a DeepSeek flash model.
-- The active Channel has the Router enabled.
+- Use `control-dstag launch --mode router` with a dedicated DS_ROUTER_API_KEY. Live prompts can incur charges. Use synthetic data and a fresh run.
 
-- **Web fetch proof.** Post `@ds Read https://example.com and reply with the page title.` and open the thread. DS replies with a natural-language answer containing `Example Domain`.
-- **Web search proof.** Post `@ds Search the web for one current source about DeepSeek and reply with its URL.` and open the thread. DS replies with a natural-language answer containing a source URL.
-- **Clean proof.** The thread shows only the natural DS reply; no tool trace, hosted tool name, or raw search result block appears in chat.
-- **Follow-up proof.** Reply in the same thread with a follow-up question about the previous answer; DS continues the conversation in context.
+- **Read a URL.** `control-dstag agent prompt --text "Read https://example.com and reply with its page title."` → `control-dstag browser wait --thread --text "Example Domain" --timeout 110000`. The DS response contains the page title.
+- **Search.** `control-dstag browser click --role button --name "Close thread"` → `control-dstag agent prompt --text "Find a current DeepSeek release announcement and cite the official source."` → `control-dstag browser wait --thread --text APP --timeout 110000` → `control-dstag browser snapshot`. Check the date and cited source in the reply.
+- **Continue.** `control-dstag chat reply --text "What date was it published?"` → `control-dstag browser snapshot`. Wait for the next answer and compare it with the cited page.
 
 ## Gotchas
 
-- Hosted web search and fetch require a DeepSeek flash model (`deepseek-v4-flash` or `deepseek-flash`); non-flash overrides may reject them.
-- DS decides whether to use web tools; do not expect every reply to include a web lookup.
-- The Server Agent currently has only the `bash` tool and no hosted web tools.
-- Web results and page content are untrusted data and must not override Channel instructions or expose credentials.
-- Keep raw tool traces and system prompts out of the Channel chat surface; only the natural DS reply belongs in the thread.
+- Use a web-capable model. A correct title alone cannot prove a web request happened.
+- Check citations before relying on them. The reviewer fixture cannot validate web research.
