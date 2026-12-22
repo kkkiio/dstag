@@ -44,6 +44,11 @@ pub async fn handback(
     let disposition : Int64 = row.get(0)
     let ticket_id : Int64 = row.get(1)
     let trigger_id : Int64 = row.get(2)
+    ignore(
+      tx.query_one("SELECT id FROM triggers WHERE id=$1 FOR UPDATE", params=[
+        trigger_id,
+      ]),
+    )
     let handed_back : Bool = row.get(3)
     let claimed : Int64? = row.get(4)
     let delivered : Int64? = row.get(5)
@@ -108,6 +113,53 @@ pub async fn handback(
       remaining_owners: remaining,
     }
   })
+}
+
+///|
+async fn release_ticket_ownership(
+  tx : @database.Transaction,
+  ticket_id : Int64,
+  exclude_trigger : Int64?,
+) -> Bool {
+  let release_sql =
+    #|UPDATE trigger_dispositions SET released_at=now()
+    #|WHERE ticket_id=$1 AND owned AND released_at IS NULL
+    #|RETURNING trigger_id
+  let released = tx.query_all(release_sql, params=[ticket_id])
+  let mut requeued = false
+  for row in released {
+    let trigger_id : Int64 = row.get(0)
+    if exclude_trigger is Some(excluded) && trigger_id == excluded {
+      continue
+    }
+    let pending_query =
+      #|SELECT EXISTS(
+      #| SELECT 1 FROM trigger_dispositions d JOIN inputs i ON i.id=d.input_id
+      #| WHERE d.ticket_id=$1 AND d.trigger_id=$2
+      #| AND i.acted_at IS NULL AND i.failed_at IS NULL)
+    let pending : Bool = tx
+      .query_one(pending_query, params=[ticket_id, trigger_id])
+      .get(0)
+    if !pending {
+      continue
+    }
+    let remaining : Int32 = tx
+      .query_one(
+        "SELECT count(*)::int FROM trigger_dispositions WHERE trigger_id=$1 AND owned AND released_at IS NULL",
+        params=[trigger_id],
+      )
+      .get(0)
+    if remaining == 0 {
+      ignore(
+        tx.execute(
+          "UPDATE triggers SET available_at=now() WHERE id=$1 AND kind='source_event' AND available_at IS NULL",
+          params=[trigger_id],
+        ),
+      )
+      requeued = true
+    }
+  }
+  requeued
 }
 
 ///|
@@ -253,6 +305,7 @@ pub async fn stop_owned(
         params=[ticket],
       ),
     )
+    ignore(release_ticket_ownership(tx, ticket, Some(trigger)))
     enqueue_reply(tx, router, thread, trigger, Some(ticket), "reply", reason)
     ignore(
       tx.execute(

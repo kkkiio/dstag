@@ -10,6 +10,21 @@ fn snapshot_tool_catalog(tools : Array[@tools.ToolDefinition]) -> String {
 }
 
 ///|
+fn normalize_wall_time(yaml : String) -> String {
+  yaml
+  .split("\n")
+  .map(line => {
+    if line.contains("Wall time") {
+      line.split("Wall time").collect()[0] + "Wall time <elapsed> seconds"
+    } else {
+      line
+    }
+  })
+  .collect()
+  .join("\n")
+}
+
+///|
 async test "router subscription snapshot shows delivery, owned refusal and stop" {
   let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
@@ -161,12 +176,14 @@ async test "router subscription snapshot shows delivery, owned refusal and stop"
     eval_session.prompt([
       { content: [Text(@xml_prompt.eval_context(context_eval))], timestamp: 1, },
     ])
-    let eval_snapshot = @trajectory_snapshot.Snapshot::from_entries(
-      eval_journal.get_entries(),
-      system_prompt=eval_session.system_prompt(),
-      tools=eval_session.tool_definitions(),
-      hosted_tools=eval_session.hosted_tools(),
-    ).to_yaml()
+    let eval_snapshot = normalize_wall_time(
+      @trajectory_snapshot.Snapshot::from_entries(
+        eval_journal.get_entries(),
+        system_prompt=eval_session.system_prompt(),
+        tools=eval_session.tool_definitions(),
+        hosted_tools=eval_session.hosted_tools(),
+      ).to_yaml(),
+    )
     inspect(
       eval_snapshot,
       content=(
@@ -240,7 +257,7 @@ async test "router subscription snapshot shows delivery, owned refusal and stop"
         #|      - router_read({"trigger_id":"3"}) -> ok
         #|    output: |-
         #|      Script completed
-        #|      Wall time 0.1 seconds
+        #|      Wall time <elapsed> seconds
         #|      Output:
         #|
         #|      {"trigger_id":"3","kind":"source_event","text":"支付超时仍复现","owner":null,"handed_back_by":[],"evaluation":"eval","tickets":[{"id":"1","title":"Fix redirect after login","scope":"@ds 登录后一直跳到 /login，请修复","linked":true,"subscriptions":[{"thread":"2","kind":"context"},{"thread":"1","kind":"origin"}],"received":true,"owned":false,"handed_back":false}],"thread":[{"id":"3","text":"支付超时仍复现","actor":"alice"},{"id":"2","text":"支付页面偶发超时","actor":"alice"}]}
@@ -305,12 +322,14 @@ async test "router subscription snapshot shows delivery, owned refusal and stop"
     notice_session.prompt([
       { content: [Text(@xml_prompt.owned_notice(notice))], timestamp: 2, },
     ])
-    let notice_snapshot = @trajectory_snapshot.Snapshot::from_entries(
-      notice_journal.get_entries(),
-      system_prompt=notice_session.system_prompt(),
-      tools=notice_session.tool_definitions(),
-      hosted_tools=notice_session.hosted_tools(),
-    ).to_yaml()
+    let notice_snapshot = normalize_wall_time(
+      @trajectory_snapshot.Snapshot::from_entries(
+        notice_journal.get_entries(),
+        system_prompt=notice_session.system_prompt(),
+        tools=notice_session.tool_definitions(),
+        hosted_tools=notice_session.hosted_tools(),
+      ).to_yaml(),
+    )
     inspect(
       notice_snapshot,
       content=(
@@ -383,7 +402,7 @@ async test "router subscription snapshot shows delivery, owned refusal and stop"
         #|      - router_route({"action":"stop","reason":"先停掉登录跳转这个任务","ticket_id":"1"}) -> ok
         #|    output: |-
         #|      Script completed
-        #|      Wall time 0.1 seconds
+        #|      Wall time <elapsed> seconds
         #|      Output:
         #|
         #|      {"read":{"trigger_id":"4","kind":"source_event","text":"Safari 上也会跳，确认下是不是同一个问题","owner":"1","handed_back_by":[],"evaluation":"owned","tickets":[{"id":"1","title":"Fix redirect after login","scope":"@ds 登录后一直跳到 /login，请修复","linked":true,"subscriptions":[{"thread":"2","kind":"context"},{"thread":"1","kind":"origin"}],"received":true,"owned":true,"handed_back":false}],"thread":[{"id":"4","text":"Safari 上也会跳，确认下是不是同一个问题","actor":"alice"},{"id":"1","text":"@ds 登录后一直跳到 /login，请修复","actor":"alice"}]},"refused":{"decision_id":null,"ticket_id":null,"stopped":false,"allowed_actions":["stop"],"message":"This owned follow-up can only be stopped at the person's request"},"stopped":{"decision_id":"6","ticket_id":"1","stopped":true}}

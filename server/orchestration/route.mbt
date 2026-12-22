@@ -233,6 +233,10 @@ pub async fn route(
             params=[ticket_id],
           ),
         )
+        let requeued = release_ticket_ownership(tx, ticket_id, Some(trigger_id))
+        if requeued && queues is Some(q) {
+          ignore(@jobs.evaluate.enqueue(q.tasks, tx, args=router.channel_id))
+        }
         enqueue_reply(
           tx,
           router,

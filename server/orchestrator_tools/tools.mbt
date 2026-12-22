@@ -437,6 +437,10 @@ pub fn for_worker(
           }
           _ => 20
         }
+        let before : Int64? = match args {
+          { "before": String(value), .. } => Some(@string.parse_int64(value))
+          _ => None
+        }
         let read_query =
           #|SELECT json_build_object(
           #| 'id',i.id::text,'kind',i.kind,
@@ -458,8 +462,11 @@ pub fn for_worker(
           #|LEFT JOIN trigger_threads tt ON tt.trigger_id=i.trigger_id AND tt.is_primary
           #|LEFT JOIN threads th ON th.id=tt.thread_id
           #|WHERE i.ticket_id=$1 AND ($2::bigint IS NULL OR i.id=$2)
+          #|AND ($4::bigint IS NULL OR i.id<$4)
           #|ORDER BY i.id DESC LIMIT $3
-        let rows = db.query_all(read_query, params=[ticket, input_id, limit])
+        let rows = db.query_all(read_query, params=[
+          ticket, input_id, limit, before,
+        ])
         if input_id is Some(_) && rows.is_empty() {
           fail("Unknown Input for this Ticket")
         }
