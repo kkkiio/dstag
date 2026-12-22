@@ -89,6 +89,7 @@ pub async fn ingest(
       #|JOIN tickets k ON k.id=s.ticket_id
       #|WHERE s.thread_id=$1 AND s.dropped_at IS NULL AND k.status='open'
       #|ORDER BY s.ticket_id
+      #|FOR UPDATE OF k
     let subscriptions = tx.query_all(subscription_query, params=[thread_id])
     let mut owned = false
     for subscription in subscriptions {
