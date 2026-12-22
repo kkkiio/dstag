@@ -16,11 +16,19 @@ pub async fn ensure_router(@database.DB, Int64) -> Router
 
 pub async fn finish_eval(@database.DB, Router, Int64, failed? : Bool, on_completed? : async (@database.Transaction) -> Unit) -> Unit
 
+pub async fn finish_notice(@database.DB, Router, Int64) -> Unit
+
+pub async fn handback(@database.DB, assignment_id~ : Int64, input_id~ : Int64, reason~ : String, queues? : @jobs.Queues?) -> HandbackResult
+
 pub async fn handoff_router(@database.Transaction, Router, Int64, String) -> Router
 
 pub async fn ingest(@database.DB, source_id~ : Int64, thread_key~ : String, event_key~ : String, content~ : String, is_human~ : Bool, actor? : String?, addressed? : Addressed?, occurred_at? : String?, meta? : @json.Json, queues? : @jobs.Queues?) -> IntakeResult
 
+pub async fn next_notice(@database.DB, Int64) -> Notice?
+
 pub async fn route(@database.DB, Router, eval_id~ : Int64, trigger_id~ : Int64, RouteAction, worker_name? : String?, evidence? : Array[Int64], queues? : @jobs.Queues?) -> RouteResult
+
+pub async fn stop_owned(@database.DB, Router, policy_version~ : String, notice_id~ : Int64, reason~ : String) -> RouteResult
 
 // Errors
 pub(all) suberror OrchestrationError {
@@ -52,10 +60,30 @@ pub(all) struct Eval {
 }
 pub async fn Eval::report(Self, @database.DB, &ProgressSink, String, active~ : Bool) -> Unit
 
+pub(all) struct HandbackResult {
+  input_id : Int64
+  ticket_id : Int64
+  trigger_id : Int64
+  already : Bool
+  eval_queued : Bool
+  remaining_owners : Int32
+}
+
 pub(all) struct IntakeResult {
   trigger_id : Int64
   thread_id : Int64
   duplicate : Bool
+}
+
+pub(all) struct Notice {
+  id : Int64
+  channel_id : Int64
+  trigger_id : Int64
+  ticket_id : Int64
+  thread_id : Int64
+  actor : String?
+  content : String
+  occurred_at : String
 }
 
 pub(all) enum Progress {

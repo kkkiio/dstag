@@ -11,12 +11,12 @@ impl @agent_loop.LLM for AcceptanceModel with fn generate(_, context, sink~) {
         $|const instructions = \{instructions}
         #|const prefix = instructions.match(/(?:begin|start) (?:every |each |all )?(?:reply|replies|response|responses) with (.+)/i)?.[1] ?? ""
         #|const format = text => [prefix, text].filter(Boolean).join(" ")
-        #|const {kind,text} = await tools.orchestrator_read({})
+        #|const {kind,text} = await tools.router_read({})
         #|if (kind === "source_event") {
         #|  const title = text.replace(/^@\w+\s*/i, "").slice(0,120)
-        #|  await tools.orchestrator_route({action:"accept",title,acknowledgement:format("I'll look into that.")})
+        #|  await tools.router_route({action:"accept",title,acknowledgement:format("I'll look into that.")})
         #|} else {
-        #|  await tools.orchestrator_reply({text:format(text)})
+        #|  await tools.router_reply({text:format(text)})
         #|}
       @faux.faux_message(
         [@faux.faux_tool_call("codemode", { "code": code })],

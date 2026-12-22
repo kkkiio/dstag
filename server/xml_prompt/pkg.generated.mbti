@@ -13,6 +13,8 @@ pub fn element(String, attrs? : Array[XmlAttr], children? : Array[String]) -> St
 
 pub fn eval_context(@orchestration.Eval) -> String
 
+pub fn owned_notice(@orchestration.Notice) -> String
+
 pub fn text_element(String, String, attrs? : Array[XmlAttr]) -> String
 
 pub fn unresolved_followup(Array[String]) -> String

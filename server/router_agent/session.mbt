@@ -3,13 +3,14 @@ let router_routing_prompt : String = (
     #|Routing:
     #|Each Eval contains events from one Thread.
     #|Ordinary discussion can pass silently. For noisy threads use mute. An explicit human request can authorize new work or a stop.
+    #|A human follow-up owned by a Ticket is not in Eval. An ownership notice allows only stop at the person's request.
   ) +
   "\n"
 
 ///|
 let router_delegation_prompt : String = (
     #|Delegation:
-    #|Delegate investigations and implementation to Workers with accept. Use attach for a relevant follow-up within an existing Ticket's scope, including unaddressed human replies on a linked Thread. A subscription supplies context only. Read linked tickets before attaching. Answer simple questions yourself.
+    #|Delegate investigations and implementation to Workers with accept. Use attach for a relevant follow-up within an existing Ticket's scope. A subscription supplies context only. Read linked tickets before attaching. Do not attach a handed-back Trigger back to the Ticket that released it. Answer simple questions yourself.
   ) +
   "\n"
 

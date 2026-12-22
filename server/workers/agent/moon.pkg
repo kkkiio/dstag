@@ -3,6 +3,7 @@ import {
   "KKKIIO/dstag/memory",
   "KKKIIO/dstag/session_journal",
   "KKKIIO/dstag/worker_scheduler",
+  "KKKIIO/dstag/orchestrator_tools",
   "KKKIIO/dstag/workers/environments",
   "KKKIIO/dstag/xml_prompt",
   "KKKIIO/moondark/database",
@@ -18,6 +19,11 @@ supported_targets = "native"
 
 import {
   "moonbitlang/async",
+  "moonbitlang/async/fs",
   "KKKIIO/pi/sdk/providers/faux",
   "KKKIIO/pi/sdk/trajectory_snapshot",
+  "KKKIIO/dstag/channels",
+  "KKKIIO/dstag/orchestration",
+  "KKKIIO/moondark_postgresql/database" @pg,
+  "xziheng/testcontainers/postgres",
 } for "test"

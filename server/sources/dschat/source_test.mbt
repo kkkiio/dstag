@@ -121,7 +121,7 @@ async test "Chat snapshots cross the queue once; Decisions appear as read-only w
           ticket,
         ])
         .get(0) : Int64),
-      1,
+      2,
     )
     for
       text in [

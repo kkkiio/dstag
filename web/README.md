@@ -18,7 +18,7 @@ Start a conversation or reply in its thread. Mention `@ds` to direct a request t
 
 ### Tickets — what are agents doing?
 
-Use this read-only view for an occasional check or to investigate a problem. Open a Ticket to see its original mandate, execution attempts and reports. To request a change, return to Chat. An empty list means no work has been accepted yet.
+Use this read-only view for an occasional check or to investigate a problem. Open a Ticket to see its original mandate, subscribed Threads, Input delivery and read state, execution attempts and reports. To request a change, return to Chat. An empty list means no work has been accepted yet.
 
 ### Wiki — what do agents understand?
 

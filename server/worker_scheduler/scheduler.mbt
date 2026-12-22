@@ -12,6 +12,7 @@ pub struct Turn {
   inputs : Array[Json]
   images : Array[@attachments.ImageData]
   ids : Array[Int64]
+  queues : @jobs.Queues?
 }
 
 ///|
@@ -31,6 +32,7 @@ async fn prepare(
   db : @database.DB,
   ticket : Int64,
   files : &@files.FileStore?,
+  queues : @jobs.Queues,
 ) -> Turn? {
   db.with_transaction(tx => {
     let lookup =
@@ -47,7 +49,13 @@ async fn prepare(
     }
     let assignment : Int64 = row.get(0)
     let pending =
-      #|SELECT i.id,json_build_object('id',i.id::text,'kind',i.kind,'context',i.is_context,
+      #|SELECT i.id,json_build_object(
+      #| 'id',i.id::text,'kind',i.kind,'context',i.is_context,
+      #| 'owned',COALESCE((SELECT d.owned AND d.released_at IS NULL FROM trigger_dispositions d WHERE d.input_id=i.id LIMIT 1),false),
+      #| 'state',CASE WHEN i.failed_at IS NOT NULL THEN 'failed' WHEN i.acted_at IS NOT NULL THEN 'acted' WHEN i.read_at IS NOT NULL THEN 'read' WHEN i.claimed_at IS NOT NULL THEN 'claimed' ELSE 'queued' END,
+      #| 'trigger_id',i.trigger_id::text,
+      #| 'thread_id',(SELECT tt.thread_id::text FROM trigger_threads tt WHERE tt.trigger_id=i.trigger_id AND tt.is_primary LIMIT 1),
+      #| 'content_ref','input:'||i.id,
       #| 'text',COALESCE(tr.content_snapshot,i.note,i.payload::text),
       #| 'attachments',COALESCE((
       #|   SELECT json_agg(json_build_object('id',a.id,'name',a.name,'content_type',a.content_type,'size',a.size) ORDER BY a.created_at,a.id)
@@ -60,6 +68,7 @@ async fn prepare(
       #| ORDER BY i.created_at,i.id LIMIT 1
     let rows = tx.query_all(pending, params=[ticket])
     guard !rows.is_empty() else { return None }
+    let input_id : Int64 = rows[0].get(0)
     let message_id : Int64? = rows[0].get(2)
     let images : Array[@attachments.ImageData] = match files {
       Some(store) =>
@@ -89,6 +98,12 @@ async fn prepare(
         params=[session],
       ),
     )
+    ignore(
+      tx.execute(
+        "UPDATE inputs SET claimed_at=COALESCE(claimed_at,now()),claimed_by_assignment_id=$2 WHERE id=$1",
+        params=[input_id, assignment],
+      ),
+    )
     Some({
       session,
       assignment,
@@ -101,6 +116,7 @@ async fn prepare(
       ids: rows.map(r => r.get(0)),
       inputs: rows.map(r => r.get(1)),
       images,
+      queues: Some(queues),
     })
   })
 }
@@ -129,6 +145,10 @@ async fn finish_turn(
     let outcome =
       #|WITH delivered AS (
       #| UPDATE inputs SET delivered_to_assignment_id=$1,delivered_at=CASE WHEN NOT $4 THEN COALESCE(delivered_at,now()) ELSE delivered_at END,
+      #| claimed_at=COALESCE(claimed_at,now()),claimed_by_assignment_id=COALESCE(claimed_by_assignment_id,$1),
+      #| read_at=CASE WHEN NOT $4 THEN COALESCE(read_at,now()) ELSE read_at END,
+      #| acted_at=CASE WHEN NOT $4 THEN now() ELSE acted_at END,
+      #| outcome=CASE WHEN $4 THEN 'failed' WHEN EXISTS(SELECT 1 FROM trigger_dispositions d WHERE d.input_id=inputs.id AND d.handed_back_at IS NOT NULL) THEN 'handed_back' ELSE 'completed' END,
       #| failed_at=CASE WHEN $4 THEN now() END
       #| WHERE ticket_id=$2 AND id=$3 AND (delivered_at IS NULL OR delivered_to_assignment_id=$1) AND failed_at IS NULL
       #| RETURNING id,trigger_id
@@ -157,6 +177,18 @@ async fn finish_turn(
       ),
     )
     ignore(@jobs.evaluate.enqueue(queues.tasks, tx, args=channel))
+    let pending =
+      #|SELECT EXISTS(SELECT 1 FROM inputs WHERE ticket_id=$1 AND failed_at IS NULL AND delivered_at IS NULL)
+    if (tx.query_one(pending, params=[ticket]).get(0) : Bool) {
+      ignore(
+        @jobs.dispatch.enqueue(
+          queues.tasks,
+          tx,
+          args=ticket,
+          queue_name=@jobs.worker_queue(turn.worker_name),
+        ),
+      )
+    }
   })
 }
 
@@ -208,7 +240,7 @@ pub fn handler(
       queue_name=ctx.task_result.queue_name,
       () => {
         end_stopped(db, ticket)
-        guard prepare(db, ticket, files) is Some(turn) else { return }
+        guard prepare(db, ticket, files, queues) is Some(turn) else { return }
         guard turn.enabled && agents.get(turn.worker_name) is Some(agent) else {
           finish_turn(
             db,

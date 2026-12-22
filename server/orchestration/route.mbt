@@ -181,7 +181,7 @@ pub async fn route(
         let (ticket, assignment) = accept(
           tx, router, decision_id, title, worker_name,
         )
-        delegate(tx, ticket, decision_id)
+        delegate(tx, ticket, decision_id, "origin")
         if acknowledgement is Some(text) {
           enqueue_reply(
             tx,
@@ -203,17 +203,20 @@ pub async fn route(
         let lock =
           #|SELECT id FROM tickets WHERE id=$1 AND channel_id=$2 AND status='open'
           #|AND ($3 OR EXISTS(SELECT 1 FROM thread_subscriptions WHERE thread_id=$4 AND ticket_id=$1 AND dropped_at IS NULL))
+          #|AND NOT EXISTS(SELECT 1 FROM trigger_dispositions d
+          #| WHERE d.trigger_id=$5 AND d.ticket_id=$1 AND d.handed_back_at IS NOT NULL)
           #|FOR UPDATE
         guard tx.query_opt(lock, params=[
             ticket_id,
             router.channel_id,
             explicit,
             thread,
+            trigger_id,
           ])
           is Some(_) else {
           raise InactiveTicket
         }
-        delegate(tx, ticket_id, decision_id)
+        delegate(tx, ticket_id, decision_id, "attached")
         { ..empty, ticket_id: Some(ticket_id), }
       }
       Stop(ticket_id~, reason~) => {

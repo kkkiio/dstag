@@ -23,7 +23,7 @@ async test "router snapshot exposes system prompt, codemode, and hosted tools" {
   let journal = @agent_session.InMemorySessionJournal()
   let requests : Array[Json] = []
   let read : @tools.ToolDefinition = {
-    name: "orchestrator_read",
+    name: "router_read",
     label: "Read",
     description: "Read routing context",
     prompt_guidelines: [],
@@ -60,9 +60,10 @@ async test "router snapshot exposes system prompt, codemode, and hosted tools" {
       #|  Routing:
       #|  Each Eval contains events from one Thread.
       #|  Ordinary discussion can pass silently. For noisy threads use mute. An explicit human request can authorize new work or a stop.
+      #|  A human follow-up owned by a Ticket is not in Eval. An ownership notice allows only stop at the person's request.
       #|
       #|  Delegation:
-      #|  Delegate investigations and implementation to Workers with accept. Use attach for a relevant follow-up within an existing Ticket's scope, including unaddressed human replies on a linked Thread. A subscription supplies context only. Read linked tickets before attaching. Answer simple questions yourself.
+      #|  Delegate investigations and implementation to Workers with accept. Use attach for a relevant follow-up within an existing Ticket's scope. A subscription supplies context only. Read linked tickets before attaching. Do not attach a handed-back Trigger back to the Ticket that released it. Answer simple questions yourself.
       #|
       #|  Replies:
       #|  You receive Worker final text and failures as events. Check the original request, intervening messages and current Ticket before replying. Summarize useful findings, preserve citations and ask for clarification if needed.
@@ -134,7 +135,7 @@ impl @codemode.VmChannel for FollowupVm with fn send(self, data) {
   if data is { "type": "result", .. } {
     self.results += 1
     if self.results == 1 {
-      self.inbox.put(call_frame(2, "orchestrator_reply", self.reply_args))
+      self.inbox.put(call_frame(2, "router_reply", self.reply_args))
     } else if self.results == 2 {
       self.inbox.put({ "type": "done", "ok": true, "writes": "[]" })
     }
@@ -154,7 +155,7 @@ impl @codemode.VmChannel for FollowupVm with fn close(self) {
 ///|
 async fn FollowupVm::new(reply_args : String) -> &@codemode.VmChannel {
   let inbox = @aqueue.Queue(kind=@aqueue.Unbounded)
-  inbox.put(call_frame(1, "orchestrator_read", "{}"))
+  inbox.put(call_frame(1, "router_read", "{}"))
   FollowupVm::{ inbox, reply_args, results: 0, }
 }
 
@@ -196,7 +197,7 @@ async test "router snapshot continues a thread follow-up after its own direct an
   let journal = @agent_session.InMemorySessionJournal()
   let replies : Array[Json] = []
   let read : @tools.ToolDefinition = {
-    name: "orchestrator_read",
+    name: "router_read",
     label: "Read",
     description: "Read routing context",
     prompt_guidelines: [],
@@ -228,7 +229,7 @@ async test "router snapshot continues a thread follow-up after its own direct an
     },
   }
   let reply : @tools.ToolDefinition = {
-    name: "orchestrator_reply",
+    name: "router_reply",
     label: "Reply",
     description: "Reply in the source conversation",
     prompt_guidelines: [],
@@ -244,11 +245,11 @@ async test "router snapshot continues a thread follow-up after its own direct an
   }
   let llm = @faux.FauxLLM()
   let answer =
-    #|const context = await tools.orchestrator_read({})
-    #|await tools.orchestrator_reply({trigger_id: context.trigger_id, text: "CUA 在 dsh 里是内置能力"})
+    #|const context = await tools.router_read({})
+    #|await tools.router_reply({trigger_id: context.trigger_id, text: "CUA 在 dsh 里是内置能力"})
   let diagram =
-    #|const context = await tools.orchestrator_read({})
-    #|await tools.orchestrator_reply({trigger_id: context.trigger_id, text: "线框图如下"})
+    #|const context = await tools.router_read({})
+    #|await tools.router_reply({trigger_id: context.trigger_id, text: "线框图如下"})
   llm.set_responses([
     @faux.faux_message(
       [@faux.faux_tool_call("codemode", { "code": answer }, id="vm-1")],
@@ -321,13 +322,13 @@ async test "router snapshot continues a thread follow-up after its own direct an
       #|  - assistant:
       #|      - tool_call: codemode
       #|        code: |-
-      #|          const context = await tools.orchestrator_read({})
-      #|          await tools.orchestrator_reply({trigger_id: context.trigger_id, text: "CUA 在 dsh 里是内置能力"})
+      #|          const context = await tools.router_read({})
+      #|          await tools.router_reply({trigger_id: context.trigger_id, text: "CUA 在 dsh 里是内置能力"})
       #|
       #|  - tool_result: codemode
       #|    calls:
-      #|      - orchestrator_read({}) -> ok
-      #|      - orchestrator_reply({"trigger_id":"1","text":"CUA 在 dsh 里是内置能力"}) -> ok
+      #|      - router_read({}) -> ok
+      #|      - router_reply({"trigger_id":"1","text":"CUA 在 dsh 里是内置能力"}) -> ok
       #|    output: |
       #|      Script completed
       #|      Wall time 0.0 seconds
@@ -348,13 +349,13 @@ async test "router snapshot continues a thread follow-up after its own direct an
       #|  - assistant:
       #|      - tool_call: codemode
       #|        code: |-
-      #|          const context = await tools.orchestrator_read({})
-      #|          await tools.orchestrator_reply({trigger_id: context.trigger_id, text: "线框图如下"})
+      #|          const context = await tools.router_read({})
+      #|          await tools.router_reply({trigger_id: context.trigger_id, text: "线框图如下"})
       #|
       #|  - tool_result: codemode
       #|    calls:
-      #|      - orchestrator_read({}) -> ok
-      #|      - orchestrator_reply({"trigger_id":"3","text":"线框图如下"}) -> ok
+      #|      - router_read({}) -> ok
+      #|      - router_reply({"trigger_id":"3","text":"线框图如下"}) -> ok
       #|    output: |
       #|      Script completed
       #|      Wall time 0.0 seconds

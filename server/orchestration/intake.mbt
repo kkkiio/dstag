@@ -84,14 +84,71 @@ pub async fn ingest(
         params=[trigger_id, thread_id],
       ),
     )
+    let subscription_query =
+      #|SELECT s.ticket_id,s.kind FROM thread_subscriptions s
+      #|JOIN tickets k ON k.id=s.ticket_id
+      #|WHERE s.thread_id=$1 AND s.dropped_at IS NULL AND k.status='open'
+      #|ORDER BY s.ticket_id
+    let subscriptions = tx.query_all(subscription_query, params=[thread_id])
+    let mut owned = false
+    for subscription in subscriptions {
+      let ticket : Int64 = subscription.get(0)
+      let subscription_kind : String = subscription.get(1)
+      let is_context = subscription_kind == "context"
+      let is_owned = is_human && !is_context
+      if is_owned {
+        owned = true
+      }
+      let input_insert =
+        #|INSERT INTO inputs(ticket_id,decision_id,kind,trigger_id,is_human,is_context)
+        #|VALUES($1,NULL,'trigger',$2,$3,$4)
+        #|ON CONFLICT(ticket_id,trigger_id) WHERE trigger_id IS NOT NULL
+        #|DO UPDATE SET is_context=inputs.is_context
+        #|RETURNING id
+      let input : Int64 = tx
+        .query_one(input_insert, params=[
+          ticket, trigger_id, is_human, is_context,
+        ])
+        .get(0)
+      let disposition_insert =
+        #|INSERT INTO trigger_dispositions(trigger_id,ticket_id,subscription_kind,input_id,owned)
+        #|VALUES($1,$2,$3,$4,$5)
+        #|ON CONFLICT(trigger_id,ticket_id) DO UPDATE
+        #|SET input_id=EXCLUDED.input_id,owned=EXCLUDED.owned
+      ignore(
+        tx.execute(disposition_insert, params=[
+          trigger_id, ticket, subscription_kind, input, is_owned,
+        ]),
+      )
+      if is_owned {
+        let notice =
+          #|INSERT INTO router_notices(channel_id,trigger_id,ticket_id)
+          #|SELECT channel_id,$1,$2 FROM triggers WHERE id=$1
+          #|ON CONFLICT(trigger_id,ticket_id) DO NOTHING
+          #|RETURNING id
+        ignore(tx.execute(notice, params=[trigger_id, ticket]))
+      }
+      if queues is Some(q) {
+        let queue_name = match
+          tx.query_opt(
+            "SELECT worker_name FROM assignments WHERE ticket_id=$1 AND state IN ('pending','running') ORDER BY id DESC LIMIT 1",
+            params=[ticket],
+          ) {
+          Some(row) => @jobs.worker_queue(row.get(0))
+          None => @jobs.worker_fallback_queue
+        }
+        ignore(@jobs.dispatch.enqueue(q.tasks, tx, args=ticket, queue_name~))
+      }
+    }
     let explicit = is_human && addressed is Some(_)
     let schedule =
       #|WITH target AS (
       #| SELECT t.id,t.channel_id,
-      #| CASE WHEN $3 THEN clock_timestamp()
+      #| CASE WHEN $4 THEN NULL
+      #| WHEN $3 THEN clock_timestamp()
       #| WHEN th.muted_until > now() THEN NULL
-      #| WHEN EXISTS (SELECT 1 FROM thread_subscriptions sub JOIN tickets k ON k.id=sub.ticket_id
-      #|   WHERE sub.thread_id=th.id AND sub.dropped_at IS NULL AND k.status='open')
+      #| WHEN EXISTS (SELECT 1 FROM thread_subscriptions sub
+      #|   WHERE sub.thread_id=th.id AND sub.dropped_at IS NULL)
       #| OR EXISTS (SELECT 1 FROM trigger_threads tt JOIN triggers prev ON prev.id=tt.trigger_id
       #|   WHERE tt.thread_id=th.id AND prev.id<>t.id AND prev.addressed IS NOT NULL AND prev.is_human)
       #| THEN coalesce((
@@ -114,7 +171,7 @@ pub async fn ingest(
         ]),
       )
     }
-    if tx.query_opt(schedule, params=[trigger_id, thread_id, explicit])
+    if tx.query_opt(schedule, params=[trigger_id, thread_id, explicit, owned])
       is Some(wake) &&
       queues is Some(q) {
       let channel : Int64 = wake.get(0)
@@ -130,6 +187,13 @@ pub async fn ingest(
           ),
         )
       }
+    } else if owned && queues is Some(q) {
+      let channel : Int64 = tx
+        .query_one("SELECT channel_id FROM triggers WHERE id=$1", params=[
+          trigger_id,
+        ])
+        .get(0)
+      ignore(@jobs.evaluate.enqueue(q.tasks, tx, args=channel))
     }
     { trigger_id, thread_id, duplicate: false, }
   })

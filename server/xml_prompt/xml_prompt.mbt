@@ -110,6 +110,11 @@ fn input_element(input : Json) -> String {
   optional_attr(attrs, fields, "id", "id")
   optional_attr(attrs, fields, "kind", "kind")
   optional_attr(attrs, fields, "context", "context")
+  optional_attr(attrs, fields, "owned", "owned")
+  optional_attr(attrs, fields, "state", "state")
+  optional_attr(attrs, fields, "trigger_id", "trigger")
+  optional_attr(attrs, fields, "thread_id", "thread")
+  optional_attr(attrs, fields, "content_ref", "ref")
   let text = match fields.get("text") {
     Some(String(value)) => value
     Some(value) => value.stringify()
@@ -300,4 +305,31 @@ pub fn worker_task_prompt(
     children.push(inputs_element(inputs))
   }
   element("worker_task", attrs~, children~)
+}
+
+///|
+/// Renders one ownership notice as pseudo-XML for a Router turn.
+///
+/// - `notice`: the owned follow-up notice and its owning Ticket.
+/// - Returns: prompt text stating that the Trigger belongs to the Ticket and
+///   cannot be routed elsewhere; only stopping at the person's request is allowed.
+pub fn owned_notice(notice : @orchestration.Notice) -> String {
+  let attrs : Array[XmlAttr] = [
+    attr("notice", notice.id.to_string()),
+    attr("trigger", notice.trigger_id.to_string()),
+    attr("ticket", notice.ticket_id.to_string()),
+    attr("thread", notice.thread_id.to_string()),
+    attr("time", notice.occurred_at),
+  ]
+  let children : Array[String] = [
+    text_element(
+      "instruction",
+      "This human follow-up is owned by Ticket \{notice.ticket_id}. Do not route it elsewhere. You may only stop the Ticket when the person explicitly asks to stop the work.",
+    ),
+  ]
+  if notice.actor is Some(actor) {
+    children.push(text_element("actor", actor))
+  }
+  children.push(text_element("message", notice.content))
+  element("owned_followup", attrs~, children~)
 }

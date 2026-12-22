@@ -1,17 +1,18 @@
 ///|
-priv struct Sandbox(@json_process.Child)
+/// Node sandbox channel used by Router codemode execution.
+pub(all) struct Sandbox(@json_process.Child)
 
 ///|
-impl @codemode.VmChannel for Sandbox with fn send(self, data) {
+pub impl @codemode.VmChannel for Sandbox with fn send(self, data) {
   self.0.send(data)
 }
 
 ///|
-impl @codemode.VmChannel for Sandbox with fn recv(self) {
+pub impl @codemode.VmChannel for Sandbox with fn recv(self) {
   self.0.recv()
 }
 
 ///|
-impl @codemode.VmChannel for Sandbox with fn close(self) {
+pub impl @codemode.VmChannel for Sandbox with fn close(self) {
   self.0.close()
 }
