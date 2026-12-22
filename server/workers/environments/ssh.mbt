@@ -1,22 +1,11 @@
 ///|
-#derive(FromJson)
-priv struct Environment {
-  host : String
-  port : Int32
-  username : String
-  private_key_file : String
-  known_hosts_file : String
-  cwd : String
-}
-
-///|
 fn quote(s : String) -> String {
   "'" + s.replace_all(old="'", new="'\\''") + "'"
 }
 
 ///|
-async fn Environment::execute(
-  self : Environment,
+async fn execute_ssh(
+  self : SshEnvironment,
   p : @bash_tool.BashExecParams,
   token : String?,
 ) -> Int32 {

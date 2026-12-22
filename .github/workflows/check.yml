@@ -24,6 +24,13 @@ jobs:
           pnpm --dir e2e exec playwright install chromium
           curl -fsSL --retry 3 https://cli.moonbitlang.com/install/unix.sh | bash -s "$(cat .moon-version)"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Reject white-box tests
+        run: |
+          files=$(find server web e2e -name '*_wbtest.mbt' -not -path 'server/_build/*' -not -path 'server/.mooncakes/*' -not -path 'server/.pi/*' -not -path '*/node_modules/*')
+          if [ -n "$files" ]; then
+            printf 'White-box test files are not allowed:\n%s\n' "$files" >&2
+            exit 1
+          fi
       - name: Test native server
         working-directory: server
         run: |

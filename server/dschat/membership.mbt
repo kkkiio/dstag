@@ -49,7 +49,7 @@ pub async fn list_channels(
     #|SELECT json_build_object('id',c.id::text,'name',c.name,'role',m.role,
     #|  'workers',COALESCE((SELECT json_agg(json_build_object('name',g.worker_name,
     #|    'assigned',g.assigned,'editable',g.editable,
-    #|    'type',g.snapshot->>'type','model',g.snapshot->>'model','thinking',g.snapshot->>'thinking',
+    #|    'model',g.snapshot->>'model','thinking',g.snapshot->>'thinking',
     #|    'environment',g.snapshot->>'environment','transport',g.snapshot->>'transport',
     #|    'github',CASE WHEN g.snapshot ? 'github' THEN json_build_object('owner',g.snapshot#>>'{github,owner}',
     #|      'repositories',g.snapshot#>'{github,grant,repositories}','permissions',g.snapshot#>'{github,grant,permissions}') END,'description',g.description,'enabled',g.enabled) ORDER BY g.worker_name)

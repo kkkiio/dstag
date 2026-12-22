@@ -35,9 +35,26 @@ Copy [workers.example.yaml](../deploy/workers.example.yaml) and keep the workers
 - `workspace_admin` (default) requires both a workspace admin listed in `DS_WORKSPACE_ADMINS` and an owner or admin role in that Channel. Use this for privileged workers such as SSH agents.
 - `channel_admin` lets any Channel owner or admin configure the worker. Choose this only when every Channel may use the worker’s credentials, repository access and billing account.
 
-- `server_agent` uses an SSH environment. Mount the SSH key and known hosts file at the configured paths. Supply the model key through the variable named by `api_key_env`.
-- `devin_cloud` uses a [Devin account](../server/workers/devin_cloud/README.md).
-- GitHub access is optional. Mount the App private key on the server and specify repositories and permissions per worker.
+Each worker definition omits `type` and always runs dstag's built-in agent loop. It selects an execution environment by name from `environments`, and sets `model` (`opencode-go/glm-5.3` or `opencode/glm-5.3`), `thinking` (`low`, `high` or `max`), and the environment variable named by `api_key_env` for the model credential.
+
+- `ssh` environments run bash on an existing SSH host. Mount the SSH key and known hosts file at the configured paths.
+- `local` environments run bash directly on the dstag server host in `cwd`, as the server process user. Anyone who can configure or use a local worker has that user's shell access; prefer `workspace_admin` and trusted deployments only.
+
+GitHub access is optional. Mount the App private key on the server and specify repositories and permissions per worker.
+
+```yaml
+environments:
+  local:
+    type: local
+    cwd: /workspace
+workers:
+  local-agent:
+    configurable_by: workspace_admin
+    environment: local
+    model: opencode-go/glm-5.3
+    thinking: high
+    api_key_env: OPENCODE_API_KEY
+```
 
 For Compose, set `DS_WORKERS_FILE` to the YAML file on the host and add any required credential mounts to the server service. For Helm, set `server.workersConfigMap` to a ConfigMap containing `workers.yaml`. Each `server.workerSecrets` entry specifies a Secret `name` and a `mountPath`.
 

@@ -7,7 +7,7 @@ let worker_system_prompt : String =
 ///|
 priv struct Worker {
   db : @database.DB
-  env : Environment
+  env : @environments.Environment
   config : Definition
   key : String
   github : @github.Access?
@@ -21,18 +21,15 @@ async fn Worker::authorized(
   let sql =
     #|SELECT a.id FROM assignments a JOIN tickets t ON t.id=a.ticket_id
     #|JOIN channel_worker_grants g ON g.channel_id=t.channel_id AND g.worker_name=a.worker_name
-    #|WHERE a.id=$1 AND a.state='running' AND g.enabled AND g.snapshot=a.worker_snapshot
+    #|WHERE a.id=$1 AND a.state='running' AND g.enabled AND (g.snapshot - 'type') = (a.worker_snapshot - 'type')
   guard self.db.query_opt(sql, params=[turn.assignment]) is Some(_) else {
     fail("Worker authorization revoked")
   }
 }
 
 ///|
-impl @worker_scheduler.Agent for Worker with fn run(self, turn, bind~) {
+impl @worker_scheduler.Agent for Worker with fn run(self, turn) {
   self.authorized(turn)
-  if turn.remote is None {
-    bind(turn.session.to_string())
-  }
   let journal = @session_journal.PostgresSessionJournal::open(
     self.db,
     turn.session,
@@ -43,13 +40,12 @@ impl @worker_scheduler.Agent for Worker with fn run(self, turn, bind~) {
     go: self.config.model == "opencode-go/glm-5.3",
   }
   let llm = provider.new_llm("glm-5.3", thinking=self.config.thinking)
+  let cwd = self.env.cwd()
   let context : Json = {
-    "working_directory": self.env.cwd,
+    "working_directory": cwd,
     "github": self.github.map(fn(access) { access.snapshot() }),
   }
-  let session = new_worker_session(llm, journal~, cwd=self.env.cwd, exec=async fn(
-    p,
-  ) {
+  let session = new_worker_session(llm, journal~, cwd~, exec=async fn(p) {
     self.authorized(turn)
     let token = match self.github {
       None => None
@@ -73,7 +69,7 @@ impl @worker_scheduler.Agent for Worker with fn run(self, turn, bind~) {
   if session.messages() is [.., Assistant({ stop_reason: Stop, content, .. })] {
     for msg in session.messages().rev_iter() {
       if msg is User(u) {
-        if u.content is [Text(previous)] &&
+        if u.content is [Text(previous), ..] &&
           previous == prompt &&
           content.last() is Some(Text(result, ..)) {
           return result
@@ -82,7 +78,11 @@ impl @worker_scheduler.Agent for Worker with fn run(self, turn, bind~) {
       }
     }
   }
-  session.prompt([{ content: [Text(prompt)], timestamp: @env.now(), }])
+  let message_content : Array[@agent_loop.InputMessageContent] = [Text(prompt)]
+  for image in turn.images {
+    message_content.push(Image(data=image.base64, mime_type=image.content_type))
+  }
+  session.prompt([{ content: message_content, timestamp: @env.now(), }])
   guard session.messages().last()
     is Some(Assistant({ stop_reason: Stop, content, .. })) else {
     fail("Worker did not finish normally")
@@ -97,18 +97,13 @@ impl @worker_scheduler.Agent for Worker with fn run(self, turn, bind~) {
 }
 
 ///|
-impl @worker_scheduler.Agent for Worker with fn terminate(_self, _remote) {
-  ()
-}
-
-///|
-/// Creates a Server Agent session over `llm` with the built-in bash tool.
+/// Creates a built-in Worker agent session over `llm` with the built-in bash tool.
 ///
 /// - `llm`: model used for delegated turns.
 /// - `journal`: session journal restoring conversation history.
 /// - `cwd`: working directory for bash commands.
 /// - `exec`: bash execution callback.
-/// - Returns: an AgentSession with the Server Agent system prompt and bash tool.
+/// - Returns: an AgentSession with the built-in Worker system prompt and bash tool.
 pub fn new_worker_session(
   llm : &@agent_loop.LLM,
   journal~ : &@agent_session.SessionJournal,

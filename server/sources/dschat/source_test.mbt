@@ -20,10 +20,10 @@ async test "Chat snapshots cross the queue once; Decisions appear as read-only w
       db,
       "a",
       channel,
-      { "workers": { "devin_cloud": { "add": true } } },
+      { "workers": { "worker": { "add": true } } },
       catalog={
-        "devin_cloud": {
-          snapshot: { "type": "devin_cloud" },
+        "worker": {
+          snapshot: { "environment": "local" },
           channel_managed: true,
         },
       },

@@ -5,7 +5,7 @@ Workers let a Channel owner or admin choose which deployment-defined workers the
 ## Sub-features
 
 - `workers-add` adds a configured worker to the Channel.
-- `workers-details` shows the worker type, model, thinking level, environment, and GitHub access summary.
+- `workers-details` shows the model, thinking level, environment, and GitHub access summary.
 - `workers-description` edits when the Router should use the worker.
 - `workers-enable` enables or disables a worker without losing its description.
 - `workers-remove` removes a worker from the Channel after confirmation.
@@ -32,4 +32,4 @@ Preconditions:
 ## Gotchas
 
 - The default reviewer fixture already has this worker. Use general for the add path.
-- Deployment-specific fields vary by worker type. Test delegation using [DS participation](agent-participation.md).
+- Deployment-specific fields vary by worker environment. Test delegation using [DS participation](agent-participation.md).

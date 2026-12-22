@@ -27,32 +27,21 @@ fn build(
   deployment : Deployment,
   raw : Json,
 ) -> (&@worker_scheduler.Agent, Json) raise {
-  match raw {
-    { "type": "server_agent", .. } => {
-      let config : @server_agent.Definition = @json.from_json(raw)
-      guard deployment.environments is Some(envs) &&
-        envs.get(config.environment) is Some(env) else {
-        fail("Unknown worker environment")
-      }
-      @server_agent.build(
-        db,
-        config,
-        env,
-        deployment.integrations.bind(fn(i) { i.github }),
-      )
-    }
-    { "type": "devin_cloud", "model": String(model), .. } => {
-      let options : Map[String, String] = match raw {
-        { "options": value, .. } => @json.from_json(value)
-        _ => {}
-      }
-      (
-        @devin_cloud.DevinCloud::new(model~, options~, db=Some(db)),
-        { "type": "devin_cloud", "model": model, "options": options },
-      )
-    }
-    _ => fail("Invalid worker definition")
+  guard !(raw is { "type": _, .. }) else {
+    fail("Worker type is no longer supported; omit type")
   }
+  let config : @agent.Definition = @json.from_json(raw)
+  guard deployment.environments is Some(envs) &&
+    envs.get(config.environment) is Some(environment) else {
+    fail("Unknown worker environment")
+  }
+  let env = @environments.parse(environment)
+  @agent.build(
+    db,
+    config,
+    env,
+    deployment.integrations.bind(fn(i) { i.github }),
+  )
 }
 
 ///|
@@ -76,7 +65,7 @@ pub async fn configure(
   let mut integrations : Integrations? = None
   let catalog : Map[String, @channels.WorkerDefinition] = Map([])
   for name, _ in agents {
-    catalog[name] = { snapshot: { "type": name }, channel_managed: true, }
+    catalog[name] = { snapshot: Json::empty_object(), channel_managed: true, }
   }
   if path is Some(file) && !file.is_empty() {
     let deployment = parse(@fs.read_file(file).text())

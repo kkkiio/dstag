@@ -9,20 +9,25 @@ pub struct Definition {
 }
 
 ///|
+/// Builds one deployment-defined built-in Worker agent and its Channel snapshot.
+///
+/// - `db`: database used for the Worker's Session journal, memory and authorization.
+/// - `config`: validated Worker definition fields.
+/// - `env`: parsed execution environment from the deployment catalog.
+/// - `app`: optional GitHub App used by the Worker's repository grant.
+/// - Returns: the Agent and the non-secret snapshot stored on Channel grants.
 pub fn build(
   db : @database.DB,
   config : Definition,
-  raw : Json,
+  env : @environments.Environment,
   app : @github.App?,
 ) -> (&@worker_scheduler.Agent, Json) raise {
-  guard raw is { "type": "ssh", .. } else { fail("Expected SSH environment") }
-  let env : Environment = @json.from_json(raw)
+  guard config.environment.trim() != "" else {
+    fail("Missing worker environment")
+  }
   guard config.model is ("opencode-go/glm-5.3" | "opencode/glm-5.3") &&
     config.thinking is ("low" | "high" | "max") else {
     fail("Invalid model or thinking level")
-  }
-  guard env.port > 0 && env.port <= 65535 && env.cwd.has_prefix("/") else {
-    fail("Invalid SSH environment")
   }
   guard @env.get_env_var(config.api_key_env) is Some(key) && !key.is_empty() else {
     fail("Missing model credential")
@@ -34,17 +39,10 @@ pub fn build(
       Some(@github.Access::new(app, grant))
     }
   }
-  let snapshot : Map[String, Json] = {
-    "type": "server_agent",
-    "transport": "ssh",
-    "environment": config.environment,
-    "host": env.host,
-    "port": env.port,
-    "username": env.username,
-    "cwd": env.cwd,
-    "model": config.model,
-    "thinking": config.thinking,
-  }
+  let snapshot = env.snapshot()
+  snapshot["environment"] = Json::string(config.environment)
+  snapshot["model"] = Json::string(config.model)
+  snapshot["thinking"] = Json::string(config.thinking)
   if github is Some(access) {
     snapshot["github"] = access.snapshot()
   }

@@ -36,6 +36,59 @@ impl @agent_loop.LLM for CapturingLLM with fn generate(
 }
 
 ///|
+priv struct ScriptedWorker {
+  db : @database.DB
+}
+
+///|
+impl @worker_scheduler.Agent for ScriptedWorker with fn run(self, turn) {
+  let input_text = match turn.inputs {
+    [Object(fields), ..] =>
+      match fields.get("text") {
+        Some(String(text)) => text
+        _ => ""
+      }
+    _ => ""
+  }
+  let output = match turn.scope {
+    "@ds quick check" => "All clear"
+    "@ds investigate" => "Private diagnostic"
+    "@ds fix the redirect" =>
+      if input_text.contains("Also check Safari") {
+        "Safari checked"
+      } else {
+        "Redirect checked"
+      }
+    _ => "done"
+  }
+  let journal = @session_journal.PostgresSessionJournal::open(
+    self.db,
+    turn.session,
+  )
+  let llm = @faux.FauxLLM()
+  llm.set_responses([@faux.faux_message([@faux.faux_text(output)])])
+  let session = @agent.new_worker_session(llm, journal~, cwd="/tmp", exec=async fn(
+    _,
+  ) {
+    @async.sleep(0)
+    fail("unexpected bash call")
+  })
+  @memory.attach(self.db, session, turn.channel, turn.session)
+  let prompt = @xml_prompt.worker_task_prompt(
+    assignment=turn.assignment,
+    title=turn.title,
+    channel_purpose=turn.purpose,
+    mandate=turn.scope,
+    inputs=turn.inputs,
+  )
+  session.prompt([{ content: [Text(prompt)], timestamp: @env.now(), }])
+  if turn.scope == "@ds investigate" {
+    raise @worker_scheduler.WorkerStopped("Worker stopped: error")
+  }
+  output
+}
+
+///|
 async test "DS handles Worker outcomes and routes a follow-up and stop in the same Thread" {
   let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
@@ -56,10 +109,10 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       db,
       "a",
       channel,
-      { "workers": { "devin_cloud": { "add": true } } },
+      { "workers": { "worker": { "add": true } } },
       catalog={
-        "devin_cloud": {
-          snapshot: { "type": "devin_cloud" },
+        "worker": {
+          snapshot: { "environment": "local" },
           channel_managed: true,
         },
       },
@@ -107,18 +160,11 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
         progress=Some(@agent_reaction.sink()),
       ),
     ])
-    let nonce : String = db.query_one("SELECT gen_random_uuid()::text").get(0)
-    let history = "/tmp/dstag-\{nonce}.json"
-    defer @fs.remove(history, allow_missing=true)
-    let agent = @devin_cloud.DevinCloud::new(
-      command="node",
-      args=["workers/devin_cloud/test_agent.mjs", history],
-      db=Some(db),
-    )
+    let agent = ScriptedWorker::{ db, }
     let dispatch = @tasks.Worker::new(
       store=queue,
-      queue_name=@jobs.worker_queue("devin_cloud"),
-      tasks=[@worker_scheduler.handler(db, queues, { "devin_cloud": agent })],
+      queue_name=@jobs.worker_queue("worker"),
+      tasks=[@worker_scheduler.handler(db, queues, { "worker": agent })],
     )
     ignore(@chat.post(db, queue, "a", channel, "ordinary conversation"))
     run_job(ingest, db, @chat.created.name)
@@ -151,7 +197,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
         params=[@jobs.dispatch.name],
       )
       .map(row => (row.get(0) : String)),
-      ["worker:devin_cloud"],
+      ["worker:worker"],
     )
     match prompts.last() {
       Some(prompt) =>
@@ -180,21 +226,14 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     assert_true(
       @chat.messages(db, "a", channel) is [{ "progress": "forwarded", .. }, ..],
     )
-    assert_true(dispatch.run_once())
+    run_job(dispatch, db, @jobs.dispatch.name)
     assert_eq(
       (
         db
         .query_one("SELECT count(*) FROM inputs WHERE delivered_at IS NOT NULL")
         .get(0) : Int64),
-      0L,
+      1L,
     )
-    ignore(
-      db.execute(
-        "UPDATE dschat_tasks SET run_after=0 WHERE task_name=$1 AND status='ready'",
-        params=[@jobs.dispatch.name],
-      ),
-    )
-    run_job(dispatch, db, @jobs.dispatch.name)
     assert_true(
       @chat.messages(db, "a", channel) is [{ "progress": "forwarded", .. }, ..],
     )
@@ -239,7 +278,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       @chat.messages(db, "a", channel, root=Some(root))
       is [{ "content": "Also check Safari", "reactions": [], .. }, ..],
     )
-    assert_true(dispatch.run_once())
+    run_job(dispatch, db, @jobs.dispatch.name)
     assert_eq(
       (
         db
@@ -247,13 +286,6 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
         .get(0) : Int64),
       2L,
     )
-    ignore(
-      db.execute(
-        "UPDATE dschat_tasks SET run_after=0 WHERE task_name=$1 AND status='ready'",
-        params=[@jobs.dispatch.name],
-      ),
-    )
-    run_job(dispatch, db, @jobs.dispatch.name)
     assert_eq(
       (
         db
@@ -569,10 +601,10 @@ async test "Router and Worker sessions are mirrored into Channel memory" {
       db,
       "a",
       channel,
-      { "workers": { "devin_cloud": { "add": true } } },
+      { "workers": { "worker": { "add": true } } },
       catalog={
-        "devin_cloud": {
-          snapshot: { "type": "devin_cloud" },
+        "worker": {
+          snapshot: { "environment": "local" },
           channel_managed: true,
         },
       },
@@ -606,18 +638,11 @@ async test "Router and Worker sessions are mirrored into Channel memory" {
         progress=Some(@agent_reaction.sink()),
       ),
     ])
-    let nonce : String = db.query_one("SELECT gen_random_uuid()::text").get(0)
-    let history = "/tmp/dstag-\{nonce}.json"
-    defer @fs.remove(history, allow_missing=true)
-    let agent = @devin_cloud.DevinCloud::new(
-      command="node",
-      args=["workers/devin_cloud/test_agent.mjs", history],
-      db=Some(db),
-    )
+    let agent = ScriptedWorker::{ db, }
     let dispatch = @tasks.Worker::new(
       store=queue,
-      queue_name=@jobs.worker_queue("devin_cloud"),
-      tasks=[@worker_scheduler.handler(db, queues, { "devin_cloud": agent })],
+      queue_name=@jobs.worker_queue("worker"),
+      tasks=[@worker_scheduler.handler(db, queues, { "worker": agent })],
     )
     ignore(@chat.post(db, queue, "a", channel, "@ds investigate"))
     run_job(ingest, db, @chat.created.name)
@@ -665,7 +690,6 @@ async test "Router and Worker sessions are mirrored into Channel memory" {
       )
       .map(row => ((row.get(0) : String), (row.get(1) : String)))
     assert_true(has(worker_rows, "user", "@ds investigate"))
-    assert_true(has(worker_rows, "toolResult", "tool_call: shell"))
     assert_true(has(worker_rows, "assistant", "Private diagnostic"))
     assert_eq(
       (db.query_one("SELECT title FROM tickets").get(0) : String),

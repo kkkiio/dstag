@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/dstag/workers/environments"
+
+import {
+  "KKKIIO/pi/sdk/tools/bash_tool",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn parse(@json.Json) -> Environment raise
+
+// Errors
+
+// Types and methods
+pub struct Environment {
+  // private fields
+}
+pub fn Environment::cwd(Self) -> String
+pub async fn Environment::execute(Self, @bash_tool.BashExecParams, String?) -> Int32
+pub fn Environment::snapshot(Self) -> Map[String, @json.Json]
+
+// Type aliases
+
+// Traits

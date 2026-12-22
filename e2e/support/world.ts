@@ -22,10 +22,10 @@ Before({ timeout: 120000 }, async function (this: Workspace, { pickle }) {
   const tags = new Set(pickle.tags.map((tag) => tag.name))
   if (tags.has("@live") !== (this.parameters.live === true))
     throw Error("Run live scenarios only with the live profile")
-  if (tags.has("@live") && tags.has("@cloud")) this.revision = moonDarkMain()
+  if (tags.has("@live") && tags.has("@worker")) this.revision = moonDarkMain()
   const command = tags.has("@live")
-    ? tags.has("@cloud")
-      ? "cloud"
+    ? tags.has("@worker")
+      ? "worker"
       : "router"
     : tags.has("@agents")
       ? "bdd"

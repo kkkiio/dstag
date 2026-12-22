@@ -22,22 +22,16 @@ async function freePort() {
 
 export async function start(
   resources: AsyncDisposableStack,
-  mode: "server" | "bdd" | "router" | "cloud",
+  mode: "server" | "bdd" | "router" | "worker",
   routerName = "ds",
   headed = false
 ) {
-  const live = mode === "router" || mode === "cloud"
+  const live = mode === "router" || mode === "worker"
   const key = process.env.DS_ROUTER_API_KEY || process.env.DEEPSEEK_API_KEY
   if (live && !key?.trim())
     throw Error("Set DS_ROUTER_API_KEY or DEEPSEEK_API_KEY for live tests")
-  if (mode === "cloud") {
-    const help = execFileSync("devin", ["acp", "--help"], {
-      encoding: "utf8",
-      timeout: 10000
-    })
-    if (!help.includes("--cloud"))
-      throw Error("Devin CLI must support acp --cloud")
-  }
+  if (mode === "worker" && !process.env.OPENCODE_API_KEY?.trim())
+    throw Error("Set OPENCODE_API_KEY for the live Worker scenario")
   const command = mode === "bdd" ? "bdd" : "server"
   const db = await new PostgreSqlContainer("paradedb/paradedb:0.28.1-pg16")
     .withPassword(randomUUID())
@@ -59,7 +53,7 @@ export async function start(
     DS_LOCAL_HTTP: "1",
     DS_ROUTER_API_KEY: live ? key : "",
     DS_WORKERS_FILE:
-      mode === "cloud"
+      mode === "worker"
         ? resolve(import.meta.dirname, "../live/workers.yaml")
         : mode === "bdd"
           ? resolve(import.meta.dirname, "mcp.yaml")

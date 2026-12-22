@@ -33,14 +33,8 @@ impl @agent_loop.LLM for AcceptanceModel with fn generate(_, context, sink~) {
 priv struct AcceptanceWorker {}
 
 ///|
-impl @worker_scheduler.Agent for AcceptanceWorker with fn run(_, turn, bind~) {
-  bind(turn.assignment.to_string())
+impl @worker_scheduler.Agent for AcceptanceWorker with fn run(_, turn) {
   "Reviewed the request: " + turn.title
-}
-
-///|
-impl @worker_scheduler.Agent for AcceptanceWorker with fn terminate(_, _) {
-  ()
 }
 
 ///|

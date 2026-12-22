@@ -17,10 +17,10 @@ Feature: Asking DS about a dependency
     When Alice opens the thread for "Our release candidate is atlas-37."
     Then Alice reads a DS answer containing "atlas-37"
 
-  @cloud
+  @worker
   Scenario: Decide whether a MySQL integration is worth planning
     Given Alice opens Channel settings
-    And Alice adds the worker "devin"
+    And Alice adds the worker "researcher"
     And Alice returns to Chat from settings
     And Alice posts "We are evaluating MoonDark for a service that uses MySQL."
     When Alice opens the thread for "We are evaluating MoonDark for a service that uses MySQL."
