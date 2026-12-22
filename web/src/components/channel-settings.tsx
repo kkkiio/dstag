@@ -231,12 +231,10 @@ export function ChannelSettings({
 
 type Worker = Channel["workers"][number]
 
-function workerType(type: string) {
-  return type === "server_agent"
-    ? "Server Agent"
-    : type === "devin_cloud"
-      ? "Devin Cloud"
-      : type
+function workerSummary(worker: Worker) {
+  return worker.model
+    ? worker.model + (worker.environment ? " · " + worker.environment : "")
+    : "Agent"
 }
 
 function WorkerDetails({
@@ -336,7 +334,7 @@ function WorkerSettings({
           >
             {available.map((w) => (
               <option key={w.name} value={w.name}>
-                {w.name} · {workerType(w.type)}
+                {w.name} · {workerSummary(w)}
               </option>
             ))}
           </select>
@@ -429,7 +427,7 @@ function WorkerSettings({
               />
               <span className="min-w-0 wrap-anywhere">
                 {name}
-                <small>{workerType(w.type)}</small>
+                <small>{workerSummary(w)}</small>
               </span>
             </label>
             <WorkerDetails {...w} />

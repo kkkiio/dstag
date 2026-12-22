@@ -1,6 +1,6 @@
 import {
-  "KKKIIO/dstag/workers/server_agent",
-  "KKKIIO/dstag/workers/devin_cloud",
+  "KKKIIO/dstag/workers/agent",
+  "KKKIIO/dstag/workers/environments",
   "KKKIIO/dstag/worker_scheduler",
   "KKKIIO/dstag/github",
   "KKKIIO/moondark/database",
@@ -13,14 +13,11 @@ import {
 supported_targets = "native"
 
 import {
-  "moonbitlang/async",
-} for "wbtest"
-
-import {
   "KKKIIO/dstag/dschat",
   "KKKIIO/moondark_postgresql/database" @pg,
   "moonbitlang/async",
   "moonbitlang/async/fs",
+  "moonbitlang/core/env",
   "xziheng/testcontainers/postgres",
 } for "test"
 

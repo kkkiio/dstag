@@ -74,22 +74,9 @@ priv struct ImageCaptureAgent {
 }
 
 ///|
-impl @worker_scheduler.Agent for ImageCaptureAgent with fn run(
-  self,
-  turn,
-  bind~,
-) {
-  ignore(bind)
+impl @worker_scheduler.Agent for ImageCaptureAgent with fn run(self, turn) {
   self.turns.push(turn)
   "Image reviewed"
-}
-
-///|
-impl @worker_scheduler.Agent for ImageCaptureAgent with fn terminate(
-  _self,
-  _remote,
-) {
-  ()
 }
 
 ///|
@@ -117,10 +104,10 @@ async test "Router and Worker receive image attachments with metadata" {
       db,
       "a",
       channel,
-      { "workers": { "devin_cloud": { "add": true } } },
+      { "workers": { "worker": { "add": true } } },
       catalog={
-        "devin_cloud": {
-          snapshot: { "type": "devin_cloud" },
+        "worker": {
+          snapshot: { "environment": "local" },
           channel_managed: true,
         },
       },
@@ -228,12 +215,12 @@ async test "Router and Worker receive image attachments with metadata" {
     let capture_agent = ImageCaptureAgent::{ turns: captured_turns, }
     let dispatch = @tasks.Worker::new(
       store=queue,
-      queue_name=@jobs.worker_queue("devin_cloud"),
+      queue_name=@jobs.worker_queue("worker"),
       tasks=[
         @worker_scheduler.handler(
           db,
           queues,
-          { "devin_cloud": capture_agent },
+          { "worker": capture_agent },
           files=Some(store),
         ),
       ],
@@ -288,126 +275,5 @@ async test "Router and Worker receive image attachments with metadata" {
     assert_true(found_image)
     assert_true(found_plain)
     ignore(plain)
-  })
-}
-
-///|
-async test "Devin Cloud sends image content blocks with the text prompt" {
-  let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
-  defer @async.protect_from_cancel(() => container.cleanup())
-  @async.with_task_group(group => {
-    let (db, executor) = @pg.open_db(
-      container.connection_string(ssl_mode="disable"),
-    )
-    group.spawn_bg(no_wait=true, () => executor.run())
-    db.ready()
-    defer db.close()
-    db.batch_execute(@fs.read_file("../migrations/dstag/schema.sql").text())
-    db.batch_execute(@fs.read_file("../migrations/dschat/schema.sql").text())
-    ignore(
-      db.execute(
-        (
-          #|INSERT INTO "user"(id,name,email,"emailVerified") VALUES ('a','Alice','alice@example.test',true)
-        ),
-      ),
-    )
-    let channel = @chat.create_channel(db, "a", "team")
-    @chat.update_settings(
-      db,
-      "a",
-      channel,
-      { "workers": { "devin_cloud": { "add": true } } },
-      catalog={
-        "devin_cloud": {
-          snapshot: { "type": "devin_cloud" },
-          channel_managed: true,
-        },
-      },
-    )
-    @chat.update_settings(db, "a", channel, {
-      "purpose": "Browser compatibility",
-    })
-    let root = @fs.tmpdir(prefix="dstag-devin-images-")
-    defer @async.protect_from_cancel(() => {
-      @fs.rmdir(root, recursive=true, allow_missing=true)
-    })
-    let store = @pg_files.new_file_store(
-      db,
-      root~,
-      key="test-key",
-      url_prefix="/api/files",
-      default_expires=60_000,
-    )
-    let bytes = b"\x89PNG\r\n\x1a\ndevin-image"
-    let attachment_id = upload_test_image(
-      db, store, channel, "photo.png", bytes,
-    )
-    let queue = @pg_tasks.PostgresTaskBackend::new(db, table="dschat_tasks")
-    let queues : @jobs.Queues = { tasks: queue, }
-    let ingest = @tasks.Worker::new(store=queue, queue_name=@jobs.chat_queue, tasks=[
-      @source.handler(db, queues=Some(queues)),
-    ])
-    let llm = @faux.FauxLLM()
-    llm.append_responses([
-      @faux.faux_message(
-        [
-          @faux.faux_tool_call("codemode", {
-            "code": "await tools.orchestrator_route({action:'accept',title:'Redirect',acknowledgement:'On it'})",
-          }),
-        ],
-        stop_reason=ToolUse,
-      ),
-      @faux.faux_message([@faux.faux_text("done")]),
-    ])
-    let route = @tasks.Worker::new(store=queue, queue_name=@jobs.router_queue, tasks=[
-      @router_agent.handler(db, queues, llm, files=Some(store)),
-    ])
-    let message = @chat.post(
-      db,
-      queue,
-      "a",
-      channel,
-      "@ds fix the redirect",
-      attachments=[attachment_id],
-      files=Some(store),
-    )
-    run_image_job(ingest, db, @chat.created.name)
-    run_image_job(route, db, @jobs.evaluate.name)
-    let agent = @devin_cloud.DevinCloud::new(command="node", args=[
-      "workers/devin_cloud/test_image_agent.mjs",
-      attachment_id,
-      @base64.encode(bytes),
-      bytes.length().to_int64().to_string(),
-    ])
-    let dispatch = @tasks.Worker::new(
-      store=queue,
-      queue_name=@jobs.worker_queue("devin_cloud"),
-      tasks=[
-        @worker_scheduler.handler(
-          db,
-          queues,
-          { "devin_cloud": agent },
-          files=Some(store),
-        ),
-      ],
-    )
-    run_image_job(dispatch, db, @jobs.dispatch.name)
-    assert_eq(
-      (
-        db
-        .query_one(
-          "SELECT content_snapshot FROM triggers WHERE kind='worker_response'",
-        )
-        .get(0) : String),
-      "Screenshot checked",
-    )
-    assert_eq(
-      (
-        db
-        .query_one("SELECT count(*) FROM inputs WHERE delivered_at IS NOT NULL")
-        .get(0) : Int64),
-      1L,
-    )
-    assert_true(message > 0L)
   })
 }

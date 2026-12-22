@@ -97,16 +97,6 @@ spec:
               mountPath: {{ .mountPath | quote }}
               readOnly: true
             {{- end }}
-            {{- if .Values.server.devinCliSecret }}
-            - name: devin-cli-auth
-              mountPath: /home/node/.local/share/devin/credentials.toml
-              subPath: credentials.toml
-              readOnly: true
-            - name: devin-cli-auth
-              mountPath: /home/node/.config/devin/config.json
-              subPath: config.json
-              readOnly: true
-            {{- end }}
       volumes:
         - name: files
           {{- if .Values.server.files.persistence.enabled }}
@@ -130,10 +120,5 @@ spec:
           secret:
             secretName: {{ .name }}
             defaultMode: 0440
-        {{- end }}
-        {{- if .Values.server.devinCliSecret }}
-        - name: devin-cli-auth
-          secret:
-            secretName: {{ .Values.server.devinCliSecret }}
         {{- end }}
 {{- end }}

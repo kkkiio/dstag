@@ -3,7 +3,7 @@ import { Then, When } from "@cucumber/cucumber"
 import { expect } from "@playwright/test"
 import { actor, workspace } from "../support/world.ts"
 
-const cloud = { timeout: 600000 }
+const worker = { timeout: 600000 }
 const router = { timeout: 120000 }
 function replies(name: string) {
   const member = actor(name)
@@ -12,7 +12,7 @@ function replies(name: string) {
     .filter({
       has: member.page.getByText("DS", { exact: true })
     })
-    .locator("p")
+    .locator(".ds-md")
 }
 Then(
   "{word} reads a DS answer containing {string}",
@@ -57,7 +57,7 @@ function expectCitation(text: string, paths: string[]) {
 
 Then(
   "{word} receives an acknowledgement and a sourced assessment of MySQL connectivity and migrations",
-  cloud,
+  worker,
   async (name: string) => {
     const { sha, migrations } = workspace.revision
     const report = await readReport(name, 2)
@@ -71,7 +71,7 @@ Then(
 )
 Then(
   "{word} reads the MySQL C FFI plan with source references in the same thread",
-  cloud,
+  worker,
   async (name: string) => {
     const { contracts, adapters } = workspace.revision
     const report = await readReport(name, 3)

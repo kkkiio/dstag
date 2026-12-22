@@ -36,7 +36,6 @@ server:
   workerSecrets: []
   # Extra Secrets whose keys are injected as environment variables.
   envFromSecrets: []
-  devinCliSecret: ""
   env: {}
   secrets:
     # Name of a pre-created Secret holding app env vars

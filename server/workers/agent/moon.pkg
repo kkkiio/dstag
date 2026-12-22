@@ -1,10 +1,9 @@
 import {
   "KKKIIO/dstag/github",
   "KKKIIO/dstag/memory",
-  "moonbitlang/core/encoding/utf8",
-  "moonbitlang/core/cmp",
   "KKKIIO/dstag/session_journal",
   "KKKIIO/dstag/worker_scheduler",
+  "KKKIIO/dstag/workers/environments",
   "KKKIIO/dstag/xml_prompt",
   "KKKIIO/moondark/database",
   "KKKIIO/pi/sdk/agent_loop",
@@ -12,15 +11,13 @@ import {
   "KKKIIO/pi/sdk/tools",
   "KKKIIO/pi/sdk/tools/bash_tool",
   "KKKIIO/pi/sdk/providers/opencode",
-  "moonbitlang/async",
-  "moonbitlang/async/process",
   "moonbitlang/core/env",
-  "moonbitlang/core/json",
 }
 
 supported_targets = "native"
 
 import {
+  "moonbitlang/async",
   "KKKIIO/pi/sdk/providers/faux",
   "KKKIIO/pi/sdk/trajectory_snapshot",
 } for "test"

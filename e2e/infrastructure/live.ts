@@ -4,7 +4,7 @@ import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql"
 export async function finishLive(
   db: StartedPostgreSqlContainer,
   passed: boolean,
-  cloud: boolean
+  worker: boolean
 ) {
   async function query(sql: string) {
     const result = await db.exec([
@@ -25,9 +25,9 @@ export async function finishLive(
   try {
     if (passed) {
       expect(await query("SELECT count(*) FROM tickets")).toBe(
-        cloud ? "1" : "0"
+        worker ? "1" : "0"
       )
-      if (cloud)
+      if (worker)
         expect(await query("SELECT outcome FROM tickets")).toBe("stopped")
       await expect
         .poll(() => query(active), { timeout: 75000, intervals: [1000, 2000] })
@@ -43,10 +43,7 @@ export async function finishLive(
       )
       const sessions = await query(active)
       if (sessions)
-        console.error(
-          "Check Devin Cloud for unfinished test sessions:",
-          sessions
-        )
+        console.error("Unfinished live Worker test sessions:", sessions)
     }
   }
 }

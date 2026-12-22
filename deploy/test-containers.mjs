@@ -35,7 +35,6 @@ try {
   const base = "http://" + compose("port", "web", "8080")
   assert.match(await (await fetch(base)).text(), /<div id="root"/)
   compose("exec", "-T", "server", "dstag", "init")
-  compose("exec", "-T", "server", "devin", "--version")
   const data = {
     code: 'store("answer", 6 * 7)',
     tools: [],

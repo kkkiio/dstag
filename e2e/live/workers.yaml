@@ -1,5 +1,11 @@
+environments:
+  local:
+    type: local
+    cwd: /tmp
 workers:
-  devin:
-    type: devin_cloud
+  researcher:
     configurable_by: channel_admin
-    model: devin-swe21-high
+    environment: local
+    model: opencode-go/glm-5.3
+    thinking: high
+    api_key_env: OPENCODE_API_KEY

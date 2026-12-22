@@ -17,6 +17,7 @@ async test "Channel owners can select only deployment-authorized workers" {
       ),
     )
     let channel = @dschat.create_channel(db, "a", "ops")
+    @env.set_env_var("OPENCODE_API_KEY", "test-key")
     let file = Some("../e2e/live/workers.yaml")
     let (catalog, _, _) = @workers.configure(db, {}, file)
     assert_true(
@@ -24,14 +25,16 @@ async test "Channel owners can select only deployment-authorized workers" {
       is [
         {
           "workers": [
-            { "name": "devin", "assigned": False, "editable": True, .. },
+            { "name": "researcher", "assigned": False, "editable": True, .. },
           ],
           ..
         },
       ],
     )
     let add : Json = {
-      "workers": { "devin": { "add": true, "description": "Check workloads" } },
+      "workers": {
+        "researcher": { "add": true, "description": "Check workloads" },
+      },
     }
     @dschat.add_member(db, "a", channel, "bob@example.test")
     try
@@ -54,7 +57,7 @@ async test "Channel owners can select only deployment-authorized workers" {
       db,
       "a",
       channel,
-      { "workers": { "devin": { "enabled": false } } },
+      { "workers": { "researcher": { "enabled": false } } },
       catalog~,
     )
     let (after, _, _) = @workers.configure(db, {}, file)
@@ -64,7 +67,7 @@ async test "Channel owners can select only deployment-authorized workers" {
         {
           "workers": [
             {
-              "name": "devin",
+              "name": "researcher",
               "assigned": True,
               "enabled": False,
               "description": "Check workloads",
@@ -76,7 +79,7 @@ async test "Channel owners can select only deployment-authorized workers" {
       ],
     )
     catalog["ops"] = {
-      snapshot: { "type": "server_agent", "host": "internal" },
+      snapshot: { "environment": "local" },
       channel_managed: false,
     }
     let ops : Json = { "workers": { "ops": { "add": true } } }
@@ -99,8 +102,8 @@ async test "Channel owners can select only deployment-authorized workers" {
       is [
         {
           "workers": [
-            _,
             { "name": "ops", "editable": False, "enabled": True, .. },
+            _,
           ],
           ..
         },
@@ -131,13 +134,20 @@ async test "Channel owners can select only deployment-authorized workers" {
       db,
       "a",
       channel,
-      { "workers": { "devin": null } },
+      { "workers": { "researcher": null } },
       catalog~,
     )
     ignore(@workers.configure(db, {}, file))
     assert_true(
       @dschat.list_channels(db, "a", catalog~)
-      is [{ "workers": [{ "name": "devin", "assigned": False, .. }], .. }],
+      is [{ "workers": [{ "name": "researcher", "assigned": False, .. }], .. }],
     )
+    let (example, _, _) = @workers.configure(
+      db,
+      {},
+      Some("../deploy/workers.example.yaml"),
+    )
+    assert_true(example["local-agent"].channel_managed)
+    assert_false(example["lab-ops"].channel_managed)
   })
 }

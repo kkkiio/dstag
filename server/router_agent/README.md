@@ -12,4 +12,4 @@ With a flash model, the Router also has hosted web search and web fetch.
 
 Send a message such as `@ds investigate the failed deployment`. When DS accepts it, look for a reply in the thread. Continue the discussion in that thread to supply more context. To stop the investigation, reply with `@ds stop investigating the deployment`.
 
-Enable [Devin Cloud](../workers/devin_cloud/README.md) for execution. Until a worker is available, accepted work stays pending.
+Configure a built-in Worker in the deployment workers file for execution. Until a worker is available, accepted work stays pending.

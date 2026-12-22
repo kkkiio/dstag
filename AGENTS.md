@@ -23,11 +23,12 @@
 │   ├── worker_scheduler/         # Assignment execution and Input delivery
 │   ├── xml_prompt/               # Pseudo-XML Router and Worker prompt formatting
 │   ├── workers/config.mbt        # Worker definitions and Channel grants
-│   ├── workers/devin_cloud/      # Hosted Devin sessions
-│   ├── workers/server_agent/     # Deployment-defined Pi workers with SSH Bash
+│   ├── workers/agent/            # Built-in Worker agent loop
+│   ├── workers/environments/     # Bash execution environments (ssh and local)
 │   └── session_journal/          # PostgreSQL Pi Journal
 ├── migrations/                   # Versioned PostgreSQL migrations and schema snapshots
 ├── e2e/                          # Cucumber scenarios for the MoonBit server and Web
+├── .env			  # Live test config (git ignored)
 ├── deploy/
 │   ├── README.md                 # Docker Compose and Kubernetes setup
 │   └── helm/dstag/               # Kubernetes/Helm deployment configuration
@@ -56,7 +57,7 @@ For membership and event flow, see [dschat](server/dschat/README.md). For routin
 - **Mandate** — The immutable authorization under which a Ticket may be executed.
 - **Ticket** — A unit of authorized work whose state is independent of any particular agent session.
 - **Assignment** — One binding of a Ticket to a worker AgentSession or execution attempt.
-- **Subscription** — A many-to-many association between Tickets and Threads that helps the Router identify related work. Only the Router delegates Inputs.
+- **Subscription** — A many-to-many association between Tickets and Threads that helps the Router identify related work.
 - **AgentSession** — A concrete agent run session binding one continuous context/journal, with a lifecycle that can start, resume, and end. Crash recovery resumes the same AgentSession; a deliberate ContextReset creates a new one.
 - **FilterPolicy** — A source-scoped deterministic rule that filters or admits incoming Triggers before semantic evaluation.
 - **Outbox** — The durable queue for Router-generated replies to external Sources.

@@ -1,0 +1,10 @@
+import {
+  "KKKIIO/pi/sdk/tools/bash_tool",
+  "moonbitlang/async",
+  "moonbitlang/async/process",
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "native"

@@ -31,18 +31,11 @@ pub struct Turn {
   inputs : Array[@json.Json]
   images : Array[@attachments.ImageData]
   ids : Array[Int64]
-  remote : String?
-  submission : String?
-  delivered : Bool
-  // private fields
 }
-pub async fn Turn::accept_submission(Self, String) -> Unit
-pub async fn Turn::begin_submission(Self) -> String
 
 // Type aliases
 
 // Traits
 pub(open) trait Agent {
-  async fn run(Self, Turn, bind~ : async (String) -> Unit) -> String
-  async fn terminate(Self, String) -> Unit
+  async fn run(Self, Turn) -> String
 }

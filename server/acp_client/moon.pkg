@@ -1,7 +1,0 @@
-import {
-  "KKKIIO/dstag/json_process",
-  "KKKIIO/pi/sdk/jsonrpc",
-  "moonbitlang/async",
-}
-
-supported_targets = "native"

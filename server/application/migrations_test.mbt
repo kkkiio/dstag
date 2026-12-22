@@ -72,7 +72,7 @@ async test "task queue migration routes legacy work by assignment worker name" {
         #|INSERT INTO tickets(id,channel_id,decision_id,mandate_id,origin_thread_id,alias,title) OVERRIDING SYSTEM VALUE
         #|VALUES(101,1,1,1,1,'ticket-a','A'),(102,1,2,2,1,'ticket-b','B');
         #|INSERT INTO assignments(id,ticket_id,alias,state,worker_name) OVERRIDING SYSTEM VALUE
-        #|VALUES(201,101,'assignment-a','pending','server_agent'),(202,102,'assignment-b','running','devin');
+        #|VALUES(201,101,'assignment-a','pending','agent'),(202,102,'assignment-b','running','reviewer');
         #|SET session_replication_role = origin;
         #|INSERT INTO dschat_tasks(id,task_name,status,args,run_after,enqueued_at,attempts,max_attempts,errors,worker_ids)
         #|VALUES('chat', 'dschat.message_created','ready','{}'::jsonb,NULL,1000,0,8,'[]'::jsonb,'[]'::jsonb);
@@ -102,8 +102,8 @@ async test "task queue migration routes legacy work by assignment worker name" {
     assert_eq(rows, [
       ("chat", "chat", 1000L, None),
       ("router", "router", 2000L, None),
-      ("worker-a", "worker:server_agent", 3000L, None),
-      ("worker-b", "worker:devin", 4000L, Some(0L)),
+      ("worker-a", "worker:agent", 3000L, None),
+      ("worker-b", "worker:reviewer", 4000L, Some(0L)),
       ("worker-orphan", "worker", 5000L, Some(0L)),
     ])
     let legacy : Int64 = db

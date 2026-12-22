@@ -1,9 +1,9 @@
 ///|
-async test "server agent snapshot exposes system prompt and bash tool" {
+async test "built-in worker agent snapshot exposes system prompt and bash tool" {
   let journal = @agent_session.InMemorySessionJournal()
   let llm = @faux.FauxLLM()
   llm.set_responses([@faux.faux_message([@faux.faux_text("done")])])
-  let session = @server_agent.new_worker_session(llm, journal~, cwd="/work", exec=async fn(
+  let session = @agent.new_worker_session(llm, journal~, cwd="/work", exec=async fn(
     _,
   ) {
     @async.sleep(0)

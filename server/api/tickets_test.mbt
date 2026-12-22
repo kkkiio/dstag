@@ -21,12 +21,7 @@ async test "Web Ticket reads require current dschat membership on both routes" {
       "a",
       channel,
       { "workers": { "reviewer": { "add": true } } },
-      catalog={
-        "reviewer": {
-          snapshot: { "type": "server_agent" },
-          channel_managed: true,
-        },
-      },
+      catalog={ "reviewer": { snapshot: {}, channel_managed: true, } },
     )
     let source_id : Int64 = db
       .query_one("SELECT id FROM sources WHERE channel_id=$1", params=[channel])

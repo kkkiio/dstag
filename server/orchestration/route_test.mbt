@@ -20,7 +20,7 @@ async fn with_channel(
     )
     ignore(
       db.execute(
-        "INSERT INTO channel_worker_grants(channel_id,worker_name,description) VALUES($1,'devin_cloud','Hosted repository work')",
+        "INSERT INTO channel_worker_grants(channel_id,worker_name,description) VALUES($1,'worker','Hosted repository work')",
         params=[channel_id],
       ),
     )
@@ -566,7 +566,7 @@ async test "each Worker name dispatches on its own queue" {
         eval_id=first.id,
         trigger_id=a.trigger_id,
         Accept(title="A", acknowledgement=None),
-        worker_name=Some("devin_cloud"),
+        worker_name=Some("worker"),
         queues=Some(queues),
       ),
     )
@@ -592,7 +592,7 @@ async test "each Worker name dispatches on its own queue" {
         params=[@jobs.dispatch.name],
       )
       .map(row => (row.get(0) : String)),
-      ["worker:devin_cloud", "worker:ops"],
+      ["worker:worker", "worker:ops"],
     )
   })
 }

@@ -10,7 +10,6 @@ export type Channel = {
     assigned: boolean
     editable: boolean
     name: string
-    type: string
     model: string | null
     thinking: string | null
     environment: string | null
