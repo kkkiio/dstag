@@ -158,7 +158,8 @@ async fn evaluate(
       servant.val,
       thread_id,
     ) catch {
-      _ => None
+      @orchestration.InactiveThread => None
+      err => raise err
     }
     guard batch is Some(batch) else { return }
     async fn report(active : Bool, failed : Bool) -> Unit {

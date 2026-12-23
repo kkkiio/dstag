@@ -21,6 +21,17 @@ DO $$ BEGIN
 EXCEPTION WHEN undefined_column THEN NULL;
 END $$;
 
+UPDATE channels SET config = (
+    config
+    - 'router_enabled' - 'router_prompt'
+    || CASE WHEN config ? 'router_enabled' AND NOT config ? 'servant_enabled'
+            THEN jsonb_build_object('servant_enabled', config->'router_enabled')
+            ELSE '{}'::jsonb END
+    || CASE WHEN config ? 'router_prompt' AND NOT config ? 'servant_prompt'
+            THEN jsonb_build_object('servant_prompt', config->'router_prompt')
+            ELSE '{}'::jsonb END
+) WHERE config ? 'router_enabled' OR config ? 'router_prompt';
+
 CREATE TABLE events (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     channel_id BIGINT NOT NULL REFERENCES channels(id),

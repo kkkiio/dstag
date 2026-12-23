@@ -20,6 +20,7 @@ import {
 }
 
 import {
+  "KKKIIO/dstag/orchestration",
   "KKKIIO/dstag/jobs",
   "KKKIIO/dstag/sources/dschat" @source_dschat,
   "KKKIIO/moondark_postgresql/database" @pg,

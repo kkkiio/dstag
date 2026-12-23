@@ -24,6 +24,7 @@ import {
 }
 
 import {
+  "moonbitlang/core/test",
   "KKKIIO/dstag/dschat" @chat,
   "moonbitlang/core/async" @core_async,
   "moonbitlang/core/async/http",
@@ -31,6 +32,7 @@ import {
   "moonbitlang/core/json",
   "KKKIIO/dstag/github",
   "KKKIIO/pi/sdk/providers/faux",
+  "KKKIIO/pi/sdk/trajectory_snapshot",
   "KKKIIO/dstag/sources/dschat" @source,
   "KKKIIO/moondark_postgresql/database" @pg,
   "KKKIIO/moondark_postgresql/tasks" @pg_tasks,
