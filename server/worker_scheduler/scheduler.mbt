@@ -83,16 +83,35 @@ async fn prepare(
         params=[ticket, assignment],
       ),
     )
-    let message : Int64? = match message_id {
+    let attached_message_ids : Array[Int64] = tx
+      .query_all(
+        (
+          #|SELECT DISTINCT (e.meta->>'message_id')::bigint
+          #|FROM events e JOIN ticket_events te ON te.event_id=e.id
+          #|WHERE te.ticket_id=$1
+          #|AND (te.processed_by_assignment_id IS NULL OR te.processed_by_assignment_id=$2)
+          #|AND e.meta->>'message_id' ~ '^[0-9]+$'
+          #|ORDER BY 1
+        ),
+        params=[ticket, assignment],
+      )
+      .map(row => (row.get(0) : Int64))
+    let message_ids : Array[Int64] = []
+    let origin_message : Int64? = match message_id {
       Some(raw) => Some(@string.parse_int64(raw)) catch { _ => None }
       None => None
     }
+    match origin_message {
+      Some(id) => message_ids.push(id)
+      None => ()
+    }
+    for id in attached_message_ids {
+      if !message_ids.contains(id) {
+        message_ids.push(id)
+      }
+    }
     let images : Array[@attachments.ImageData] = match files {
-      Some(store) =>
-        match message {
-          Some(id) => @attachments.load_base64(tx, store, [id])
-          None => []
-        }
+      Some(store) => @attachments.load_base64(tx, store, message_ids)
       None => []
     }
     let session : Int64 = match existing_session {
