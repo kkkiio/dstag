@@ -12,6 +12,8 @@ pub async fn active_presence(@database.DB, Int64) -> ActivePresence
 
 pub async fn begin_batch(@database.DB, Servant, Int64, limit? : Int32) -> Batch?
 
+pub fn classify_receipt(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Progress?
+
 pub async fn ensure_servant(@database.DB, Int64) -> Servant
 
 pub async fn finish_batch(@database.DB, Servant, Int64, Int64, on_completed? : async (@database.Transaction) -> Unit) -> Unit
@@ -74,6 +76,7 @@ pub(all) struct IntakeResult {
   duplicate : Bool
 }
 
+#derive(Eq)
 pub(all) enum Progress {
   Processing
   Complete

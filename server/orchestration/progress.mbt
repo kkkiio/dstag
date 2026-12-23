@@ -1,5 +1,6 @@
 ///|
 /// Describes Servant's handling of one human message.
+#derive(Eq)
 pub(all) enum Progress {
   Processing
   Complete
@@ -15,6 +16,50 @@ pub(all) struct Receipt {
   message : String
   addressed : Bool
   progress : Progress?
+}
+
+///|
+/// Classifies one message receipt from execution and disposition flags.
+///
+/// Non-human messages and messages without a Source locator never receive a
+/// progress status. Active turns prefer Processing, failed turns prefer Failed,
+/// and settled turns prefer Forwarded over replied/stopped/complete outcomes.
+pub fn classify_receipt(
+  is_human : Bool,
+  addressed : Bool,
+  has_message : Bool,
+  active : Bool,
+  failed : Bool,
+  handled : Bool,
+  replied : Bool,
+  stopped : Bool,
+) -> Progress? {
+  guard is_human && has_message else { return None }
+  if active {
+    if addressed {
+      Some(Processing)
+    } else {
+      None
+    }
+  } else if failed {
+    if addressed {
+      Some(Failed)
+    } else {
+      None
+    }
+  } else if handled {
+    Some(Forwarded)
+  } else if replied {
+    if stopped {
+      Some(Stopped)
+    } else {
+      Some(Complete)
+    }
+  } else if addressed {
+    Some(NoReply)
+  } else {
+    None
+  }
 }
 
 ///|
@@ -54,30 +99,23 @@ pub async fn report_batch(
   let receipts : Array[Receipt] = []
   for event in events {
     guard event.is_human && event.message_id is Some(message) else { continue }
-    let progress : Progress? = if active {
-      if event.addressed is Some(_) {
-        Some(Processing)
-      } else {
-        None
-      }
-    } else if failed {
-      if event.addressed is Some(_) {
-        Some(Failed)
-      } else {
-        None
-      }
-    } else {
-      let ticket : Bool = match
-        db.query_opt("SELECT id FROM tickets WHERE origin_event_id=$1", params=[
-          event.id,
-        ]) {
+    let mut handled = false
+    let mut replied = false
+    let mut stopped = false
+    if !active && !failed {
+      handled = match
+        db.query_opt(
+          (
+            #|SELECT 1 WHERE EXISTS(SELECT 1 FROM tickets WHERE origin_event_id=$1)
+            #| OR EXISTS(SELECT 1 FROM ticket_events WHERE event_id=$1)
+          ),
+          params=[event.id],
+        ) {
         Some(_) => true
         None => false
       }
-      if ticket {
-        Some(Forwarded)
-      } else {
-        let replied : Bool = match
+      if !handled {
+        replied = match
           db.query_opt(
             "SELECT id FROM outbox_messages WHERE in_reply_to_event_id=$1 LIMIT 1",
             params=[event.id],
@@ -86,7 +124,7 @@ pub async fn report_batch(
           None => false
         }
         if replied {
-          let stopped : Bool = match
+          stopped = match
             db.query_opt(
               (
                 #|SELECT 1 FROM outbox_messages o JOIN tickets t ON t.id=o.ticket_id
@@ -97,18 +135,19 @@ pub async fn report_batch(
             Some(_) => true
             None => false
           }
-          if stopped {
-            Some(Stopped)
-          } else {
-            Some(Complete)
-          }
-        } else if event.addressed is Some(_) {
-          Some(NoReply)
-        } else {
-          None
         }
       }
     }
+    let progress = classify_receipt(
+      event.is_human,
+      event.addressed is Some(_),
+      event.message_id is Some(_),
+      active,
+      failed,
+      handled,
+      replied,
+      stopped,
+    )
     receipts.push({ message, addressed: event.addressed is Some(_), progress, })
   }
   sink.update(db, channel_id, agent, key, active, receipts)
