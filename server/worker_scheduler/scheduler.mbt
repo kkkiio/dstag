@@ -60,10 +60,12 @@ async fn prepare(
     let thread_id : Int64 = row.get(9)
     let message_id : String? = row.get(10)
     let events =
-      #|WITH ctx AS (
+      #|WITH recent AS (
       #| SELECT e.id FROM events e
       #| WHERE e.thread_id=$1
       #| ORDER BY e.id DESC LIMIT 20
+      #|), ctx AS (
+      #| SELECT id FROM recent UNION SELECT $3::bigint
       #|), attached AS (
       #| SELECT te.event_id AS id FROM ticket_events te
       #| WHERE te.ticket_id=$2
@@ -74,7 +76,7 @@ async fn prepare(
       #|WHERE e.id IN (SELECT id FROM ctx UNION SELECT id FROM attached)
       #|ORDER BY e.id ASC
     let context_events : Array[Json] = tx
-      .query_all(events, params=[thread_id, ticket])
+      .query_all(events, params=[thread_id, ticket, origin_event_id])
       .map(row => (row.get(0) : Json))
     ignore(
       tx.execute(
