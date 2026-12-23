@@ -255,6 +255,9 @@ async fn evaluate(
         e => Err(e)
       }
       if outcome is Err(e) {
+        if last_attempt && !@async.is_being_cancelled() {
+          @orchestration.finish_notice(db, router.val, notice.id)
+        }
         raise e
       }
       @orchestration.finish_notice(db, router.val, notice.id)

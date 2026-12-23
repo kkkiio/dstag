@@ -139,6 +139,11 @@ async fn release_ticket_ownership(
       continue
     }
     ignore(
+      tx.query_one("SELECT id FROM triggers WHERE id=$1 FOR UPDATE", params=[
+        trigger_id,
+      ]),
+    )
+    ignore(
       tx.execute(
         "UPDATE router_notices SET handled_at=now() WHERE trigger_id=$1 AND ticket_id=$2 AND handled_at IS NULL",
         params=[trigger_id, ticket_id],
