@@ -3,7 +3,7 @@ let servant_routing_prompt : String = (
     #|Routing:
     #|Each batch contains one Thread's Events and its related Tickets.
     #|Ordinary discussion can pass silently. For noisy Threads use mute. An explicit human request can authorize new work or a stop.
-    #|Use ignore to skip an Event without a reply. Use reply to answer in the Event Thread.
+    #|Use reply to answer in the Event Thread. Events you do not act on are skipped when the batch commits.
   ) +
   "\n"
 

@@ -35,33 +35,6 @@ fn tool(
 }
 
 ///|
-fn action(args : Json) -> @orchestration.RouteAction raise {
-  match args {
-    { "action": "create_ticket", "title": String(title), .. } => {
-      let brief = match args {
-        { "brief": String(text), .. } => Some(text)
-        _ => None
-      }
-      let acknowledgement = match args {
-        { "acknowledgement": String(text), .. } => Some(text)
-        _ => None
-      }
-      CreateTicket(title~, brief~, acknowledgement~)
-    }
-    { "action": "reply", "text": String(text), .. } => Reply(text~)
-    { "action": "ignore", "reason": String(reason), .. } => Ignore(reason~)
-    { "action": "stop", "ticket_id": String(id), "reason": String(reason), .. } =>
-      Stop(ticket_id=@string.parse_int64(id), reason~)
-    { "action": "mute", "seconds": Number(seconds, ..), .. } =>
-      Mute(seconds=seconds.to_int())
-    _ =>
-      fail(
-        "Expected create_ticket, reply, ignore, stop or mute with required fields",
-      )
-  }
-}
-
-///|
 fn selected(
   batch : @orchestration.Batch,
   args : Json,
@@ -205,7 +178,7 @@ pub fn resource_tools(
 }
 
 ///|
-/// Bind resource readers and the action tool to one Servant batch.
+/// Bind resource readers and direct Servant command tools to one batch.
 pub fn for_batch(
   db : @database.DB,
   queues : @jobs.Queues,
@@ -224,62 +197,135 @@ pub fn for_batch(
       }
     }
   }
-  let delegation = if capabilities.is_empty() {
-    "No worker is enabled for new work."
-  } else {
-    "create_ticket creates a Ticket with title, optional brief, acknowledgement and worker. Available workers: " +
-    capabilities.join("; ") +
-    "."
-  }
-  let actions : Json = if capabilities.is_empty() {
-    ["reply", "ignore", "stop", "mute"]
-  } else {
-    ["create_ticket", "reply", "ignore", "stop", "mute"]
-  }
-  let properties : Json = {
-    "action": { "type": "string", "enum": actions },
-    "event_id": string,
-    "title": string,
-    "brief": string,
-    "acknowledgement": string,
-    "text": string,
-    "reason": string,
-    "ticket_id": string,
-    "seconds": { "type": "integer" },
-  }
-  if !capabilities.is_empty() && properties is Object(fields) {
-    fields["worker"] = { "type": "string", "enum": names_available }
-  }
   let tools = resource_tools(db, servant.channel_id)
-  tools.push(
-    tool(
-      "servant_route",
-      "Act on one event_id. \{delegation} reply sends text to the Event Thread. ignore skips an Event. stop ends ticket_id with a user-facing confirmation in reason. mute stops future ordinary Event wakeups for 1-86400 seconds.",
-      properties,
-      ["action"],
-      args => {
-        let event = selected(batch, args)
-        let result = @orchestration.route(
-          db,
-          servant,
-          thread_id=batch.thread_id,
-          event_id=event.id,
-          action(args),
-          worker_name=match args {
+  if !capabilities.is_empty() {
+    let properties : Json = {
+      "event_id": string,
+      "title": string,
+      "brief": string,
+      "acknowledgement": string,
+      "worker": { "type": "string", "enum": names_available },
+    }
+    tools.push(
+      tool(
+        "create_ticket",
+        "Create a Ticket for an event_id with title, optional brief, acknowledgement and worker. Available workers: " +
+        capabilities.join("; ") +
+        ".",
+        properties,
+        ["title"],
+        args => {
+          guard args is { "title": String(title), .. } else {
+            fail("Expected title")
+          }
+          let event = selected(batch, args)
+          let brief : String? = match args {
+            { "brief": String(text), .. } => Some(text)
+            _ => None
+          }
+          let acknowledgement : String? = match args {
+            { "acknowledgement": String(text), .. } => Some(text)
+            _ => None
+          }
+          let worker : String? = match args {
             { "worker": String(name), .. } => Some(name)
             _ => None
-          },
-          queues=Some(queues),
+          }
+          let result = @orchestration.route(
+            db,
+            servant,
+            thread_id=batch.thread_id,
+            event_id=event.id,
+            @orchestration.CreateTicket(title~, brief~, acknowledgement~),
+            worker_name=worker,
+            queues=Some(queues),
+          )
+          let ticket : Json = match result.ticket_id {
+            Some(id) => Json::string(id.to_string())
+            None => Json::null()
+          }
+          let assignment : Json = match result.assignment_id {
+            Some(id) => Json::string(id.to_string())
+            None => Json::null()
+          }
+          { "ticket_id": ticket, "assignment_id": assignment }
+        },
+      ),
+    )
+  }
+  tools.push(
+    tool(
+      "reply",
+      "Send text as a reply in the Event's Thread.",
+      { "event_id": string, "text": string },
+      ["text"],
+      args => {
+        guard args is { "text": String(text), .. } else {
+          fail("Expected text")
+        }
+        let event = selected(batch, args)
+        ignore(
+          @orchestration.route(
+            db,
+            servant,
+            thread_id=batch.thread_id,
+            event_id=event.id,
+            @orchestration.Reply(text~),
+            queues=Some(queues),
+          ),
         )
-        let ticket : Json = match result.ticket_id {
-          Some(id) => Json::string(id.to_string())
-          None => Json::null()
+        { "ok": true }
+      },
+    ),
+  )
+  tools.push(
+    tool(
+      "stop_ticket",
+      "Stop one open Ticket at the person's request. Put the user-facing confirmation in reason.",
+      { "event_id": string, "ticket_id": string, "reason": string },
+      ["ticket_id", "reason"],
+      args => {
+        guard args is { "ticket_id": String(raw), "reason": String(reason), .. } else {
+          fail("Expected ticket_id and reason")
         }
-        let assignment : Json = match result.assignment_id {
-          Some(id) => Json::string(id.to_string())
-          None => Json::null()
+        let event = selected(batch, args)
+        let ticket_id = @string.parse_int64(raw)
+        ignore(
+          @orchestration.route(
+            db,
+            servant,
+            thread_id=batch.thread_id,
+            event_id=event.id,
+            @orchestration.Stop(ticket_id~, reason~),
+            queues=Some(queues),
+          ),
+        )
+        { "ticket_id": raw, "stopped": true }
+      },
+    ),
+  )
+  tools.push(
+    tool(
+      "mute_thread",
+      "Stop future ordinary Event wakeups on this Thread for 1-86400 seconds.",
+      { "event_id": string, "seconds": { "type": "integer" } },
+      ["seconds"],
+      args => {
+        guard args is { "seconds": Number(seconds, ..), .. } else {
+          fail("Expected seconds")
         }
-        { "ticket_id": ticket, "assignment_id": assignment }
+        let event = selected(batch, args)
+        ignore(
+          @orchestration.route(
+            db,
+            servant,
+            thread_id=batch.thread_id,
+            event_id=event.id,
+            @orchestration.Mute(seconds=seconds.to_int()),
+            queues=Some(queues),
+          ),
+        )
+        { "ok": true }
       },
     ),
   )

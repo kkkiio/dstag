@@ -102,7 +102,7 @@ async test "servant story snapshots one Ticket's request and Worker reply" (
       @faux.faux_message(
         [
           @faux.faux_tool_call("codemode", {
-            "code": "await tools.servant_route({action:\"create_ticket\",title:\"Fix redirect after login\",brief:\"@ds 登录后一直跳到 /login，请修复\",acknowledgement:\"收到，我来排查登录跳转\",worker:\"worker\"})",
+            "code": "await tools.create_ticket({title:\"Fix redirect after login\",brief:\"@ds 登录后一直跳到 /login，请修复\",acknowledgement:\"收到，我来排查登录跳转\",worker:\"worker\"})",
           }),
         ],
         stop_reason=ToolUse,
@@ -155,7 +155,7 @@ async test "servant story snapshots one Ticket's request and Worker reply" (
       @faux.faux_message(
         [
           @faux.faux_tool_call("codemode", {
-            "code": "const page = await tools.thread_read({thread_id:\"1\"})\nawait tools.servant_route({action:\"reply\",text:\"登录后的重定向已修复：根因是 session 过期时守卫把请求转回了 /login，已改为恢复原始目标页。\"})",
+            "code": "const page = await tools.thread_read({thread_id:\"1\"})\nawait tools.reply({text:\"登录后的重定向已修复：根因是 session 过期时守卫把请求转回了 /login，已改为恢复原始目标页。\"})",
           }),
         ],
         stop_reason=ToolUse,

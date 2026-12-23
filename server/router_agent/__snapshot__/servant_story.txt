@@ -8,7 +8,7 @@ system_prompt: |
   Routing:
   Each batch contains one Thread's Events and its related Tickets.
   Ordinary discussion can pass silently. For noisy Threads use mute. An explicit human request can authorize new work or a stop.
-  Use ignore to skip an Event without a reply. Use reply to answer in the Event Thread.
+  Use reply to answer in the Event Thread. Events you do not act on are skipped when the batch commits.
 
   Delegation:
   Delegate investigations and implementation to Workers with create_ticket. Put the resolved goal from the Thread context into title and brief. Use ticket_read, thread_read or event_read when you need more detail. Tickets do not reopen; later requests create new Tickets or receive a reply.
@@ -66,11 +66,11 @@ messages:
 
   - assistant:
       - tool_call: codemode
-        code: await tools.servant_route({action:"create_ticket",title:"Fix redirect after login",brief:"@ds 登录后一直跳到 /login，请修复",acknowledgement:"收到，我来排查登录跳转",worker:"worker"})
+        code: await tools.create_ticket({title:"Fix redirect after login",brief:"@ds 登录后一直跳到 /login，请修复",acknowledgement:"收到，我来排查登录跳转",worker:"worker"})
 
   - tool_result: codemode
     calls:
-      - servant_route({"action":"create_ticket","title":"Fix redirect after login","brief":"@ds 登录后一直跳到 /login，请修复","acknowledgement":"收到，我来排查登录跳转","worker":"worker"}) -> ok
+      - create_ticket({"title":"Fix redirect after login","brief":"@ds 登录后一直跳到 /login，请修复","acknowledgement":"收到，我来排查登录跳转","worker":"worker"}) -> ok
     output: |
       Script completed
       Wall time <elapsed> seconds
@@ -87,7 +87,7 @@ system_prompt: |
   Routing:
   Each batch contains one Thread's Events and its related Tickets.
   Ordinary discussion can pass silently. For noisy Threads use mute. An explicit human request can authorize new work or a stop.
-  Use ignore to skip an Event without a reply. Use reply to answer in the Event Thread.
+  Use reply to answer in the Event Thread. Events you do not act on are skipped when the batch commits.
 
   Delegation:
   Delegate investigations and implementation to Workers with create_ticket. Put the resolved goal from the Thread context into title and brief. Use ticket_read, thread_read or event_read when you need more detail. Tickets do not reopen; later requests create new Tickets or receive a reply.
@@ -151,12 +151,12 @@ messages:
       - tool_call: codemode
         code: |-
           const page = await tools.thread_read({thread_id:"1"})
-          await tools.servant_route({action:"reply",text:"登录后的重定向已修复：根因是 session 过期时守卫把请求转回了 /login，已改为恢复原始目标页。"})
+          await tools.reply({text:"登录后的重定向已修复：根因是 session 过期时守卫把请求转回了 /login，已改为恢复原始目标页。"})
 
   - tool_result: codemode
     calls:
       - thread_read({"thread_id":"1"}) -> ok
-      - servant_route({"action":"reply","text":"登录后的重定向已修复：根因是 session 过期时守卫把请求转回了 /login，已改为恢复原始目标页。"}) -> ok
+      - reply({"text":"登录后的重定向已修复：根因是 session 过期时守卫把请求转回了 /login，已改为恢复原始目标页。"}) -> ok
     output: |
       Script completed
       Wall time <elapsed> seconds

@@ -20,11 +20,11 @@ impl @agent_loop.LLM for AcceptanceModel with fn generate(_, context, sink~) {
         #|const kind = prompt.match(/<event[^>]*kind="([^"]*)"/)?.[1] ?? "source_event"
         #|const text = prompt.match(/<event_text>([\s\S]*?)<\/event_text>/)?.[1]?.trim() ?? ""
         #|if (kind === "worker_response") {
-        #|  await tools.servant_route({action:"reply",text: format(text)})
+        #|  await tools.reply({text: format(text)})
         #|} else if (kind === "worker_failed") {
         #|} else {
         #|  const title = text.replace(/^@\w+\s*/i, "").slice(0,120)
-        #|  await tools.servant_route({action:"create_ticket",title,acknowledgement:format("I'll look into that.")})
+        #|  await tools.create_ticket({title,acknowledgement:format("I'll look into that.")})
         #|}
       @faux.faux_message(
         [@faux.faux_tool_call("codemode", { "code": code })],

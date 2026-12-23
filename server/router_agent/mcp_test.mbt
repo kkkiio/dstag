@@ -198,7 +198,7 @@ async test "Channel administrators bind MCP tools to the Router and only workspa
       for _ in 0..<2 {
         let code =
           #|const result = await tools.mcp__monitor__status({})
-          #|await tools.servant_route({action:'reply',text:result.content[0].text})
+          #|await tools.reply({text:result.content[0].text})
         llm.append_responses([
           @faux.faux_message(
             [@faux.faux_tool_call("codemode", { "code": code })],
