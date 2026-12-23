@@ -1,35 +1,20 @@
-# Working with DS
+# Servant and Events
 
-Mention `@ds` in Chat to ask a question or request work. DS replies in the original thread. Add corrections and follow-up questions there. Mention DS again to get its attention immediately, even when it has paused notifications for that discussion.
+Events are immutable facts in a Thread. Servant reads each Thread from its row in `servant_offsets`, handles the next batch of Events, and commits the new offset with the batch's effects.
 
-To stop work, tell DS which request to stop. You can do this in the same thread. If you want to review work across conversations, enable Inspect in Channel settings and open Tickets in the [Web workspace](../../web/README.md).
+## Consumption
 
-## A follow-up on a Ticket-owned Thread
+- Intake appends Events with an Event key that makes Source retries idempotent.
+- Waking Servant happens through the task queue. Explicit mentions and Worker reports wake immediately; ordinary follow-ups use a short `run_after` debounce. Muted Threads skip unaddressed Events until their mute window ends.
+- Servant acts on each Event with `servant_route`:
+  - `create_ticket` creates a Ticket and its first Assignment for Workers.
+  - `reply` queues an OutboxMessage in the Thread.
+  - `ignore` skips the Event.
+  - `stop` ends a Ticket at a person's request.
+  - `mute` stops future ordinary wakeups on the Thread for a bounded time.
+- Effects are idempotent per Event: `tickets.origin_event_id` is unique and Outbox replies are unique per Event and kind.
+- A failed Servant turn leaves the offset unchanged so the task retry replays the same batch.
 
-A person's message that reached a live Ticket by subscription takes no Eval: intake creates an owned Input for the Ticket, delivers it to the Assignment, and queues an ownership notice for the Router. The Router drains notices before any Eval batch, each notice as its own turn, and may only stop the Ticket at the person's request. The Worker decides the follow-up itself: it handles an in-scope request, or hands it back; once the last owner releases it, the follow-up becomes an Eval candidate carrying the Worker's reason.
+## Offsets
 
-```mermaid
-sequenceDiagram
-  autonumber
-  actor A as Alice
-  participant I as Intake
-  participant R as Router
-  participant W as Worker
-
-  A->>I: writes a follow-up in a Thread an open Ticket owns
-  I->>I: creates an owned Input and skips Eval for it
-  I-->>R: queues an ownership notice
-  I-->>W: delivers the owned Input to the Assignment
-  Note over R,W: the notice turn and the worker turn run independently
-  R->>R: notice turn reads the follow-up and allows only stop
-  alt the follow-up is within the Ticket scope
-    W->>A: answers or continues the work
-  else the follow-up is out of scope
-    W->>R: worker_handback with a reason
-    Note over R: last owner released, the follow-up becomes an Eval candidate
-    R->>A: the next Eval accepts, attaches or ignores it and replies in the thread
-  end
-  opt the person asked to stop
-    R->>A: stops the Ticket and confirms in the thread
-  end
-```
+`servant_offsets` stores one `last_event_id` per Thread. Offsets are not stored on Thread or Event rows. Worker execution progress is tracked by Assignment state and the Worker report Event it produces.

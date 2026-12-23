@@ -9,8 +9,12 @@ export async function state(db: StartedPostgreSqlContainer, channel: string) {
         'status',s.status,'createdAt',s.created_at,'endedAt',s.ended_at,
         'entries',(SELECT count(*) FROM session_entries WHERE session_id=s.id))
         ORDER BY s.id)
-      FROM agent_sessions s WHERE s.channel_id=$1 AND s.role='router'), '[]'::json),
-    'activeEvals',(SELECT count(*) FROM evals WHERE channel_id=$1 AND status='active'),
+      FROM agent_sessions s WHERE s.channel_id=$1 AND s.role='servant'), '[]'::json),
+    'unreadEvents',(SELECT count(*) FROM events e
+      JOIN threads th ON th.id=e.thread_id
+      JOIN sources s ON s.id=th.source_id
+      LEFT JOIN servant_offsets o ON o.thread_id=th.id
+      WHERE s.channel_id=$1 AND e.id>COALESCE(o.last_event_id,0)),
     'recentReferences',(SELECT count(*) FROM memory_l1_entries WHERE channel_id=$1)
   )`.replaceAll("$1", channel)
   const rows = await db.exec([

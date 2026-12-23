@@ -62,8 +62,8 @@ pub async fn list_channels(
     #|     WHERE NOT EXISTS(SELECT FROM channel_worker_grants a WHERE a.channel_id=c.id AND a.worker_name=w.worker_name)
     #|   ) g WHERE m.role IN ('owner','admin')),'[]'),
     #|  'purpose',COALESCE(c.config->>'purpose',''),
-    #|  'routerEnabled',COALESCE((c.config->>'router_enabled')::boolean,true),
-    #|  'routerPrompt',CASE WHEN m.role IN ('owner','admin') THEN COALESCE(c.config->>'router_prompt','') END,
+    #|  'servantEnabled',COALESCE((c.config->>'servant_enabled')::boolean,true),
+    #|  'servantPrompt',CASE WHEN m.role IN ('owner','admin') THEN COALESCE(c.config->>'servant_prompt','') END,
     #|  'showProgress',COALESCE((c.config->>'show_progress')::boolean,false),
     #|  'inspect',COALESCE((c.config->>'inspect')::boolean,false),
     #|  'wiki',COALESCE((c.config->>'wiki')::boolean,false),
@@ -209,10 +209,10 @@ pub async fn update_settings(
       let column = match (key, value) {
         ("inspect", True | False) => "inspect"
         ("wiki", True | False) => "wiki"
-        ("routerEnabled", True | False) => "router_enabled"
+        ("servantEnabled", True | False) => "servant_enabled"
         ("showProgress", True | False) => "show_progress"
-        ("routerPrompt", String(text)) if text.length() <= 8000 =>
-          "router_prompt"
+        ("servantPrompt", String(text)) if text.length() <= 8000 =>
+          "servant_prompt"
         _ => raise @channels.InvalidRequest
       }
       patch[column] = value

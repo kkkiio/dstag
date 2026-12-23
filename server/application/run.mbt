@@ -56,14 +56,17 @@ pub async fn run(
       }
       Some("add-user") => add_user(db, auth)
       _ => {
-        let identity = @channels.RouterName::parse(
-          @env.get_env_var("DS_ROUTER_NAME").unwrap_or(
-            @channels.default_router.handle,
-          ),
-        ) catch {
+        let servant_name = match @env.get_env_var("DS_SERVANT_NAME") {
+          Some(value) if !value.trim().is_empty() => value
+          _ =>
+            @env.get_env_var("DS_ROUTER_NAME").unwrap_or(
+              @channels.default_servant.handle,
+            )
+        }
+        let identity = @channels.ServantName::parse(servant_name) catch {
           _ =>
             fail(
-              "DS_ROUTER_NAME must contain only letters, digits and underscores without @",
+              "DS_SERVANT_NAME must contain only letters, digits and underscores without @",
             )
         }
         let queue = @pg_tasks.PostgresTaskBackend::new(db, table="dschat_tasks")
@@ -117,7 +120,7 @@ pub async fn run(
         if llm is Some(llm) {
           let routing = @tasks.Worker::new(
             store=queue,
-            queue_name=@jobs.router_queue,
+            queue_name=@jobs.servant_queue,
             tasks=[
               @router_agent.handler(
                 db,

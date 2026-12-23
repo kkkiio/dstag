@@ -17,7 +17,12 @@ async function main() {
     throw Error("Use control-dstag launch")
   const launch = parse(process.argv.slice(3))
   const mode = launch.mode ?? "bdd"
-  if (mode !== "bdd" && mode !== "server" && mode !== "router")
+  if (
+    mode !== "bdd" &&
+    mode !== "server" &&
+    mode !== "servant" &&
+    mode !== "router"
+  )
     throw Error("Invalid --mode")
   const fixture = launch.fixture ?? (mode === "bdd" ? "reviewer" : "general")
   if (

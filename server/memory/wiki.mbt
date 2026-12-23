@@ -243,7 +243,7 @@ pub fn wiki_for_eval(
       [
         "You maintain this Channel's wiki index: distill durable facts the Channel relies on — setups, decisions, recurring procedures — into small files.",
         "Write whole-file content, at most \{wiki_line_limit} lines each; prefer rewriting a file over appending to it.",
-        "People request corrections through Chat; apply them as the Router, not as a human-edited wiki.",
+        "People request corrections through Chat; apply them as Servant, not as a human-edited wiki.",
       ],
       { "name": string, "content": string },
       ["name", "content"],

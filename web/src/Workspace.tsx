@@ -33,7 +33,7 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip"
 import {
   request,
-  RouterContext,
+  ServantContext,
   type Channel,
   type Viewer
 } from "@/lib/channel-api"
@@ -496,7 +496,7 @@ export function App() {
       </header>
       <ChannelSettings
         channel={channel}
-        router={viewer.router}
+        servant={viewer.servant}
         save={saveSetting}
         issue={issue}
         pending={pending}
@@ -733,7 +733,7 @@ export function App() {
                 ) : tickets ? (
                   <Tickets key={channel.id} channel={channel} filter={filter} />
                 ) : (
-                  <RouterContext value={viewer.router}>
+                  <ServantContext value={viewer.servant}>
                     <div className="ds-conversation" hidden={!!query}>
                       <Chat
                         key={channel.id}
@@ -756,7 +756,7 @@ export function App() {
                         close={() => select(channel.id)}
                       />
                     )}
-                  </RouterContext>
+                  </ServantContext>
                 )}
               </>
             ) : (

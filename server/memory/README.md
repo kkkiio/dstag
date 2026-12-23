@@ -5,7 +5,7 @@ This package records what agents say and lets later sessions retrieve it.
 ## RawLogs
 
 `memory_raw_logs` is an append-only, Channel-scoped log.
-Log records router and worker messages best-effort.
+Log records Servant and worker messages best-effort.
 Tool-result text may be truncated only in these projections.
 
 ## Tools
@@ -22,7 +22,7 @@ TODO.
 
 ## Wiki Index as L2 Cache
 
-The Router also maintains a Channel-scoped wiki index — small files holding the durable facts the Channel relies on.
+Servant also maintains a Channel-scoped wiki index — small files holding the durable facts the Channel relies on.
 Humans never edit the wiki directly; they request corrections through Chat.
 
 Like other caches, the size is limited. 

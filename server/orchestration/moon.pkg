@@ -4,9 +4,7 @@ import {
 }
 
 import {
-  "KKKIIO/dstag/channels",
   "KKKIIO/moondark_postgresql/database" @pg,
-  "KKKIIO/moondark_postgresql/tasks" @pg_tasks,
   "moonbitlang/async",
   "moonbitlang/async/fs",
   "xziheng/testcontainers/postgres",

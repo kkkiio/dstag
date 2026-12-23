@@ -6,7 +6,7 @@ export async function maintainedWikiFile(
   name: string
 ) {
   const content =
-    "# Redirect\nThe redirect lives in web/src/router.ts.\nProgress: 50% done."
+    "# Redirect\nThe redirect lives in web/src/servant.ts.\nProgress: 50% done."
   const result = await db.exec([
     "psql",
     "-U",

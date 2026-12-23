@@ -39,7 +39,7 @@ server:
   env: {}
   secrets:
     # Name of a pre-created Secret holding app env vars
-    # (DS_ROUTER_API_KEY, OPENCODE_API_KEY, ...).
+    # (DS_SERVANT_API_KEY, OPENCODE_API_KEY, ...).
     existingSecret: ""
     # Alternatively let the chart create the Secret from stringData below.
     # Supply stringData via a local-only values file or --set; never commit it.

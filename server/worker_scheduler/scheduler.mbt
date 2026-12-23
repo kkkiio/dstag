@@ -1,18 +1,19 @@
 ///|
-/// One authorized turn with the exact Input IDs used for delivery and recovery.
+/// One authorized Ticket execution bound to an Assignment.
 pub struct Turn {
   channel : Int64
   worker_name : String
   enabled : Bool
   session : Int64
   assignment : Int64
+  ticket : Int64
+  origin_event_id : Int64
+  thread_id : Int64
   title : String
+  brief : String
   purpose : String
-  scope : String
-  inputs : Array[Json]
+  events : Array[Json]
   images : Array[@attachments.ImageData]
-  ids : Array[Int64]
-  queues : @jobs.Queues?
 }
 
 ///|
@@ -22,7 +23,7 @@ pub(all) suberror WorkerStopped {
 }
 
 ///|
-/// A built-in Worker executes one delegated Input and returns its final text to the Router.
+/// A built-in Worker executes one Ticket and returns its final text to Servant.
 pub(open) trait Agent {
   async fn run(Self, Turn) -> String
 }
@@ -32,14 +33,14 @@ async fn prepare(
   db : @database.DB,
   ticket : Int64,
   files : &@files.FileStore?,
-  queues : @jobs.Queues,
 ) -> Turn? {
   db.with_transaction(tx => {
     let lookup =
-      #|SELECT a.id,t.title,m.scope,a.agent_session_id,t.channel_id,
+      #|SELECT a.id,t.title,t.brief,a.agent_session_id,t.channel_id,
       #| COALESCE(c.config->>'purpose',''),a.worker_name,
-      #| EXISTS(SELECT FROM channel_worker_grants g WHERE g.channel_id=t.channel_id AND g.worker_name=a.worker_name AND g.enabled AND (g.snapshot - 'type') = (a.worker_snapshot - 'type'))
-      #|FROM tickets t JOIN mandates m ON m.id=t.mandate_id
+      #| EXISTS(SELECT FROM channel_worker_grants g WHERE g.channel_id=t.channel_id AND g.worker_name=a.worker_name AND g.enabled AND (g.snapshot - 'type') = (a.worker_snapshot - 'type')),
+      #| t.origin_event_id,e.thread_id,e.meta->>'message_id'
+      #|FROM tickets t JOIN events e ON e.id=t.origin_event_id
       #|JOIN channels c ON c.id=t.channel_id
       #|JOIN assignments a ON a.ticket_id=t.id
       #|WHERE t.id=$1 AND t.status='open' AND a.state IN ('pending','running')
@@ -48,75 +49,72 @@ async fn prepare(
       return None
     }
     let assignment : Int64 = row.get(0)
-    let pending =
-      #|SELECT i.id,json_build_object(
-      #| 'id',i.id::text,'kind',i.kind,'context',i.is_context,
-      #| 'owned',COALESCE((SELECT d.owned AND d.released_at IS NULL FROM trigger_dispositions d WHERE d.input_id=i.id LIMIT 1),false),
-      #| 'state',CASE WHEN i.failed_at IS NOT NULL THEN 'failed' WHEN i.acted_at IS NOT NULL THEN 'acted' WHEN i.read_at IS NOT NULL THEN 'read' ELSE 'claimed' END,
-      #| 'trigger_id',i.trigger_id::text,
-      #| 'thread_id',(SELECT tt.thread_id::text FROM trigger_threads tt WHERE tt.trigger_id=i.trigger_id AND tt.is_primary LIMIT 1),
-      #| 'content_ref','input:'||i.id,
-      #| 'text',COALESCE(tr.content_snapshot,i.note,i.payload::text),
-      #| 'attachments',COALESCE((
-      #|   SELECT json_agg(json_build_object('id',a.id,'name',a.name,'content_type',a.content_type,'size',a.size) ORDER BY a.created_at,a.id)
-      #|   FROM dschat_attachments a
-      #|   WHERE a.message_id=CASE WHEN tr.meta->>'message_id' ~ '^[0-9]+$' THEN (tr.meta->>'message_id')::bigint END
-      #| ),'[]'::json)),
-      #| CASE WHEN tr.meta->>'message_id' ~ '^[0-9]+$' THEN (tr.meta->>'message_id')::bigint END
-      #|FROM inputs i LEFT JOIN triggers tr ON tr.id=i.trigger_id
-      #|WHERE i.ticket_id=$1 AND i.failed_at IS NULL AND i.delivered_at IS NULL
-      #| ORDER BY i.created_at,i.id LIMIT 1
-    let rows = tx.query_all(pending, params=[ticket])
-    guard !rows.is_empty() else { return None }
-    let input_id : Int64 = rows[0].get(0)
-    let message_id : Int64? = rows[0].get(2)
+    let title : String = row.get(1)
+    let brief : String = row.get(2)
+    let existing_session : Int64? = row.get(3)
+    let channel : Int64 = row.get(4)
+    let purpose : String = row.get(5)
+    let worker_name : String = row.get(6)
+    let enabled : Bool = row.get(7)
+    let origin_event_id : Int64 = row.get(8)
+    let thread_id : Int64 = row.get(9)
+    let message_id : String? = row.get(10)
+    let events =
+      #|SELECT json_build_object('id',e.id::text,'kind',e.kind,'actor',e.actor,
+      #| 'time',e.occurred_at::text,'human',e.is_human,'text',e.content_snapshot)
+      #|FROM (SELECT * FROM events WHERE thread_id=$1 AND id<=$2
+      #|      ORDER BY id DESC LIMIT 20) e
+      #|ORDER BY e.id ASC
+    let context_events : Array[Json] = tx
+      .query_all(events, params=[thread_id, origin_event_id])
+      .map(row => (row.get(0) : Json))
+    let message : Int64? = match message_id {
+      Some(raw) => Some(@string.parse_int64(raw)) catch { _ => None }
+      None => None
+    }
     let images : Array[@attachments.ImageData] = match files {
       Some(store) =>
-        match message_id {
+        match message {
           Some(id) => @attachments.load_base64(tx, store, [id])
           None => []
         }
       None => []
     }
-    let session : Int64 = match (row.get(3) : Int64?) {
+    let session : Int64 = match existing_session {
       Some(id) => id
       None => {
         let create =
           #|INSERT INTO agent_sessions(channel_id,role,alias)
           #|VALUES ($1,'worker','worker-'||gen_random_uuid()) RETURNING id
-        tx.query_one(create, params=[(row.get(4) : Int64)]).get(0)
+        tx.query_one(create, params=[channel]).get(0)
       }
     }
-    let start =
-      #|UPDATE assignments SET state='running',agent_session_id=$2,started_at=COALESCE(started_at,now()),
-      #| idle_at=NULL
-      #|WHERE id=$1
-    ignore(tx.execute(start, params=[assignment, session]))
+    ignore(
+      tx.execute(
+        "UPDATE assignments SET state='running',agent_session_id=$2,started_at=COALESCE(started_at,now()),idle_at=NULL WHERE id=$1",
+        params=[assignment, session],
+      ),
+    )
     ignore(
       tx.execute(
         "UPDATE agent_sessions SET status='running',updated_at=now() WHERE id=$1",
         params=[session],
       ),
     )
-    ignore(
-      tx.execute(
-        "UPDATE inputs SET claimed_at=COALESCE(claimed_at,now()),claimed_by_assignment_id=$2 WHERE id=$1",
-        params=[input_id, assignment],
-      ),
-    )
     Some({
       session,
       assignment,
-      channel: row.get(4),
-      worker_name: row.get(6),
-      enabled: row.get(7),
-      title: row.get(1),
-      purpose: row.get(5),
-      scope: row.get(2),
-      ids: rows.map(r => r.get(0)),
-      inputs: rows.map(r => r.get(1)),
+      ticket,
+      origin_event_id,
+      thread_id,
+      channel,
+      worker_name,
+      enabled,
+      title,
+      brief,
+      purpose,
+      events: context_events,
       images,
-      queues: Some(queues),
     })
   })
 }
@@ -132,63 +130,43 @@ async fn finish_turn(
   guard !text.trim().is_empty() else { fail("Empty worker response") }
   db.with_transaction(tx => {
     let update =
-      #|UPDATE assignments SET idle_at=now(),
+      #|UPDATE assignments SET state='ended',ended_at=now(),idle_at=now(),
       #| delivered_at=CASE WHEN $2 THEN delivered_at ELSE now() END,
-      #| delivery_error=CASE WHEN $2 THEN $3::text END,delivery_failed_at=CASE WHEN $2 THEN now() END
-      #|WHERE id=$1 AND state='running' RETURNING agent_session_id,ticket_id
+      #| delivery_error=CASE WHEN $2 THEN $3::text END,delivery_failed_at=CASE WHEN $2 THEN now() END,
+      #| ended_reason=CASE WHEN $2 THEN 'failed' ELSE 'completed' END
+      #|WHERE id=$1 AND state='running' RETURNING agent_session_id
     guard tx.query_opt(update, params=[turn.assignment, failed, text])
       is Some(row) else {
       return
     }
     let session : Int64 = row.get(0)
-    let ticket : Int64 = row.get(1)
-    let outcome =
-      #|WITH delivered AS (
-      #| UPDATE inputs SET delivered_to_assignment_id=$1,delivered_at=CASE WHEN NOT $4 THEN COALESCE(delivered_at,now()) ELSE delivered_at END,
-      #| claimed_at=COALESCE(claimed_at,now()),claimed_by_assignment_id=COALESCE(claimed_by_assignment_id,$1),
-      #| read_at=CASE WHEN NOT $4 THEN COALESCE(read_at,now()) ELSE read_at END,
-      #| acted_at=CASE WHEN NOT $4 THEN now() ELSE acted_at END,
-      #| outcome=CASE WHEN $4 THEN 'failed' WHEN EXISTS(SELECT 1 FROM trigger_dispositions d WHERE d.input_id=inputs.id AND d.handed_back_at IS NOT NULL) THEN 'handed_back' ELSE 'completed' END,
-      #| failed_at=CASE WHEN $4 THEN now() END
-      #| WHERE ticket_id=$2 AND id=$3 AND (delivered_at IS NULL OR delivered_to_assignment_id=$1) AND failed_at IS NULL
-      #| RETURNING id,trigger_id
-      #|)
-      #|INSERT INTO triggers(channel_id,kind,assignment_id,request_trigger_id,alias,occurred_at,content_snapshot,available_at)
-      #|SELECT t.channel_id,CASE WHEN $4 THEN 'worker_failed' ELSE 'worker_response' END,
-      #| $1,d.trigger_id,'worker-input-'||d.id,now(),$5,now()
-      #|FROM tickets t CROSS JOIN delivered d WHERE t.id=$2 RETURNING channel_id
-    let channel : Int64 = tx
-      .query_one(outcome, params=[
-        turn.assignment,
-        ticket,
-        turn.ids[0],
-        failed,
-        if failed {
-          "Worker could not complete this request."
-        } else {
-          text
-        },
-      ])
-      .get(0)
+    let kind = if failed { "worker_failed" } else { "worker_response" }
+    let body = if failed { text } else { text }
+    ignore(
+      tx.execute(
+        (
+          #|INSERT INTO events(channel_id,thread_id,kind,assignment_id,request_event_id,alias,occurred_at,content_snapshot)
+          #|VALUES($1,$2,$3,$4,$5,$7,now(),$6)
+          #|ON CONFLICT(alias) DO NOTHING
+        ),
+        params=[
+          turn.channel,
+          turn.thread_id,
+          kind,
+          turn.assignment,
+          turn.origin_event_id,
+          body,
+          "worker-report-\{turn.assignment}",
+        ],
+      ),
+    )
     ignore(
       tx.execute(
         "UPDATE agent_sessions SET status=$2,updated_at=now() WHERE id=$1",
         params=[session, if failed { "waiting" } else { "idle" }],
       ),
     )
-    ignore(@jobs.evaluate.enqueue(queues.tasks, tx, args=channel))
-    let pending =
-      #|SELECT EXISTS(SELECT 1 FROM inputs WHERE ticket_id=$1 AND failed_at IS NULL AND delivered_at IS NULL)
-    if (tx.query_one(pending, params=[ticket]).get(0) : Bool) {
-      ignore(
-        @jobs.dispatch.enqueue(
-          queues.tasks,
-          tx,
-          args=ticket,
-          queue_name=@jobs.worker_queue(turn.worker_name),
-        ),
-      )
-    }
+    ignore(@jobs.evaluate.enqueue(queues.tasks, tx, args=turn.thread_id))
   })
 }
 
@@ -222,7 +200,7 @@ async fn execute(db : @database.DB, turn : Turn, agent : &Agent) -> String? {
 }
 
 ///|
-/// Run one delegated Input and atomically notify the Router of its outcome.
+/// Run one delegated Ticket and atomically notify Servant of its outcome.
 /// Transient errors reuse the AgentSession until the task exhausts its retries.
 pub fn handler(
   db : @database.DB,
@@ -240,7 +218,7 @@ pub fn handler(
       queue_name=ctx.task_result.queue_name,
       () => {
         end_stopped(db, ticket)
-        guard prepare(db, ticket, files, queues) is Some(turn) else { return }
+        guard prepare(db, ticket, files) is Some(turn) else { return }
         guard turn.enabled && agents.get(turn.worker_name) is Some(agent) else {
           finish_turn(
             db,

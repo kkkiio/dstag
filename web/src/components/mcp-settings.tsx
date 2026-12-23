@@ -401,7 +401,7 @@ function ServerForm({
           checked={enabled}
           onChange={(e) => setEnabled(e.target.checked)}
         />
-        Enable for this Channel’s Router
+        Enable for this Channel’s Servant
       </label>
       {tools && (
         <details className="break-all text-[#007a5a]">

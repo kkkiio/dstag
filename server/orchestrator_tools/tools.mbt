@@ -37,47 +37,50 @@ fn tool(
 ///|
 fn action(args : Json) -> @orchestration.RouteAction raise {
   match args {
-    {
-      "action": "accept",
-      "title": String(title),
-      "acknowledgement": String(text),
-      ..
-    } => Accept(title~, acknowledgement=Some(text))
+    { "action": "create_ticket", "title": String(title), .. } => {
+      let brief = match args {
+        { "brief": String(text), .. } => Some(text)
+        _ => None
+      }
+      let acknowledgement = match args {
+        { "acknowledgement": String(text), .. } => Some(text)
+        _ => None
+      }
+      CreateTicket(title~, brief~, acknowledgement~)
+    }
+    { "action": "reply", "text": String(text), .. } => Reply(text~)
     { "action": "ignore", "reason": String(reason), .. } => Ignore(reason~)
-    { "action": "attach", "ticket_id": String(id), .. } =>
-      Attach(ticket_id=@string.parse_int64(id))
     { "action": "stop", "ticket_id": String(id), "reason": String(reason), .. } =>
       Stop(ticket_id=@string.parse_int64(id), reason~)
     { "action": "mute", "seconds": Number(seconds, ..), .. } =>
       Mute(seconds=seconds.to_int())
     _ =>
       fail(
-        "Expected accept with title and acknowledgement, attach with ticket_id, ignore with reason, stop with ticket_id and a user-facing confirmation as reason, or mute with seconds",
+        "Expected create_ticket, reply, ignore, stop or mute with required fields",
       )
   }
 }
 
 ///|
 fn selected(
-  batch : @orchestration.Eval,
+  batch : @orchestration.Batch,
   args : Json,
-) -> @orchestration.Trigger raise {
-  if args is { "trigger_id": String(value), .. } {
+) -> @orchestration.Event raise {
+  if args is { "event_id": String(value), .. } {
     let id = @string.parse_int64(value)
-    for t in batch.triggers {
-      if t.id == id {
-        return t
+    for event in batch.events {
+      if event.id == id {
+        return event
       }
     }
-    fail("Select a Trigger in this Eval")
+    fail("Select an Event in this batch")
   }
-  guard batch.triggers is [t] else { fail("Specify trigger_id for this batch") }
-  t
+  guard batch.events is [event] else { fail("Specify event_id for this batch") }
+  event
 }
 
 ///|
-/// Build the Router's resource readers: paged Thread history, Ticket and
-/// Trigger details, scoped to one Channel.
+/// Build Servant's resource readers: paged Thread history, Ticket and Event details.
 pub fn resource_tools(
   db : @database.DB,
   channel : Int64,
@@ -86,7 +89,7 @@ pub fn resource_tools(
   [
     tool(
       "thread_read",
-      "Read one page of a Thread's message history, newest first.",
+      "Read one page of a Thread's Event history, newest first.",
       {
         "thread_id": string,
         "offset": { "type": "integer" },
@@ -120,15 +123,16 @@ pub fn resource_tools(
         }
         let total : Int32 = db
           .query_one(
-            "SELECT count(*)::int FROM triggers t WHERE t.channel_id=$2 AND EXISTS (SELECT 1 FROM trigger_threads tt WHERE tt.trigger_id=coalesce(t.request_trigger_id,t.id) AND tt.is_primary AND tt.thread_id=$1)",
+            "SELECT count(*)::int FROM events e WHERE e.channel_id=$2 AND e.thread_id=$1",
             params=[thread_id, channel],
           )
           .get(0)
         let page =
-          #|SELECT json_build_object('id',t.id::text,'actor',t.actor,'time',t.occurred_at::text,'text',t.content_snapshot)
-          #|FROM triggers t
-          #|WHERE t.channel_id=$2 AND EXISTS (SELECT 1 FROM trigger_threads tt WHERE tt.trigger_id=coalesce(t.request_trigger_id,t.id) AND tt.is_primary AND tt.thread_id=$1)
-          #|ORDER BY t.occurred_at DESC,t.id DESC
+          #|SELECT json_build_object('id',e.id::text,'kind',e.kind,'actor',e.actor,
+          #| 'time',e.occurred_at::text,'human',e.is_human,
+          #| 'addressed',e.addressed IS NOT NULL,'text',e.content_snapshot)
+          #|FROM events e WHERE e.channel_id=$2 AND e.thread_id=$1
+          #|ORDER BY e.occurred_at DESC,e.id DESC
           #|LIMIT $3::int OFFSET $4::int
         let messages : Array[Json] = db
           .query_all(page, params=[thread_id, channel, limit, offset])
@@ -139,21 +143,21 @@ pub fn resource_tools(
             "total": total,
             "offset": offset,
             "next_offset": offset + limit,
-            "messages": messages,
+            "events": messages,
           }
         } else {
           {
             "thread_id": raw,
             "total": total,
             "offset": offset,
-            "messages": messages,
+            "events": messages,
           }
         }
       },
     ),
     tool(
       "ticket_read",
-      "Read one Ticket's title, scope, status, subscriptions and recent Assignments.",
+      "Read one Ticket's title, brief, status and recent Assignments.",
       { "ticket_id": string },
       ["ticket_id"],
       args => {
@@ -162,13 +166,12 @@ pub fn resource_tools(
         }
         let ticket_id = @string.parse_int64(raw)
         let card =
-          #|SELECT json_build_object('ticket_id',t.id::text,'title',t.title,'scope',m.scope,
+          #|SELECT json_build_object('ticket_id',t.id::text,'title',t.title,'brief',t.brief,
           #| 'status',t.status,'outcome',t.outcome,'end_reason',t.end_reason,
-          #| 'subscriptions',COALESCE((SELECT json_agg(json_build_object('thread',s.thread_id::text,'kind',s.kind) ORDER BY s.kind,s.thread_id)
-          #|   FROM thread_subscriptions s WHERE s.ticket_id=t.id AND s.dropped_at IS NULL),'[]'::json),
+          #| 'origin_event',t.origin_event_id::text,
           #| 'assignments',COALESCE((SELECT json_agg(json_build_object('id',a.id::text,'worker',a.worker_name,'state',a.state) ORDER BY a.id DESC)
           #|   FROM (SELECT id,worker_name,state FROM assignments WHERE ticket_id=t.id ORDER BY id DESC LIMIT 5) a),'[]'::json))
-          #|FROM tickets t JOIN mandates m ON m.id=t.mandate_id
+          #|FROM tickets t
           #|WHERE t.id=$1 AND t.channel_id=$2
         guard db.query_opt(card, params=[ticket_id, channel]) is Some(row) else {
           fail("Unknown Ticket in this Channel")
@@ -177,27 +180,23 @@ pub fn resource_tools(
       },
     ),
     tool(
-      "trigger_read",
-      "Read one Trigger's full text with its Thread, owner, handback and delivery state.",
-      { "trigger_id": string },
-      ["trigger_id"],
+      "event_read",
+      "Read one Event's full text with its Thread and Assignment details.",
+      { "event_id": string },
+      ["event_id"],
       args => {
-        guard args is { "trigger_id": String(raw), .. } else {
-          fail("Expected trigger_id")
+        guard args is { "event_id": String(raw), .. } else {
+          fail("Expected event_id")
         }
-        let trigger_id = @string.parse_int64(raw)
+        let event_id = @string.parse_int64(raw)
         let card =
-          #|SELECT json_build_object('trigger_id',t.id::text,'kind',t.kind,'actor',t.actor,
-          #| 'time',t.occurred_at::text,'thread',(SELECT rt.thread_id::text FROM trigger_threads rt WHERE rt.trigger_id=coalesce(t.request_trigger_id,t.id) AND rt.is_primary LIMIT 1),'text',t.content_snapshot,
-          #| 'owner',(SELECT ticket_id::text FROM trigger_dispositions o WHERE o.trigger_id=t.id AND o.owned AND o.released_at IS NULL ORDER BY o.ticket_id LIMIT 1),
-          #| 'handed_back',COALESCE((SELECT json_agg(json_build_object('ticket_id',d.ticket_id::text,'reason',d.handback_reason) ORDER BY d.ticket_id)
-          #|   FROM trigger_dispositions d WHERE d.trigger_id=t.id AND d.handed_back_at IS NOT NULL),'[]'::json),
-          #| 'delivered_to',COALESCE((SELECT json_agg(d.ticket_id::text ORDER BY d.ticket_id)
-          #|   FROM trigger_dispositions d WHERE d.trigger_id=t.id),'[]'::json))
-          #|FROM triggers t LEFT JOIN trigger_threads tt ON tt.trigger_id=t.id AND tt.is_primary
-          #|WHERE t.id=$1 AND t.channel_id=$2
-        guard db.query_opt(card, params=[trigger_id, channel]) is Some(row) else {
-          fail("Unknown Trigger in this Channel")
+          #|SELECT json_build_object('event_id',e.id::text,'kind',e.kind,'actor',e.actor,
+          #| 'time',e.occurred_at::text,'thread',e.thread_id::text,'text',e.content_snapshot,
+          #| 'assignment',e.assignment_id::text,'request',e.request_event_id::text)
+          #|FROM events e
+          #|WHERE e.id=$1 AND e.channel_id=$2
+        guard db.query_opt(card, params=[event_id, channel]) is Some(row) else {
+          fail("Unknown Event in this Channel")
         }
         row.get(0)
       },
@@ -206,118 +205,15 @@ pub fn resource_tools(
 }
 
 ///|
-/// Bind read and stop tools to one ownership notice.
-///
-/// The noticed Trigger is owned by a Ticket and is not in Eval; `router_route`
-/// accepts only `stop` at a person's request.
-pub fn for_notice(
-  db : @database.DB,
-  router : @orchestration.Router,
-  notice : @orchestration.Notice,
-  policy_version : String,
-) -> Array[@tools.ToolDefinition] {
-  let string : Json = { "type": "string" }
-  let tools = resource_tools(db, router.channel_id)
-  tools.push(
-    tool(
-      "router_route",
-      "An owned human follow-up belongs to Ticket \{notice.ticket_id}. Accept, attach, ignore and mute are refused. Only stop at the person's request is allowed; stop needs a user-facing confirmation in reason.",
-      {
-        "action": {
-          "type": "string",
-          "enum": ["accept", "attach", "ignore", "stop", "mute"],
-        },
-        "trigger_id": string,
-        "ticket_id": string,
-        "reason": string,
-      },
-      ["action", "reason"],
-      args => {
-        guard args is { "action": String(choice), "reason": String(reason), .. } else {
-          fail("Expected action and reason")
-        }
-        if choice != "stop" {
-          return {
-            "decision_id": Json::null(),
-            "ticket_id": Json::null(),
-            "stopped": false,
-            "allowed_actions": ["stop"],
-            "message": "This owned follow-up can only be stopped at the person's request",
-          }
-        }
-        match args {
-          { "ticket_id": String(raw), .. } => {
-            guard @string.parse_int64(raw) == notice.ticket_id else {
-              fail("Only the owning Ticket \{notice.ticket_id} can be stopped")
-            }
-          }
-          _ => ()
-        }
-        let result = @orchestration.stop_owned(
-          db,
-          router,
-          policy_version~,
-          notice_id=notice.id,
-          reason~,
-        )
-        let ticket : Json = match result.ticket_id {
-          Some(id) => Json::string(id.to_string())
-          None => Json::null()
-        }
-        {
-          "decision_id": result.decision_id.to_string(),
-          "ticket_id": ticket,
-          "stopped": true,
-        }
-      },
-    ),
-  )
-  tools
-}
-
-///|
-/// Bind read and decision tools to a frozen Thread batch. Each action selects
-/// its own Trigger, which also determines the reply destination and authority.
-pub fn for_eval(
+/// Bind resource readers and the action tool to one Servant batch.
+pub fn for_batch(
   db : @database.DB,
   queues : @jobs.Queues,
-  router : @orchestration.Router,
-  batch : @orchestration.Eval,
+  servant : @orchestration.Servant,
+  batch : @orchestration.Batch,
   workers : Json,
 ) -> Array[@tools.ToolDefinition] {
   let string : Json = { "type": "string" }
-  let commit = async fn(
-    args : Json,
-    choice : @orchestration.RouteAction,
-  ) -> Json {
-    let trigger = selected(batch, args)
-    let evidence = []
-    if args is { "evidence": Array(ids), .. } {
-      for id in ids {
-        guard id is String(value) else { fail("Expected Trigger IDs") }
-        evidence.push(@string.parse_int64(value))
-      }
-    }
-    let result = @orchestration.route(
-      db,
-      router,
-      eval_id=batch.id,
-      trigger_id=trigger.id,
-      choice,
-      worker_name=match args {
-        { "worker": String(name), .. } => Some(name)
-        _ => None
-      },
-      evidence~,
-      queues=Some(queues),
-    )
-    let ticket : Json = match result.ticket_id {
-      Some(id) => Json::string(id.to_string())
-      None => Json::null()
-    }
-    { "decision_id": result.decision_id.to_string(), "ticket_id": ticket }
-  }
-  let ids : Json = { "type": "array", "items": string }
   let capabilities : Array[String] = []
   let names_available : Array[String] = []
   if workers is Object(descriptions) {
@@ -331,21 +227,22 @@ pub fn for_eval(
   let delegation = if capabilities.is_empty() {
     "No worker is enabled for new work."
   } else {
-    "Accept delegates work with title, acknowledgement and worker. Available workers: " +
+    "create_ticket creates a Ticket with title, optional brief, acknowledgement and worker. Available workers: " +
     capabilities.join("; ") +
     "."
   }
   let actions : Json = if capabilities.is_empty() {
-    ["attach", "ignore", "stop", "mute"]
+    ["reply", "ignore", "stop", "mute"]
   } else {
-    ["accept", "attach", "ignore", "stop", "mute"]
+    ["create_ticket", "reply", "ignore", "stop", "mute"]
   }
   let properties : Json = {
     "action": { "type": "string", "enum": actions },
-    "trigger_id": string,
-    "evidence": ids,
+    "event_id": string,
     "title": string,
+    "brief": string,
     "acknowledgement": string,
+    "text": string,
     "reason": string,
     "ticket_id": string,
     "seconds": { "type": "integer" },
@@ -353,200 +250,38 @@ pub fn for_eval(
   if !capabilities.is_empty() && properties is Object(fields) {
     fields["worker"] = { "type": "string", "enum": names_available }
   }
-  let tools = resource_tools(db, router.channel_id)
+  let tools = resource_tools(db, servant.channel_id)
   tools.push(
     tool(
-      "router_route",
-      "Decide one trigger_id. \{delegation} Attach continues an existing ticket_id and is refused when that Ticket handed this Trigger back. Stop needs ticket_id and a user-facing confirmation in reason. Ignore needs reason. Mute ordinary discussion for 1-86400 seconds. Optional evidence IDs cite other events without deciding them. Owned follow-ups may only be stopped.",
+      "servant_route",
+      "Act on one event_id. \{delegation} reply sends text to the Event Thread. ignore skips an Event. stop ends ticket_id with a user-facing confirmation in reason. mute stops future ordinary Event wakeups for 1-86400 seconds.",
       properties,
       ["action"],
-      args => commit(args, action(args)),
-    ),
-  )
-  tools.push(
-    tool(
-      "router_reply",
-      "Send a reply in the source conversation for trigger_id, including a Worker's result. Optional evidence IDs cite other events.",
-      { "trigger_id": string, "text": string, "evidence": ids },
-      ["text"],
       args => {
-        guard args is { "text": String(text), .. } else {
-          fail("Expected text")
+        let event = selected(batch, args)
+        let result = @orchestration.route(
+          db,
+          servant,
+          thread_id=batch.thread_id,
+          event_id=event.id,
+          action(args),
+          worker_name=match args {
+            { "worker": String(name), .. } => Some(name)
+            _ => None
+          },
+          queues=Some(queues),
+        )
+        let ticket : Json = match result.ticket_id {
+          Some(id) => Json::string(id.to_string())
+          None => Json::null()
         }
-        commit(args, Reply(text~))
+        let assignment : Json = match result.assignment_id {
+          Some(id) => Json::string(id.to_string())
+          None => Json::null()
+        }
+        { "ticket_id": ticket, "assignment_id": assignment }
       },
     ),
   )
   tools
-}
-
-///|
-fn direct_tool(
-  name : String,
-  description : String,
-  properties : Json,
-  required : Array[String],
-  execute : async (Json) -> Json,
-) -> @tools.ToolDefinition {
-  {
-    name,
-    label: name,
-    description,
-    prompt_guidelines: [],
-    parameters: {
-      "type": "object",
-      "properties": properties,
-      "required": required,
-      "additionalProperties": false,
-    },
-    output_schema: Some({ "type": "object" }),
-    exposure: Direct,
-    execution_mode: Sequential,
-    constrained_sampling: JsonSchema(strict=false),
-    execute: (_, args, _) => {
-      let value = execute(args)
-      {
-        content: [Text(value.stringify())],
-        details: {},
-        is_error: false,
-        structured_content: Some(value),
-        usage: None,
-      }
-    },
-  }
-}
-
-///|
-/// Binds Worker read and handback tools to one Assignment.
-///
-/// `worker_read` returns bounded Input history with provenance and ownership state.
-/// `worker_handback` releases one owned human follow-up with a required reason.
-/// `queues` wakes Router assessment when no Ticket still owns the released Trigger.
-pub fn for_worker(
-  db : @database.DB,
-  queues : @jobs.Queues?,
-  assignment_id : Int64,
-) -> Array[@tools.ToolDefinition] {
-  let string : Json = { "type": "string" }
-  let integer : Json = { "type": "integer" }
-  [
-    direct_tool(
-      "worker_read",
-      "Read this Ticket's bounded Input history, provenance and read state. Long text is represented by a preview and a ref pointer.",
-      { "input_id": string, "before": string, "limit": integer },
-      [],
-      args => {
-        let ticket : Int64 = match
-          db.query_opt("SELECT ticket_id FROM assignments WHERE id=$1", params=[
-            assignment_id,
-          ]) {
-          Some(row) => row.get(0)
-          None => fail("Unknown Assignment")
-        }
-        let input_id : Int64? = match args {
-          { "input_id": String(value), .. } => Some(@string.parse_int64(value))
-          _ => None
-        }
-        let limit : Int32 = match args {
-          { "limit": Number(value, ..), .. } => {
-            let n = value.to_int()
-            if n < 1 || n > 50 {
-              fail("limit must be 1-50")
-            }
-            n
-          }
-          _ => 20
-        }
-        let before : Int64? = match args {
-          { "before": String(value), .. } => Some(@string.parse_int64(value))
-          _ => None
-        }
-        let read_query =
-          #|SELECT json_build_object(
-          #| 'id',i.id::text,'kind',i.kind,
-          #| 'owned',COALESCE(d.owned AND d.released_at IS NULL,false),
-          #| 'context',i.is_context,
-          #| 'human',i.is_human,
-          #| 'state',CASE WHEN i.failed_at IS NOT NULL THEN 'failed' WHEN i.acted_at IS NOT NULL THEN 'acted' WHEN i.read_at IS NOT NULL THEN 'read' WHEN i.claimed_at IS NOT NULL THEN 'claimed' ELSE 'queued' END,
-          #| 'trigger_id',i.trigger_id::text,
-          #| 'thread_id',tt.thread_id::text,
-          #| 'thread_key',th.external_key,
-          #| 'actor',tr.actor,
-          #| 'ref','input:'||i.id,
-          #| 'truncated',length(COALESCE(tr.content_snapshot,i.note,i.payload::text))>400,
-          #| 'preview',left(COALESCE(tr.content_snapshot,i.note,i.payload::text),400),
-          #| 'read_at',i.read_at,'acted_at',i.acted_at,'outcome',i.outcome)
-          #|FROM inputs i
-          #|LEFT JOIN triggers tr ON tr.id=i.trigger_id
-          #|LEFT JOIN trigger_dispositions d ON d.input_id=i.id AND d.ticket_id=i.ticket_id
-          #|LEFT JOIN trigger_threads tt ON tt.trigger_id=i.trigger_id AND tt.is_primary
-          #|LEFT JOIN threads th ON th.id=tt.thread_id
-          #|WHERE i.ticket_id=$1 AND ($2::bigint IS NULL OR i.id=$2)
-          #|AND ($4::bigint IS NULL OR i.id<$4)
-          #|ORDER BY i.id DESC LIMIT $3
-        let rows = db.query_all(read_query, params=[
-          ticket, input_id, limit, before,
-        ])
-        if input_id is Some(_) && rows.is_empty() {
-          fail("Unknown Input for this Ticket")
-        }
-        {
-          "ticket_id": ticket.to_string(),
-          "inputs": rows.map(row => (row.get(0) : Json)),
-        }
-      },
-    ),
-    direct_tool(
-      "worker_handback",
-      "Hand back a human follow-up owned by this Ticket when it is out of scope or belongs to another Ticket. Provide a one-sentence reason. A message can be handed back only once; repeated calls return the original result.",
-      { "input_id": string, "reason": string },
-      ["input_id", "reason"],
-      args => {
-        guard args is { "input_id": String(raw), "reason": String(reason), .. } else {
-          fail("Expected input_id and reason")
-        }
-        let input_id = @string.parse_int64(raw)
-        let result : @orchestration.HandbackResult? = Some(
-          @orchestration.handback(
-            db,
-            assignment_id~,
-            input_id~,
-            reason~,
-            queues~,
-          ),
-        ) catch {
-          @orchestration.InvalidInput(message) =>
-            return {
-              "input_id": raw,
-              "ticket_id": Json::null(),
-              "trigger_id": Json::null(),
-              "released": false,
-              "already": false,
-              "eval_queued": false,
-              "remaining_owners": 0,
-              "message": message,
-            }
-          err => raise err
-        }
-        guard result is Some(result) else { fail("Missing handback result") }
-        let message = if result.already {
-          "Already handed back"
-        } else if result.eval_queued {
-          "Handed back; queued for Router assessment"
-        } else {
-          "Handed back; another Ticket still owns this message"
-        }
-        {
-          "input_id": result.input_id.to_string(),
-          "ticket_id": result.ticket_id.to_string(),
-          "trigger_id": result.trigger_id.to_string(),
-          "released": true,
-          "already": result.already,
-          "eval_queued": result.eval_queued,
-          "remaining_owners": result.remaining_owners,
-          "message": message,
-        }
-      },
-    ),
-  ]
 }

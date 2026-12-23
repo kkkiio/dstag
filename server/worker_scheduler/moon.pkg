@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/core/string",
   "KKKIIO/dstag/attachments",
   "KKKIIO/moondark/files",
   "KKKIIO/moondark/database",
@@ -6,5 +7,12 @@ import {
   "KKKIIO/dstag/jobs",
   "moonbitlang/async",
 }
+
+import {
+  "KKKIIO/moondark_postgresql/database" @pg,
+  "KKKIIO/moondark_postgresql/tasks" @pg_tasks,
+  "moonbitlang/async/fs",
+  "xziheng/testcontainers/postgres",
+} for "test"
 
 supported_targets = "native"

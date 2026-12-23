@@ -3,11 +3,11 @@ import { expect } from "@playwright/test"
 import { actor } from "../support/world.ts"
 
 const requests = (name: string) =>
-  actor(name).page.getByRole("checkbox", { name: "Enable DS router" })
+  actor(name).page.getByRole("checkbox", { name: "Enable DS servant" })
 const tab = (name: string, label: string) =>
   actor(name).page.getByRole("tab", { name: label }).click()
 async function draftInstruction(name: string, text: string) {
-  await tab(name, "Router")
+  await tab(name, "Servant")
   await actor(name).button("Edit Channel prompt").click()
   await actor(name)
     .page.getByRole("textbox", { name: "Channel prompt" })
@@ -34,7 +34,7 @@ async function openSettings(name: string) {
 }
 When("{word} opens Channel settings", openSettings)
 When("{word} turns off DS requests", async (name: string) => {
-  await tab(name, "Router")
+  await tab(name, "Servant")
   await requests(name).click()
   await expect(requests(name)).not.toBeChecked()
 })
@@ -46,7 +46,7 @@ When(
   }
 )
 When("{word} chooses to see progress in threads", async (name: string) => {
-  await tab(name, "Router")
+  await tab(name, "Servant")
   await progress(name).click()
   await expect(progress(name)).toBeChecked()
 })
@@ -84,17 +84,17 @@ When("{word} cancels the changes", async (name: string) => {
   await back(name)
 })
 Then("{word} sees that DS accepts requests", async (name: string) => {
-  await tab(name, "Router")
+  await tab(name, "Servant")
   await expect(requests(name)).toBeChecked()
 })
 Then("{word} sees that DS requests are off", async (name: string) => {
-  await tab(name, "Router")
+  await tab(name, "Servant")
   await expect(requests(name)).not.toBeChecked()
 })
 Then(
   "{word} sees the Channel instruction {string}",
   async (name: string, text: string) => {
-    await tab(name, "Router")
+    await tab(name, "Servant")
     await actor(name).button("Edit Channel prompt").click()
     await expect(
       actor(name).page.getByRole("textbox", { name: "Channel prompt" })
@@ -150,7 +150,7 @@ Then("{word} sees no Channel purpose", async (name: string) => {
 Then(
   "{word} can continue editing the instruction {string}",
   async (name: string, text: string) => {
-    await tab(name, "Router")
+    await tab(name, "Servant")
     await expect(
       actor(name).page.getByRole("textbox", { name: "Channel prompt" })
     ).toHaveValue(text)

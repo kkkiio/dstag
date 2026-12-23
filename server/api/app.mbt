@@ -94,7 +94,7 @@ pub async fn app(
   catalog~ : Map[String, @channels.WorkerDefinition] = Map([]),
   admins~ : Array[String] = [],
   mcp~ : @mcp.Runtime? = None,
-  identity~ : @channels.RouterName = @channels.default_router,
+  identity~ : @channels.ServantName = @channels.default_servant,
   team_name~ : String = "DS Chat",
   files~ : @files.CasFileStore? = None,
 ) -> @moonback.App {
@@ -201,7 +201,7 @@ pub async fn app(
           "email": email,
           "passkeys": origin is Some(_),
           "teamName": team_name,
-          "router": { "handle": identity.handle, "label": identity.label },
+          "servant": { "handle": identity.handle, "label": identity.label },
           "channels": @dschat.list_channels(
             db,
             user,

@@ -85,11 +85,11 @@ fn window(
   for i = entries.length() - 1; i >= 0; i = i - 1 {
     let entry = entries[i]
     let start = match entry.content {
-      Custom(custom_type="router-eval", data=Some(String(id))) => Some(id)
+      Custom(custom_type="servant-batch", data=Some(String(id))) => Some(id)
       Message(message) => {
         size += message_size(message)
         if i > 0 &&
-          entries[i - 1].content is Custom(custom_type="router-eval", ..) {
+          entries[i - 1].content is Custom(custom_type="servant-batch", ..) {
           None
         } else {
           legacy_eval_start(message)
@@ -146,7 +146,7 @@ async fn handoff(
 ) -> String {
   let instructions =
     $|Your context is about to be compacted. Leave a brief note for your future self within 1024 tokens. You decide what is worth carrying forward. You may leave it empty.
-    $|Evals \{ids.join(", ")} will be preserved verbatim including tool calls and results. Avoid repeating that information.
+    $|Batches \{ids.join(", ")} will be preserved verbatim including tool calls and results. Avoid repeating that information.
     $|The next input is a preview only. Do not act on it or call tools. Your future self will handle it. Output only the note.
   let history = old.messages().to_owned()
   history.push(User({ content: input, timestamp: @env.now(), }))
@@ -183,35 +183,35 @@ async fn handoff(
 ///|
 async fn prepare_context(
   db : @database.DB,
-  active : Ref[@orchestration.Router],
+  active : Ref[@orchestration.Servant],
   llm : &@agent_loop.LLM,
   make_session : (
-    @orchestration.Router,
+    @orchestration.Servant,
     @session_journal.PostgresSessionJournal,
   ) -> @agent_session.AgentSession,
-  eval_id : Int64,
+  batch_key : String,
   input : Array[@agent_loop.InputMessageContent],
 ) -> @agent_session.AgentSession {
-  let router = active.val
-  let channel = router.channel_id
+  let servant = active.val
+  let channel = servant.channel_id
   let journal = @session_journal.PostgresSessionJournal::open(
     db,
-    router.session_id,
+    servant.session_id,
   )
   let entries = journal.get_entries()
-  let current = eval_id.to_string()
+  let current = batch_key
   for i = entries.length() - 1; i >= 0; i = i - 1 {
     if entries[i].content
-      is Custom(custom_type="router-eval", data=Some(String(id))) {
+      is Custom(custom_type="servant-batch", data=Some(String(id))) {
       if id == current {
-        return make_session(router, journal)
+        return make_session(servant, journal)
       }
       break
     }
   }
   let marker : @agent_session.NewSessionEntry = {
     id: journal.generate_id(),
-    content: Custom(custom_type="router-eval", data=Some(Json(current))),
+    content: Custom(custom_type="servant-batch", data=Some(Json(current))),
   }
   if entries.is_empty() {
     let text = bootstrap(db, channel)
@@ -226,9 +226,9 @@ async fn prepare_context(
         marker,
       ]),
     )
-    return make_session(router, journal)
+    return make_session(servant, journal)
   }
-  let session = make_session(router, journal)
+  let session = make_session(servant, journal)
   let tokens = context_size(session)
   guard tokens >= COMPACT_AT && window(entries, current) is Some(keep) else {
     ignore(journal.append([marker]))
@@ -284,15 +284,14 @@ async fn prepare_context(
   }
   for entry in entries[keep.first:] {
     match entry.content {
-      Message(_) | ContextEdit(_) | Custom(custom_type="router-eval", ..) =>
+      Message(_) | ContextEdit(_) | Custom(custom_type="servant-batch", ..) =>
         seed.push({ id: entry.id, content: entry.content, })
       _ => ()
     }
   }
   seed.push(marker)
   let next = db.with_transaction(tx => {
-    let transfer : Int64? = if eval_id >= 0 { Some(eval_id) } else { None }
-    let replacement = @orchestration.handoff_router(tx, router, transfer, note)
+    let replacement = @orchestration.handoff_servant(tx, servant, note)
     journal.handoff_to(tx, replacement.session_id, seed)
     replacement
   })

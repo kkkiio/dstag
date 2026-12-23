@@ -23,26 +23,10 @@ type Work = {
 }
 type Detail = Pick<Work, "id" | "title" | "source" | "outcome"> & {
   scope: string
-  strength: string
+  event: string
   created: string
   ended: string | null
   reason: string | null
-  subscriptions: {
-    thread: string
-    kind: string
-    dropped: boolean
-  }[]
-  inputs: {
-    id: string
-    kind: string
-    context: boolean
-    human: boolean
-    state: string
-    trigger: string | null
-    owned: boolean
-    handed_back: boolean
-    outcome: string | null
-  }[]
   assignments: {
     id: string
     worker: string | null
@@ -108,37 +92,9 @@ function TicketPanel({ path, close }: { path: string; close: () => void }) {
             #{item.id} · {item.source} · {date(item.created)}
           </small>
           <h2>{item.title}</h2>
-          <h3>Mandate · {item.strength}</h3>
+          <h3>Brief</h3>
           <p>{item.scope}</p>
-          <h3>Threads</h3>
-          {item.subscriptions.map((s) => (
-            <section key={s.thread}>
-              <strong>Thread #{s.thread}</strong>
-              <div className="capitalize">
-                {s.kind}
-                {s.dropped && " · unsubscribed"}
-              </div>
-            </section>
-          ))}
-          {!item.subscriptions.length && <p>No subscriptions yet.</p>}
-          <h3>Inputs</h3>
-          {item.inputs.map((i) => (
-            <section key={i.id}>
-              <strong>Input #{i.id}</strong>
-              <div className="capitalize">
-                {i.state}
-                {i.context && " · context"}
-                {i.owned && " · owned"}
-                {i.handed_back && " · handed back"}
-                {i.outcome && ` · ${i.outcome}`}
-              </div>
-              <small>
-                {i.kind}
-                {i.trigger && ` · Trigger #${i.trigger}`}
-              </small>
-            </section>
-          ))}
-          {!item.inputs.length && <p>No inputs yet.</p>}
+          <small>Origin Event #{item.event}</small>
           <h3>Assignments</h3>
           {item.assignments.map((a) => (
             <section key={a.id}>

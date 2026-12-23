@@ -2,10 +2,7 @@ import { useEffect, useState, type ComponentProps } from "react"
 import { BookOpen, Eye, FileText, X } from "lucide-react"
 import Markdown, { type ExtraProps } from "react-markdown"
 import remarkGfm from "remark-gfm"
-import {
-  safeImageUrl,
-  safeLinkUrl
-} from "@/components/chat/mentions"
+import { safeImageUrl, safeLinkUrl } from "@/components/chat/mentions"
 import { request, type Channel } from "@/lib/channel-api"
 
 type WikiFile = {
@@ -24,11 +21,7 @@ const date = (s: string) =>
   })
 
 const markdownComponents = {
-  a: ({
-    href,
-    title,
-    children
-  }: ComponentProps<"a"> & ExtraProps) => {
+  a: ({ href, title, children }: ComponentProps<"a"> & ExtraProps) => {
     const safe = safeLinkUrl(href)
     if (!safe) return <span>{children}</span>
     return (
@@ -37,11 +30,7 @@ const markdownComponents = {
       </a>
     )
   },
-  img: ({
-    src,
-    alt,
-    title
-  }: ComponentProps<"img"> & ExtraProps) => {
+  img: ({ src, alt, title }: ComponentProps<"img"> & ExtraProps) => {
     const safe = safeImageUrl(src)
     if (!safe) {
       return alt ? <span className="ds-md-image-fallback">{alt}</span> : null

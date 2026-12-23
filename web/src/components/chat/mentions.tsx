@@ -20,7 +20,7 @@ import {
   PopoverContent,
   PopoverTrigger
 } from "@/components/ui/popover"
-import { RouterContext } from "@/lib/channel-api"
+import { ServantContext } from "@/lib/channel-api"
 
 function Mention({
   text,
@@ -361,7 +361,7 @@ export function MessageText({
   text: string
   members: string[]
 }) {
-  const router = useContext(RouterContext)
+  const router = useContext(ServantContext)
   const mentionKey = JSON.stringify([router.handle, router.label, ...members])
   return (
     <MarkdownMessage

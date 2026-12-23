@@ -16,7 +16,7 @@ DS can use earlier Channel discussions when a new request refers to a previous d
 
 Preconditions:
 
-- Use `control-dstag launch --mode router` with a dedicated DS_ROUTER_API_KEY. Live prompts can incur charges. Use synthetic data and a fresh run.
+- Use `control-dstag launch --mode servant` with a dedicated DS_SERVANT_API_KEY. Live prompts can incur charges. Use synthetic data and a fresh run.
 
 - **Give a fact.** `control-dstag agent prompt --text "For this Channel the release codename is Citrine. Please acknowledge."` → `control-dstag browser wait --thread --text APP --timeout 110000` → `control-dstag browser snapshot`. Confirm DS acknowledged the name. Keep the original conversation available.
 - **Change topic.** `control-dstag browser click --role button --name "Close thread"` → `control-dstag chat send --text "The design review moved to Thursday."`. The new topic is visible in the timeline.

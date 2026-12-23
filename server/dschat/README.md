@@ -12,4 +12,4 @@ Chat operations check membership inside their transaction. For Ticket reads, the
 
 `dschat_messages` stores conversations. A root message and its replies share the root ID as the Source thread key. Each human post commits an immutable `MessageCreated` snapshot to MoonDark Tasks in the same transaction as the message. Reactions stay local.
 
-The [Source adapter](../sources/dschat/source.mbt) consumes that snapshot asynchronously. A retry uses the same `message:<id>:created` event key. Later edits to the message cannot change the original Trigger. In the other direction, the adapter records an agent reply and marks the OutboxMessage sent atomically, without creating another human request.
+The [Source adapter](../sources/dschat/source.mbt) consumes that snapshot asynchronously. A retry uses the same `message:<id>:created` event key. Later edits to the message cannot change the original Event. In the other direction, the adapter records an agent reply and marks the OutboxMessage sent atomically, without creating another human request.

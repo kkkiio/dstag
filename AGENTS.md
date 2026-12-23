@@ -15,13 +15,13 @@
 │   ├── channels/                 # Core Channel and Source configuration
 │   ├── dschat/                   # Membership, messages, replies, reactions, transactional events
 │   ├── tickets/                  # Read-only Channel projections
-│   ├── sources/dschat/           # Chat events to Triggers; Outbox to agent replies
-│   ├── orchestration/            # Intake, Eval, Decision and Ticket writes
-│   ├── jobs/                     # Router and worker queues
-│   ├── orchestrator_tools/       # Eval-scoped Pi CodeMode tools
-│   ├── router_agent/             # Eval scheduling and Pi Router sessions
-│   ├── worker_scheduler/         # Assignment execution and Input delivery
-│   ├── xml_prompt/               # Pseudo-XML Router and Worker prompt formatting
+│   ├── sources/dschat/           # Chat messages to Events; Outbox to agent replies
+│   ├── orchestration/            # Event intake, Servant offsets and Ticket writes
+│   ├── jobs/                     # Servant and worker queues
+│   ├── orchestrator_tools/       # Servant-scoped Pi CodeMode tools
+│   ├── router_agent/             # Servant batch scheduling and Pi sessions
+│   ├── worker_scheduler/         # Assignment execution
+│   ├── xml_prompt/               # Pseudo-XML Servant and Worker prompt formatting
 │   ├── workers/config.mbt        # Worker definitions and Channel grants
 │   ├── workers/agent/            # Built-in Worker agent loop
 │   ├── workers/environments/     # Bash execution environments (ssh and local)
@@ -49,23 +49,19 @@ For membership and event flow, see [dschat](server/dschat/README.md). For routin
 ## Domain Language
 
 - **Channel** — The collaboration and authorization scope for people, Sources, model settings, Tickets and Memory, not an external chat room.
-- **Thread** — A source-native, time-ordered consistency boundary grouping related Triggers.
-- **Trigger** — An event in a Channel, including Source activity and Worker outcomes.
-- **Input** — A typed piece of context delivered to a Ticket.
-- **Eval** — A frozen batch of one Thread's Triggers evaluated in one Router turn.
-- **Notice** — A Router announcement that a human follow-up is owned by a live Ticket; it takes no Eval and may only be stopped at the person's request.
-- **Decision** — A recorded action or disposition for one primary Trigger in an Eval. Optional Triggers may have no Decision.
-- **Mandate** — The immutable authorization under which a Ticket may be executed.
-- **Ticket** — A unit of authorized work whose state is independent of any particular agent session.
+- **Source** — A configured external event-stream instance that can translate platform events into Events.
+- **Thread** — A source-native, time-ordered stream of related Events.
+- **Event** — An immutable fact in a Thread, including Source activity and Worker outcomes. Events are consumed linearly by Servant.
+- **Trigger** — The routing semantics of an Event: whether and how it wakes Servant (mention, direct, follow-up, worker response).
+- **Servant** — The front-of-house agent for a Channel (formerly Router). It reads a Thread's Events after its offset, replies, creates or stops Tickets, and sends work to Workers.
+- **Ticket** — The unit of work created from an Event. Tickets do not reopen; later requests create new Tickets or receive a reply.
 - **Assignment** — One binding of a Ticket to a worker AgentSession or execution attempt.
-- **Brief** — The first message delivered to a Worker for an Assignment: the Ticket, its Mandate, the execution environment and the initial Inputs.
-- **Subscription** — A many-to-many association between Tickets and Threads that helps the Router identify related work.
+- **Brief** — The Worker context assembled for a Ticket: its title and brief, origin Event and Thread context, environment and Worker instructions.
 - **AgentSession** — A concrete agent run session binding one continuous context/journal, with a lifecycle that can start, resume, and end. Crash recovery resumes the same AgentSession; a deliberate ContextReset creates a new one.
-- **FilterPolicy** — A source-scoped deterministic rule that filters or admits incoming Triggers before semantic evaluation.
-- **Outbox** — The durable queue for Router-generated replies to external Sources.
+- **Outbox** — The durable queue for Servant-generated replies to external Sources.
 - **OutboxMessage** — A queued outbound reply containing content, delivery status, and a snapshot of its concrete target.
-- **Source** — A configured external event-stream instance that can translate platform events into Triggers.
-- **Chat Message** — A dschat-native conversation item with its own identity, content and reply history, not a Trigger.
+- **Memory** — The independent Channel-scoped memory subsystem (RawLogs, Wiki, L1 cache).
+- **Chat Message** — A dschat-native conversation item with its own identity, content and reply history, not an Event.
 - **Gateway** — The service boundary that receives events from external platforms.
 
 ## Policies & Mandatory Rules

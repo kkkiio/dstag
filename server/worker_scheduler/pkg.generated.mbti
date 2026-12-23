@@ -25,13 +25,14 @@ pub struct Turn {
   enabled : Bool
   session : Int64
   assignment : Int64
+  ticket : Int64
+  origin_event_id : Int64
+  thread_id : Int64
   title : String
+  brief : String
   purpose : String
-  scope : String
-  inputs : Array[@json.Json]
+  events : Array[@json.Json]
   images : Array[@attachments.ImageData]
-  ids : Array[Int64]
-  queues : @jobs.Queues?
 }
 
 // Type aliases

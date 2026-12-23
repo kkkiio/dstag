@@ -22,14 +22,17 @@ async function freePort() {
 
 export async function start(
   resources: AsyncDisposableStack,
-  mode: "server" | "bdd" | "router" | "worker",
+  mode: "server" | "bdd" | "servant" | "worker" | "router",
   routerName = "ds",
   headed = false
 ) {
-  const live = mode === "router" || mode === "worker"
-  const key = process.env.DS_ROUTER_API_KEY || process.env.DEEPSEEK_API_KEY
+  const live = mode === "servant" || mode === "router" || mode === "worker"
+  const key =
+    process.env.DS_SERVANT_API_KEY ||
+    process.env.DS_ROUTER_API_KEY ||
+    process.env.DEEPSEEK_API_KEY
   if (live && !key?.trim())
-    throw Error("Set DS_ROUTER_API_KEY or DEEPSEEK_API_KEY for live tests")
+    throw Error("Set DS_SERVANT_API_KEY or DEEPSEEK_API_KEY for live tests")
   if (mode === "worker" && !process.env.OPENCODE_API_KEY?.trim())
     throw Error("Set OPENCODE_API_KEY for the live Worker scenario")
   const command = mode === "bdd" ? "bdd" : "server"
@@ -48,10 +51,10 @@ export async function start(
   const env = {
     ...process.env,
     DATABASE_URL: db.getConnectionUri() + "?sslmode=disable",
-    DS_ROUTER_NAME: routerName,
+    DS_SERVANT_NAME: routerName,
     DS_FILES_ROOT: filesRoot,
     DS_LOCAL_HTTP: "1",
-    DS_ROUTER_API_KEY: live ? key : "",
+    DS_SERVANT_API_KEY: live ? key : "",
     DS_WORKERS_FILE:
       mode === "worker"
         ? resolve(import.meta.dirname, "../live/workers.yaml")

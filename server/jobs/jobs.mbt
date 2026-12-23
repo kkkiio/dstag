@@ -3,8 +3,8 @@
 pub let chat_queue : String = "chat"
 
 ///|
-/// Queue for Router evaluation tasks.
-pub let router_queue : String = "router"
+/// Queue for Servant evaluation tasks.
+pub let servant_queue : String = "servant"
 
 ///|
 /// Queue for dispatch tasks that have no active Worker assignment.
@@ -17,16 +17,16 @@ pub fn worker_queue(worker_name : String) -> String {
 }
 
 ///|
-/// Shared task backend for Chat, Router and Worker queues.
+/// Shared task backend for Chat, Servant and Worker queues.
 pub(all) struct Queues {
   tasks : &@tasks.DBTaskBackend
 }
 
 ///|
-/// A wakeup for one Channel. The database owns the pending batch.
+/// A wakeup for one Thread. The database owns the pending Event stream.
 pub let evaluate : @tasks.Task[Int64] = {
-  name: "router.evaluate",
-  queue_name: "router",
+  name: "servant.evaluate",
+  queue_name: "servant",
   max_attempts: 8,
 }
 
@@ -39,7 +39,7 @@ pub let dispatch : @tasks.Task[Int64] = {
 }
 
 ///|
-/// Serialize a Router or Ticket across processes on a reserved PostgreSQL
+/// Serialize a Servant or Ticket across processes on a reserved PostgreSQL
 /// connection. A busy key schedules another delivery on the same queue
 /// without consuming retries.
 pub async fn serialized(

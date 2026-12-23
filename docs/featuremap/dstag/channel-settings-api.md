@@ -6,7 +6,7 @@ Signed-in clients can read accessible Channels and update settings for a Channel
 
 - `settings-read` lists effective preferences for the signed-in member.
 - `settings-patch` changes selected fields and preserves the others.
-- `settings-router-enabled` controls DS requests independently of progress visibility.
+- `settings-servant-enabled` controls DS requests independently of progress visibility.
 
 ## How to get to it (user POV)
 
@@ -19,10 +19,10 @@ Preconditions:
 
 - Start a fresh default run and confirm Alice is in `#general` with `control-dstag doctor --json`.
 
-- **Read.** `control-dstag api GET /api/me --json`. Find general in channels. Check its purpose, routerEnabled, routerPrompt, inspect, wiki and showProgress.
-- **Change.** `control-dstag api POST /api/channels/:channel/settings --data '{"purpose":"Release coordination","routerEnabled":false,"showProgress":true}'`. The response contains `ok: true`.
+- **Read.** `control-dstag api GET /api/me --json`. Find general in channels. Check its purpose, servantEnabled, servantPrompt, inspect, wiki and showProgress.
+- **Change.** `control-dstag api POST /api/channels/:channel/settings --data '{"purpose":"Release coordination","servantEnabled":false,"showProgress":true}'`. The response contains `ok: true`.
 - **Verify.** `control-dstag api GET /api/me --json` → `control-dstag browser reload` → `control-dstag browser wait --role button --name 'Release coordination'`. Check the saved fields and the Channel header.
-- **Partial update.** `control-dstag api POST /api/channels/:channel/settings --data '{"routerEnabled":true}'` → `control-dstag api GET /api/me --json`. Routing resumes and the other fields retain their values.
+- **Partial update.** `control-dstag api POST /api/channels/:channel/settings --data '{"servantEnabled":true}'` → `control-dstag api GET /api/me --json`. Routing resumes and the other fields retain their values.
 
 ## Gotchas
 

@@ -15,7 +15,7 @@ async fn with_session(f : async (@database.DB, Int64) -> Unit) -> Unit {
       #|  INSERT INTO channels (alias, name) VALUES ('test', 'Test') RETURNING id
       #|)
       #|INSERT INTO agent_sessions (channel_id, alias, role)
-      #|SELECT id, 'router', 'router' FROM channel RETURNING id
+      #|SELECT id, 'router', 'servant' FROM channel RETURNING id
     f(db, db.query_one(sql).get(0))
   })
 }

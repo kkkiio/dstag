@@ -25,23 +25,16 @@ import {
 
 import {
   "KKKIIO/dstag/dschat" @chat,
-  "KKKIIO/dstag/dschat/agent_reaction",
   "moonbitlang/core/async" @core_async,
   "moonbitlang/core/async/http",
   "moonbitlang/core/async/socket",
   "moonbitlang/core/json",
   "KKKIIO/dstag/github",
   "KKKIIO/pi/sdk/providers/faux",
-  "KKKIIO/pi/sdk/trajectory_snapshot",
-  "moonbitlang/core/test",
   "KKKIIO/dstag/sources/dschat" @source,
-  "KKKIIO/moondark_postgresql/files" @pg_files,
-  "KKKIIO/dstag/worker_scheduler",
-  "KKKIIO/dstag/workers/agent",
   "KKKIIO/moondark_postgresql/database" @pg,
   "KKKIIO/moondark_postgresql/tasks" @pg_tasks,
   "moonbitlang/async/fs",
-  "moonbitlang/core/encoding/base64",
   "xziheng/testcontainers/postgres",
 } for "test"
 

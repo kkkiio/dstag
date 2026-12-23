@@ -1,4 +1,21 @@
 ///|
+async fn run_job(
+  worker : @tasks.Worker,
+  db : @database.DB,
+  task_name : String,
+) -> Unit {
+  assert_true(
+    @async.with_timeout(10000, () => worker.run_once()),
+    msg=task_name,
+  )
+  let row = db.query_one(
+    "SELECT status,errors::text FROM dschat_tasks WHERE task_name=$1 ORDER BY started_at DESC NULLS LAST, enqueued_at DESC, id DESC LIMIT 1",
+    params=[task_name],
+  )
+  assert_eq((row.get(0) : String), "successful", msg=(row.get(1) : String))
+}
+
+///|
 async test "Channel administrators bind MCP tools to the Router and only workspace admins can use installations" {
   let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
@@ -175,13 +192,13 @@ async test "Channel administrators bind MCP tools to the Router and only workspa
       let llm = @faux.FauxLLM()
       let route = @tasks.Worker::new(
         store=queue,
-        queue_name=@jobs.router_queue,
+        queue_name=@jobs.servant_queue,
         tasks=[@router_agent.handler(db, queues, llm, mcp=Some(mcp))],
       )
       for _ in 0..<2 {
         let code =
           #|const result = await tools.mcp__monitor__status({})
-          #|await tools.router_reply({text:result.content[0].text})
+          #|await tools.servant_route({action:'reply',text:result.content[0].text})
         llm.append_responses([
           @faux.faux_message(
             [@faux.faux_tool_call("codemode", { "code": code })],

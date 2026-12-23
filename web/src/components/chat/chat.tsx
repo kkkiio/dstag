@@ -13,7 +13,7 @@ import {
 } from "lucide-react"
 import {
   request,
-  RouterContext,
+  ServantContext,
   useFeed,
   type Channel
 } from "@/lib/channel-api"
@@ -38,7 +38,7 @@ const receipts = new Map([
 ])
 
 function TypingIndicator() {
-  const router = useContext(RouterContext)
+  const router = useContext(ServantContext)
   return (
     <div className="ds-typing" role="status" aria-label="Agent activity">
       {`${router.label} is typing`}
@@ -50,7 +50,7 @@ function TypingIndicator() {
 }
 
 function AgentDetails({ state }: { state: keyof typeof progressStates }) {
-  const router = useContext(RouterContext)
+  const router = useContext(ServantContext)
   const [Icon, label] = progressStates[state]
   return (
     <div
@@ -159,7 +159,7 @@ function Entry({
 }) {
   const [picker, setPicker] = useState(false)
   const agent = item.kind !== "user"
-  const router = useContext(RouterContext)
+  const router = useContext(ServantContext)
   const receipt = item.reactions.find(
     (r) => r.agents?.length && receipts.has(r.emoji)
   )

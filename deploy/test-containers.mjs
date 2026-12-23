@@ -9,7 +9,7 @@ const env = {
   WEB_PORT: "0",
   POSTGRES_PASSWORD: randomUUID(),
   DS_PASSWORD: randomUUID(),
-  DS_ROUTER_API_KEY: "",
+  DS_SERVANT_API_KEY: "",
   DS_WORKERS_FILE: "./deploy/workers.yaml"
 }
 function compose(...args) {
@@ -80,7 +80,7 @@ try {
   await api("login", { email, password: env.DS_PASSWORD })
   const { id } = await api("channels", { name: "operations" })
   await api("channels/" + id + "/settings", {
-    routerEnabled: false,
+    servantEnabled: false,
     showProgress: true
   })
   const path = "channels/" + id + "/messages"
@@ -97,7 +97,7 @@ try {
         "-U",
         "dstag",
         "-Atc",
-        "SELECT count(*) FROM triggers WHERE kind='source_event'"
+        "SELECT count(*) FROM events WHERE kind='source_event'"
       ) === "2"
     )
       break
@@ -115,7 +115,7 @@ try {
     "server"
   )
   const me = await api("me")
-  assert.equal(me.channels[0].routerEnabled, false)
+  assert.equal(me.channels[0].servantEnabled, false)
   assert.equal(me.channels[0].showProgress, true)
   assert.equal((await api(thread))[0].content, "Follow up")
   console.log("Container integration passed")

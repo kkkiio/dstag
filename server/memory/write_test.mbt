@@ -28,11 +28,11 @@ async test "session_alias resolves the agent session key" {
   with_memory_channels((db, alpha, _beta) => {
     let session : Int64 = db
       .query_one(
-        "INSERT INTO agent_sessions(channel_id,alias,role) VALUES($1,'router-alias-test','router') RETURNING id",
+        "INSERT INTO agent_sessions(channel_id,alias,role) VALUES($1,'servant-alias-test','servant') RETURNING id",
         params=[alpha],
       )
       .get(0)
-    assert_eq(@memory.session_alias(db, session), "router-alias-test")
+    assert_eq(@memory.session_alias(db, session), "servant-alias-test")
   })
 }
 
