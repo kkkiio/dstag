@@ -83,6 +83,12 @@ pub async fn handback(
         params=[disposition, reason.trim()],
       ),
     )
+    ignore(
+      tx.execute(
+        "UPDATE router_notices SET handled_at=now() WHERE trigger_id=$1 AND ticket_id=$2 AND handled_at IS NULL",
+        params=[trigger_id, ticket_id],
+      ),
+    )
     let count =
       #|SELECT count(*)::int FROM trigger_dispositions
       #|WHERE trigger_id=$1 AND owned AND released_at IS NULL
@@ -132,6 +138,12 @@ async fn release_ticket_ownership(
     if exclude_trigger is Some(excluded) && trigger_id == excluded {
       continue
     }
+    ignore(
+      tx.execute(
+        "UPDATE router_notices SET handled_at=now() WHERE trigger_id=$1 AND ticket_id=$2 AND handled_at IS NULL",
+        params=[trigger_id, ticket_id],
+      ),
+    )
     let pending_query =
       #|SELECT EXISTS(
       #| SELECT 1 FROM trigger_dispositions d JOIN inputs i ON i.id=d.input_id
@@ -170,24 +182,33 @@ pub(all) struct Notice {
   trigger_id : Int64
   ticket_id : Int64
   thread_id : Int64
+  ticket_title : String
+  ticket_scope : String
   actor : String?
   content : String
   occurred_at : String
 }
 
 ///|
-/// Returns the earliest unhandled ownership notice in `channel`.
+/// Returns the earliest unhandled ownership notice in `channel` whose Ticket
+/// still owns its Trigger.
 ///
 /// The caller must invoke `finish_notice` after the Router turn completes.
-/// Missing notices return None; database failures raise.
+/// Notices whose ownership was released, for example by a handback or a stop,
+/// are skipped. Missing notices return None; database failures raise.
 pub async fn next_notice(db : @database.DB, channel : Int64) -> Notice? {
   let sql =
     #|SELECT n.id,n.channel_id,n.trigger_id,n.ticket_id,tt.thread_id,
-    #| t.actor,t.content_snapshot,t.occurred_at::text
+    #| k.title,m.scope,t.actor,t.content_snapshot,t.occurred_at::text
     #|FROM router_notices n
     #|JOIN triggers t ON t.id=n.trigger_id
     #|JOIN trigger_threads tt ON tt.trigger_id=t.id AND tt.is_primary
+    #|JOIN tickets k ON k.id=n.ticket_id
+    #|JOIN mandates m ON m.id=k.mandate_id
     #|WHERE n.channel_id=$1 AND n.handled_at IS NULL
+    #|AND EXISTS (SELECT 1 FROM trigger_dispositions d
+    #| WHERE d.trigger_id=n.trigger_id AND d.ticket_id=n.ticket_id
+    #| AND d.owned AND d.released_at IS NULL)
     #|ORDER BY n.created_at,n.id LIMIT 1
   match db.query_opt(sql, params=[channel]) {
     Some(row) =>
@@ -197,9 +218,11 @@ pub async fn next_notice(db : @database.DB, channel : Int64) -> Notice? {
         trigger_id: row.get(2),
         ticket_id: row.get(3),
         thread_id: row.get(4),
-        actor: row.get(5),
-        content: row.get(6),
-        occurred_at: row.get(7),
+        ticket_title: row.get(5),
+        ticket_scope: row.get(6),
+        actor: row.get(7),
+        content: row.get(8),
+        occurred_at: row.get(9),
       })
     None => None
   }

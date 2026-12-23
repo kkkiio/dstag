@@ -16,6 +16,8 @@ pub fn for_notice(@database.DB, @orchestration.Router, @orchestration.Notice, St
 
 pub fn for_worker(@database.DB, @jobs.Queues?, Int64) -> Array[@tools.ToolDefinition]
 
+pub fn resource_tools(@database.DB, Int64) -> Array[@tools.ToolDefinition]
+
 // Errors
 
 // Types and methods

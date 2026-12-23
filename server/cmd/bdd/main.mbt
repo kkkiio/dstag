@@ -5,18 +5,25 @@ priv struct AcceptanceModel {}
 impl @agent_loop.LLM for AcceptanceModel with fn generate(_, context, sink~) {
   let model = @faux.FauxLLM()
   let response = match context.messages.last() {
-    Some(User(_)) => {
+    Some(User(user)) => {
+      let prompt = match user.content {
+        [Text(text), ..] => text
+        _ => ""
+      }
       let instructions = Json::string(context.system_prompt).stringify()
+      let embedded = Json::string(prompt).stringify()
       let code =
         $|const instructions = \{instructions}
+        $|const prompt = \{embedded}
         #|const prefix = instructions.match(/(?:begin|start) (?:every |each |all )?(?:reply|replies|response|responses) with (.+)/i)?.[1] ?? ""
         #|const format = text => [prefix, text].filter(Boolean).join(" ")
-        #|const {kind,text} = await tools.router_read({})
-        #|if (kind === "source_event") {
+        #|const kind = prompt.match(/<trigger[^>]*kind="([^"]*)"/)?.[1] ?? "source_event"
+        #|const text = prompt.match(/<trigger_text>([\s\S]*?)<\/trigger_text>/)?.[1]?.trim() ?? ""
+        #|if (kind === "worker_response") {
+        #|  await tools.router_reply({text: format(text)})
+        #|} else {
         #|  const title = text.replace(/^@\w+\s*/i, "").slice(0,120)
         #|  await tools.router_route({action:"accept",title,acknowledgement:format("I'll look into that.")})
-        #|} else {
-        #|  await tools.router_reply({text:format(text)})
         #|}
       @faux.faux_message(
         [@faux.faux_tool_call("codemode", { "code": code })],

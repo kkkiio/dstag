@@ -20,10 +20,11 @@ supported_targets = "native"
 import {
   "moonbitlang/async",
   "moonbitlang/async/fs",
-  "KKKIIO/pi/sdk/providers/faux",
-  "KKKIIO/pi/sdk/trajectory_snapshot",
+  "moonbitlang/core/test",
   "KKKIIO/dstag/channels",
   "KKKIIO/dstag/orchestration",
+  "KKKIIO/pi/sdk/providers/faux",
+  "KKKIIO/pi/sdk/trajectory_snapshot",
   "KKKIIO/moondark_postgresql/database" @pg,
   "xziheng/testcontainers/postgres",
 } for "test"

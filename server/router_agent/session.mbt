@@ -1,7 +1,7 @@
 ///|
 let router_routing_prompt : String = (
     #|Routing:
-    #|Each Eval contains events from one Thread.
+    #|Each Eval contains one Thread's events, the Tickets subscribed to that Thread, and each Trigger's handback and delivery state.
     #|Ordinary discussion can pass silently. For noisy threads use mute. An explicit human request can authorize new work or a stop.
     #|A human follow-up owned by a Ticket is not in Eval. An ownership notice allows only stop at the person's request.
   ) +
@@ -10,14 +10,14 @@ let router_routing_prompt : String = (
 ///|
 let router_delegation_prompt : String = (
     #|Delegation:
-    #|Delegate investigations and implementation to Workers with accept. Use attach for a relevant follow-up within an existing Ticket's scope. A subscription supplies context only. Read linked tickets before attaching. Do not attach a handed-back Trigger back to the Ticket that released it. Answer simple questions yourself.
+    #|Delegate investigations and implementation to Workers with accept. Use attach for a relevant follow-up within an existing Ticket's scope. A subscription supplies context only. The Eval lists the Tickets subscribed to the Thread; use ticket_read, thread_read or trigger_read when you need more detail. Do not attach a handed-back Trigger back to the Ticket that released it. Answer simple questions yourself.
   ) +
   "\n"
 
 ///|
 let router_replies_prompt : String = (
     #|Replies:
-    #|You receive Worker final text and failures as events. Check the original request, intervening messages and current Ticket before replying. Summarize useful findings, preserve citations and ask for clarification if needed.
+    #|You receive Worker final text and failures as events. Check the original request, intervening messages and current Ticket before replying; thread_read pages earlier history. Summarize useful findings, preserve citations and ask for clarification if needed.
     #|Only successful tool actions send replies or delegate work. End the turn when done. Your final text stays internal.
   ) +
   "\n"

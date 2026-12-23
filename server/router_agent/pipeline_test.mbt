@@ -128,18 +128,15 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
     let prompts : Array[String] = []
     let llm = CapturingLLM::{ inner: @faux.FauxLLM(), prompts, observe: None, }
     let accept =
-      #|const context = await tools.router_read({})
-      #|if (context.thread[0].text !== "@ds fix the redirect") throw Error("missing trigger")
       #|await tools.router_route({action:"accept",title:"Redirect",acknowledgement:"On it"})
     let stop =
-      #|const context = await tools.router_read({})
-      #|await tools.router_route({action:"stop",ticket_id:context.tickets[0].id,reason:"Stopped by Alice"})
+      #|const ticket = await tools.ticket_read({ticket_id:"1"})
+      #|await tools.router_route({action:"stop",ticket_id:ticket.ticket_id,reason:"Stopped by Alice"})
     let response =
-      #|const {text}=await tools.router_read({})
-      #|await tools.router_reply({text:"DS: "+text})
+      #|const page = await tools.thread_read({thread_id:"2"})
+      #|await tools.router_reply({text:"DS: "+page.messages[0].text})
     let notice =
-      #|const context=await tools.router_read({})
-      #|return context.owner
+      #|return "noted"
     for
       code in [
         accept, response, notice, response, stop, "await tools.router_reply({text:'Hello'})",
@@ -400,7 +397,7 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       .query_one("SELECT id FROM triggers WHERE kind='worker_failed'")
       .get(0)
     let failure_reply =
-      $|const {text}=await tools.router_read({trigger_id:"\{failure_id}"})
+      $|const {text}=await tools.trigger_read({trigger_id:"\{failure_id}"})
       $|await tools.router_reply({trigger_id:"\{failure_id}",text:"DS: "+text})
     llm.inner.append_responses([
       @faux.faux_message(
@@ -463,10 +460,13 @@ async test "DS handles Worker outcomes and routes a follow-up and stop in the sa
       is [{ "content": "Other answer", .. }],
     )
     let quick = @chat.post(db, queue, "a", channel, "@ds quick check")
+    let quick_response =
+      #|const page = await tools.thread_read({thread_id:"9"})
+      #|await tools.router_reply({text:"DS: "+page.messages[0].text})
     for
       code in [
         "await tools.router_route({action:'accept',title:'Quick check',acknowledgement:'Checking'})",
-        response,
+        quick_response,
       ] {
       llm.inner.append_responses([
         @faux.faux_message(
@@ -595,8 +595,6 @@ async test "Router and Worker sessions are mirrored into Channel memory" {
     ])
     let llm = @faux.FauxLLM()
     let accept =
-      #|const context = await tools.router_read({})
-      #|if (context.thread[0].text !== "@ds investigate") throw Error("missing trigger")
       #|const recalled = await tools.memory_search_logs({query:"investigate"})
       #|if (!recalled.results) throw Error("missing memory results")
       #|await tools.wiki_write({name:"investigation.md",content:"# Investigation\nThe user asked to investigate. Progress: 50% done."})
@@ -630,7 +628,7 @@ async test "Router and Worker sessions are mirrored into Channel memory" {
       .query_one("SELECT id FROM triggers WHERE kind='worker_failed'")
       .get(0)
     let failure_reply =
-      $|const {text}=await tools.router_read({trigger_id:"\{failure_id}"})
+      $|const {text}=await tools.trigger_read({trigger_id:"\{failure_id}"})
       $|await tools.router_reply({trigger_id:"\{failure_id}",text:"DS: "+text})
     llm.append_responses([
       @faux.faux_message(

@@ -108,8 +108,9 @@ async fn prompt(
       )
     }
     let images = load_eval_images(db, files, batch)
+    let facts = @orchestration.eval_facts(db, batch)
     let initial : Array[@agent_loop.InputMessageContent] = [
-      Text(@xml_prompt.eval_context(batch)),
+      Text(@xml_prompt.eval_context(batch, facts~)),
     ]
     if !images.is_empty() {
       initial.push(Text(attachment_manifest(images)))

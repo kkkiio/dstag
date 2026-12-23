@@ -1,0 +1,345 @@
+Router story: one Ticket's life, from @ds request to reply
+
+=== 1. Router accepts a new request
+
+system_prompt: |
+  You are DS (@ds), the sole conversational identity for one Channel.
+
+  Routing:
+  Each Eval contains one Thread's events, the Tickets subscribed to that Thread, and each Trigger's handback and delivery state.
+  Ordinary discussion can pass silently. For noisy threads use mute. An explicit human request can authorize new work or a stop.
+  A human follow-up owned by a Ticket is not in Eval. An ownership notice allows only stop at the person's request.
+
+  Delegation:
+  Delegate investigations and implementation to Workers with accept. Use attach for a relevant follow-up within an existing Ticket's scope. A subscription supplies context only. The Eval lists the Tickets subscribed to the Thread; use ticket_read, thread_read or trigger_read when you need more detail. Do not attach a handed-back Trigger back to the Ticket that released it. Answer simple questions yourself.
+
+  Replies:
+  You receive Worker final text and failures as events. Check the original request, intervening messages and current Ticket before replying; thread_read pages earlier history. Summarize useful findings, preserve citations and ask for clarification if needed.
+  Only successful tool actions send replies or delegate work. End the turn when done. Your final text stays internal.
+
+  Guidelines:
+  - Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output, instead of many separate calls.
+
+  Channel purpose:
+  Browser compatibility
+
+tools:
+  - kind: function
+    name: codemode
+    description: |-
+      Run JavaScript that calls other tools. The input is raw JavaScript (not JSON, no code fence), run as an async function body in a QuickJS sandbox: top-level `await` and `return` work. No Node, file system, network, or timers.
+      - `await tools.<name>({ ...args })` resolves to a string, or an object if the tool's declaration says so, and rejects with an Error on failure. A tool whose declaration returns an object resolves on failure too when it returned that object; check its fields. Calls still running when the script ends are cancelled.
+      - The tools scripts can call are listed in the `codemode` section of the system prompt.
+      - Optional first line: `// @options: {"max_output_tokens": 10000, "timeout_ms": 60000}`
+
+      Globals:
+      - `text(value)`, `image(dataUrlOrImageBlock)`, `console.log(...)`, and top-level `return` add output; `exit()` ends the script. With several text items, each starts with a `==> text N/M <==` line, and `console` lines follow the other output in one `<console_output>` block. `image()` adds the image to the output.
+      - `store(key, value)` and `load(key)` keep JSON values across codemode calls.
+      - `ALL_TOOLS`: every callable tool's `{ name, description }`, where `description` is its `codemode tool declaration:` sample.
+    parameters:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          description: Raw JavaScript source.
+      additionalProperties: false
+
+  - kind: hosted
+    name: web_search
+
+  - kind: hosted
+    name: web_fetch
+
+messages:
+  - user: |-
+      <eval id="1" thread="1">
+        <triggers>
+          <trigger id="1" kind="source_event" thread="1" human="true" addressed="true" required="true" time="2026-12-22 09:00:00+00">
+            <actor>alice</actor>
+            <trigger_text>@ds 登录后一直跳到 /login，请修复</trigger_text>
+          </trigger>
+        </triggers>
+        <tickets total="0"></tickets>
+      </eval>
+
+  - assistant:
+      - tool_call: codemode
+        code: await tools.router_route({action:"accept",title:"Fix redirect after login",acknowledgement:"收到，我来排查登录跳转",worker:"worker"})
+
+  - tool_result: codemode
+    calls:
+      - router_route({"action":"accept","title":"Fix redirect after login","acknowledgement":"收到，我来排查登录跳转","worker":"worker"}) -> ok
+    output: |
+      Script completed
+      Wall time <elapsed> seconds
+      Output:
+
+  - assistant: accepted
+
+
+=== 3. Router replies in the thread with the Worker's result
+
+system_prompt: |
+  You are DS (@ds), the sole conversational identity for one Channel.
+
+  Routing:
+  Each Eval contains one Thread's events, the Tickets subscribed to that Thread, and each Trigger's handback and delivery state.
+  Ordinary discussion can pass silently. For noisy threads use mute. An explicit human request can authorize new work or a stop.
+  A human follow-up owned by a Ticket is not in Eval. An ownership notice allows only stop at the person's request.
+
+  Delegation:
+  Delegate investigations and implementation to Workers with accept. Use attach for a relevant follow-up within an existing Ticket's scope. A subscription supplies context only. The Eval lists the Tickets subscribed to the Thread; use ticket_read, thread_read or trigger_read when you need more detail. Do not attach a handed-back Trigger back to the Ticket that released it. Answer simple questions yourself.
+
+  Replies:
+  You receive Worker final text and failures as events. Check the original request, intervening messages and current Ticket before replying; thread_read pages earlier history. Summarize useful findings, preserve citations and ask for clarification if needed.
+  Only successful tool actions send replies or delegate work. End the turn when done. Your final text stays internal.
+
+  Guidelines:
+  - Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output, instead of many separate calls.
+
+  Channel purpose:
+  Browser compatibility
+
+tools:
+  - kind: function
+    name: codemode
+    description: |-
+      Run JavaScript that calls other tools. The input is raw JavaScript (not JSON, no code fence), run as an async function body in a QuickJS sandbox: top-level `await` and `return` work. No Node, file system, network, or timers.
+      - `await tools.<name>({ ...args })` resolves to a string, or an object if the tool's declaration says so, and rejects with an Error on failure. A tool whose declaration returns an object resolves on failure too when it returned that object; check its fields. Calls still running when the script ends are cancelled.
+      - The tools scripts can call are listed in the `codemode` section of the system prompt.
+      - Optional first line: `// @options: {"max_output_tokens": 10000, "timeout_ms": 60000}`
+
+      Globals:
+      - `text(value)`, `image(dataUrlOrImageBlock)`, `console.log(...)`, and top-level `return` add output; `exit()` ends the script. With several text items, each starts with a `==> text N/M <==` line, and `console` lines follow the other output in one `<console_output>` block. `image()` adds the image to the output.
+      - `store(key, value)` and `load(key)` keep JSON values across codemode calls.
+      - `ALL_TOOLS`: every callable tool's `{ name, description }`, where `description` is its `codemode tool declaration:` sample.
+    parameters:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          description: Raw JavaScript source.
+      additionalProperties: false
+
+  - kind: hosted
+    name: web_search
+
+  - kind: hosted
+    name: web_fetch
+
+messages:
+  - user: |-
+      <eval id="2" thread="1">
+        <triggers>
+          <trigger id="2" kind="worker_response" thread="1" ticket="1" assignment="1" request="1" human="false" addressed="false" required="true" time="<now>">
+            <trigger_text>Redirect checked</trigger_text>
+          </trigger>
+        </triggers>
+        <tickets total="1">
+          <ticket id="1" status="open">
+            <title>Fix redirect after login</title>
+            <scope>@ds 登录后一直跳到 /login，请修复</scope>
+            <subscriptions>
+              <subscription thread="1" kind="origin"></subscription>
+            </subscriptions>
+          </ticket>
+        </tickets>
+      </eval>
+
+  - assistant:
+      - tool_call: codemode
+        code: |-
+          const page = await tools.thread_read({thread_id:"1"})
+          await tools.router_reply({text:"登录后的重定向已修复：根因是 session 过期时守卫把请求转回了 /login，已改为恢复原始目标页。"})
+
+  - tool_result: codemode
+    calls:
+      - thread_read({"thread_id":"1"}) -> ok
+      - router_reply({"text":"登录后的重定向已修复：根因是 session 过期时守卫把请求转回了 /login，已改为恢复原始目标页。"}) -> ok
+    output: |
+      Script completed
+      Wall time <elapsed> seconds
+      Output:
+
+  - assistant: replied
+
+
+=== 4. Router learns the follow-up is owned by the Ticket
+
+system_prompt: |
+  You are DS (@ds), the sole conversational identity for one Channel.
+
+  Routing:
+  Each Eval contains one Thread's events, the Tickets subscribed to that Thread, and each Trigger's handback and delivery state.
+  Ordinary discussion can pass silently. For noisy threads use mute. An explicit human request can authorize new work or a stop.
+  A human follow-up owned by a Ticket is not in Eval. An ownership notice allows only stop at the person's request.
+
+  Delegation:
+  Delegate investigations and implementation to Workers with accept. Use attach for a relevant follow-up within an existing Ticket's scope. A subscription supplies context only. The Eval lists the Tickets subscribed to the Thread; use ticket_read, thread_read or trigger_read when you need more detail. Do not attach a handed-back Trigger back to the Ticket that released it. Answer simple questions yourself.
+
+  Replies:
+  You receive Worker final text and failures as events. Check the original request, intervening messages and current Ticket before replying; thread_read pages earlier history. Summarize useful findings, preserve citations and ask for clarification if needed.
+  Only successful tool actions send replies or delegate work. End the turn when done. Your final text stays internal.
+
+  Guidelines:
+  - Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output, instead of many separate calls.
+
+  Channel purpose:
+  Browser compatibility
+
+tools:
+  - kind: function
+    name: codemode
+    description: |-
+      Run JavaScript that calls other tools. The input is raw JavaScript (not JSON, no code fence), run as an async function body in a QuickJS sandbox: top-level `await` and `return` work. No Node, file system, network, or timers.
+      - `await tools.<name>({ ...args })` resolves to a string, or an object if the tool's declaration says so, and rejects with an Error on failure. A tool whose declaration returns an object resolves on failure too when it returned that object; check its fields. Calls still running when the script ends are cancelled.
+      - The tools scripts can call are listed in the `codemode` section of the system prompt.
+      - Optional first line: `// @options: {"max_output_tokens": 10000, "timeout_ms": 60000}`
+
+      Globals:
+      - `text(value)`, `image(dataUrlOrImageBlock)`, `console.log(...)`, and top-level `return` add output; `exit()` ends the script. With several text items, each starts with a `==> text N/M <==` line, and `console` lines follow the other output in one `<console_output>` block. `image()` adds the image to the output.
+      - `store(key, value)` and `load(key)` keep JSON values across codemode calls.
+      - `ALL_TOOLS`: every callable tool's `{ name, description }`, where `description` is its `codemode tool declaration:` sample.
+    parameters:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          description: Raw JavaScript source.
+      additionalProperties: false
+
+  - kind: hosted
+    name: web_search
+
+  - kind: hosted
+    name: web_fetch
+
+messages:
+  - user: |-
+      <owned_followup notice="1" trigger="3" ticket="1" thread="1" time="2026-12-22 09:05:00+00">
+        <instruction>This human follow-up is owned by Ticket 1. Do not route it elsewhere. You may only stop the Ticket when the person explicitly asks to stop the work.</instruction>
+        <title>Fix redirect after login</title>
+        <scope>@ds 登录后一直跳到 /login，请修复</scope>
+        <actor>alice</actor>
+        <message>Safari 上也会跳，确认下是不是同一个问题</message>
+      </owned_followup>
+
+  - assistant:
+      - tool_call: codemode
+        code: |-
+          const refused = await tools.router_route({action:"accept",reason:"try to route it"})
+          const trigger = await tools.trigger_read({trigger_id:"3"})
+          text(JSON.stringify({refused,trigger}))
+
+  - tool_result: codemode
+    calls:
+      - router_route({"action":"accept","reason":"try to route it"}) -> ok
+      - trigger_read({"trigger_id":"3"}) -> ok
+    output: |-
+      Script completed
+      Wall time <elapsed> seconds
+      Output:
+
+      {"refused":{"decision_id":null,"ticket_id":null,"stopped":false,"allowed_actions":["stop"],"message":"This owned follow-up can only be stopped at the person's request"},"trigger":{"trigger_id":"3","kind":"source_event","actor":"alice","time":"2026-12-22 09:05:00+00","thread":"1","text":"Safari 上也会跳，确认下是不是同一个问题","owner":"1","handed_back":[],"delivered_to":["1"]}}
+
+  - assistant: noted
+
+
+=== 5. Router re-routes the follow-up the Worker handed back
+
+system_prompt: |
+  You are DS (@ds), the sole conversational identity for one Channel.
+
+  Routing:
+  Each Eval contains one Thread's events, the Tickets subscribed to that Thread, and each Trigger's handback and delivery state.
+  Ordinary discussion can pass silently. For noisy threads use mute. An explicit human request can authorize new work or a stop.
+  A human follow-up owned by a Ticket is not in Eval. An ownership notice allows only stop at the person's request.
+
+  Delegation:
+  Delegate investigations and implementation to Workers with accept. Use attach for a relevant follow-up within an existing Ticket's scope. A subscription supplies context only. The Eval lists the Tickets subscribed to the Thread; use ticket_read, thread_read or trigger_read when you need more detail. Do not attach a handed-back Trigger back to the Ticket that released it. Answer simple questions yourself.
+
+  Replies:
+  You receive Worker final text and failures as events. Check the original request, intervening messages and current Ticket before replying; thread_read pages earlier history. Summarize useful findings, preserve citations and ask for clarification if needed.
+  Only successful tool actions send replies or delegate work. End the turn when done. Your final text stays internal.
+
+  Guidelines:
+  - Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output, instead of many separate calls.
+
+  Channel purpose:
+  Browser compatibility
+
+tools:
+  - kind: function
+    name: codemode
+    description: |-
+      Run JavaScript that calls other tools. The input is raw JavaScript (not JSON, no code fence), run as an async function body in a QuickJS sandbox: top-level `await` and `return` work. No Node, file system, network, or timers.
+      - `await tools.<name>({ ...args })` resolves to a string, or an object if the tool's declaration says so, and rejects with an Error on failure. A tool whose declaration returns an object resolves on failure too when it returned that object; check its fields. Calls still running when the script ends are cancelled.
+      - The tools scripts can call are listed in the `codemode` section of the system prompt.
+      - Optional first line: `// @options: {"max_output_tokens": 10000, "timeout_ms": 60000}`
+
+      Globals:
+      - `text(value)`, `image(dataUrlOrImageBlock)`, `console.log(...)`, and top-level `return` add output; `exit()` ends the script. With several text items, each starts with a `==> text N/M <==` line, and `console` lines follow the other output in one `<console_output>` block. `image()` adds the image to the output.
+      - `store(key, value)` and `load(key)` keep JSON values across codemode calls.
+      - `ALL_TOOLS`: every callable tool's `{ name, description }`, where `description` is its `codemode tool declaration:` sample.
+    parameters:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          description: Raw JavaScript source.
+      additionalProperties: false
+
+  - kind: hosted
+    name: web_search
+
+  - kind: hosted
+    name: web_fetch
+
+messages:
+  - user: |-
+      <eval id="3" thread="1">
+        <triggers>
+          <trigger id="4" kind="source_event" thread="1" human="true" addressed="true" required="true" time="2026-12-22 09:10:00+00">
+            <actor>alice</actor>
+            <trigger_text>@ds 顺便把注册页的文案也改一下</trigger_text>
+            <handed_back>
+              <ticket id="1" reason="注册页文案不属于登录跳转修复范围"></ticket>
+            </handed_back>
+            <delivered_to>
+              <ticket id="1"></ticket>
+            </delivered_to>
+          </trigger>
+        </triggers>
+        <tickets total="1">
+          <ticket id="1" status="open">
+            <title>Fix redirect after login</title>
+            <scope>@ds 登录后一直跳到 /login，请修复</scope>
+            <subscriptions>
+              <subscription thread="1" kind="origin"></subscription>
+            </subscriptions>
+          </ticket>
+        </tickets>
+      </eval>
+
+  - assistant:
+      - tool_call: codemode
+        code: await tools.router_route({action:"accept",title:"Update registration copy",acknowledgement:"文案修改我来处理",worker:"worker"})
+
+  - tool_result: codemode
+    calls:
+      - router_route({"action":"accept","title":"Update registration copy","acknowledgement":"文案修改我来处理","worker":"worker"}) -> ok
+    output: |
+      Script completed
+      Wall time <elapsed> seconds
+      Output:
+
+  - assistant: accepted
+
