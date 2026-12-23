@@ -200,9 +200,33 @@ async test "muted unaddressed Events advance the offset without entering a batch
       is_human=true,
       addressed=Some(Mention),
     )
+    assert_true(
+      (
+        db
+        .query_one("SELECT muted_until IS NULL FROM threads WHERE id=$1", params=[
+          result.thread_id,
+        ])
+        .get(0) : Bool),
+    )
     let batch = @orchestration.begin_batch(db, servant, result.thread_id).unwrap()
     assert_eq(batch.events.length(), 1)
     assert_eq(batch.events[0].id, explicit.event_id)
+    @orchestration.finish_batch(
+      db,
+      servant,
+      result.thread_id,
+      batch.max_event_id,
+    )
+    let follow = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="thread-1",
+      event_key="event-4",
+      content="follow-up after mention",
+      is_human=true,
+    )
+    let after = @orchestration.begin_batch(db, servant, result.thread_id).unwrap()
+    assert_eq(after.events[0].id, follow.event_id)
   })
 }
 

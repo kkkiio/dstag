@@ -98,6 +98,13 @@ pub async fn ingest(
     let enabled : Bool = wake_row.get(0)
     let muted : Bool = wake_row.get(1)
     let has_addressed : Bool = wake_row.get(2)
+    if explicit && muted {
+      ignore(
+        tx.execute("UPDATE threads SET muted_until=NULL WHERE id=$1", params=[
+          thread_id,
+        ]),
+      )
+    }
     if queues is Some(q) &&
       enabled &&
       (explicit || has_addressed) &&
