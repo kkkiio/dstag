@@ -52,7 +52,7 @@ async fn prepare(
       #|SELECT i.id,json_build_object(
       #| 'id',i.id::text,'kind',i.kind,'context',i.is_context,
       #| 'owned',COALESCE((SELECT d.owned AND d.released_at IS NULL FROM trigger_dispositions d WHERE d.input_id=i.id LIMIT 1),false),
-      #| 'state',CASE WHEN i.failed_at IS NOT NULL THEN 'failed' WHEN i.acted_at IS NOT NULL THEN 'acted' WHEN i.read_at IS NOT NULL THEN 'read' WHEN i.claimed_at IS NOT NULL THEN 'claimed' ELSE 'queued' END,
+      #| 'state',CASE WHEN i.failed_at IS NOT NULL THEN 'failed' WHEN i.acted_at IS NOT NULL THEN 'acted' WHEN i.read_at IS NOT NULL THEN 'read' ELSE 'claimed' END,
       #| 'trigger_id',i.trigger_id::text,
       #| 'thread_id',(SELECT tt.thread_id::text FROM trigger_threads tt WHERE tt.trigger_id=i.trigger_id AND tt.is_primary LIMIT 1),
       #| 'content_ref','input:'||i.id,
