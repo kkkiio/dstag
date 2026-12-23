@@ -257,6 +257,13 @@ pub async fn finish_notice(
 /// `notice_id` must belong to the active Channel; `reason` is the user-facing
 /// confirmation. The Ticket and its active Assignments end atomically, and a
 /// reply is queued on the originating Thread.
+
+///|
+/// Stop every open Ticket that owns one human follow-up Notice, at the
+/// person's request. One stop Decision is recorded for the Trigger; each stopped
+/// Ticket's Assignments end, its remaining ownership is released with its
+/// Trigger-dependent notices marked handled, and one confirmation reply is
+/// queued. A stale Notice, bot Trigger, or already-ended Ticket refuses.
 pub async fn stop_owned(
   db : @database.DB,
   router : Router,
@@ -321,26 +328,35 @@ pub async fn stop_owned(
         params=[decision, trigger],
       ),
     )
-    ignore(
-      tx.execute(
-        "UPDATE tickets SET status='ended',ended_at=now(),ended_by='human',outcome='stopped',end_reason=$3,updated_at=now() WHERE id=$1 AND channel_id=$2 RETURNING id",
-        params=[ticket, router.channel_id, reason],
-      ),
-    )
-    ignore(
-      tx.execute(
-        "UPDATE assignments SET state='ended',ended_at=now(),ended_reason='ticket_stopped' WHERE ticket_id=$1 AND state IN ('pending','running')",
-        params=[ticket],
-      ),
-    )
-    ignore(release_ticket_ownership(tx, ticket, Some(trigger)))
+    let stopped_sql =
+      #|UPDATE tickets t SET status='ended',ended_at=now(),ended_by='human',outcome='stopped',end_reason=$3,updated_at=now()
+      #|FROM trigger_dispositions d
+      #|WHERE d.trigger_id=$1 AND d.ticket_id=t.id AND d.owned AND d.released_at IS NULL
+      #|AND t.channel_id=$2 AND t.status='open'
+      #|RETURNING t.id
+    let stopped = tx.query_all(stopped_sql, params=[
+      trigger,
+      router.channel_id,
+      reason,
+    ])
+    guard !stopped.is_empty() else { raise InactiveTicket }
+    for row in stopped {
+      let owner : Int64 = row.get(0)
+      ignore(
+        tx.execute(
+          "UPDATE assignments SET state='ended',ended_at=now(),ended_reason='ticket_stopped' WHERE ticket_id=$1 AND state IN ('pending','running')",
+          params=[owner],
+        ),
+      )
+      ignore(release_ticket_ownership(tx, owner, Some(trigger)))
+      ignore(
+        tx.execute(
+          "UPDATE router_notices SET handled_at=now() WHERE trigger_id=$1 AND ticket_id=$2",
+          params=[trigger, owner],
+        ),
+      )
+    }
     enqueue_reply(tx, router, thread, trigger, Some(ticket), "reply", reason)
-    ignore(
-      tx.execute(
-        "UPDATE router_notices SET handled_at=now() WHERE trigger_id=$1 AND ticket_id=$2",
-        params=[trigger, ticket],
-      ),
-    )
     ignore(
       tx.execute("UPDATE triggers SET available_at=NULL WHERE id=$1", params=[
         trigger,

@@ -224,3 +224,126 @@ async test "normal ended Tickets keep subscriptions while stopped Tickets receiv
     @orchestration.finish_eval(db, router, stopped_eval.id)
   })
 }
+
+///|
+async test "one stop request ends every open owner of the follow-up" {
+  with_channel((db, router, source) => {
+    let first = request_in_thread(db, source, "shared", "first")
+    let first_eval = batch(db, router)
+    let accepted = @orchestration.route(
+      db,
+      router,
+      eval_id=first_eval.id,
+      trigger_id=first.trigger_id,
+      Accept(title="Fix redirect", acknowledgement=None),
+    )
+    @orchestration.finish_eval(db, router, first_eval.id)
+    let ticket_a = accepted.ticket_id.unwrap()
+    let assignment_a = accepted.assignment_id.unwrap()
+    let second = request_in_thread(db, source, "shared", "second")
+    let owned_input : Int64 = db
+      .query_one("SELECT id FROM inputs WHERE ticket_id=$1 AND trigger_id=$2", params=[
+        ticket_a,
+        second.trigger_id,
+      ])
+      .get(0)
+    ignore(
+      db.execute(
+        "UPDATE inputs SET claimed_at=now(),claimed_by_assignment_id=$2 WHERE id=$1",
+        params=[owned_input, assignment_a],
+      ),
+    )
+    ignore(
+      @orchestration.handback(
+        db,
+        assignment_id=assignment_a,
+        input_id=owned_input,
+        reason="不属于第一张工单",
+      ),
+    )
+    let second_eval = batch(db, router)
+    assert_eq(second_eval.triggers.map(t => t.id), [second.trigger_id])
+    ignore(
+      @orchestration.route(
+        db,
+        router,
+        eval_id=second_eval.id,
+        trigger_id=second.trigger_id,
+        Accept(title="Check Safari", acknowledgement=None),
+      ),
+    )
+    @orchestration.finish_eval(db, router, second_eval.id)
+    let tickets : Array[Int64] = db
+      .query_all("SELECT id FROM tickets ORDER BY id", params=[])
+      .map(row => row.get(0))
+    assert_eq(tickets.length(), 2)
+    let stop = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="shared",
+      event_key="stop",
+      content="别做了",
+      is_human=true,
+      actor=Some("user"),
+    )
+    let pending = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="shared",
+      event_key="pending",
+      content="还有别的吗",
+      is_human=true,
+      actor=Some("user"),
+    )
+    let owners : Int64 = db
+      .query_one(
+        "SELECT count(*) FROM trigger_dispositions WHERE trigger_id=$1 AND owned AND released_at IS NULL",
+        params=[stop.trigger_id],
+      )
+      .get(0)
+    assert_eq(owners, 2)
+    let notice = @orchestration.next_notice(db, router.channel_id).unwrap()
+    assert_eq(notice.trigger_id, stop.trigger_id)
+    let result = @orchestration.stop_owned(
+      db,
+      router,
+      policy_version="v1",
+      notice_id=notice.id,
+      reason="已按要求停止",
+    )
+    assert_eq(result.ticket_id, Some(tickets[0]))
+    let stopped : Array[String] = db
+      .query_all("SELECT status FROM tickets WHERE id IN ($1,$2) ORDER BY id", params=[
+        tickets[0],
+        tickets[1],
+      ])
+      .map(row => (row.get(0) : String))
+    assert_eq(stopped, ["ended", "ended"])
+    let decisions : Int64 = db
+      .query_one(
+        "SELECT count(*) FROM decisions WHERE primary_trigger_id=$1 AND kind='stop'",
+        params=[stop.trigger_id],
+      )
+      .get(0)
+    assert_eq(decisions, 1)
+    let unhandled : Int64 = db
+      .query_one(
+        "SELECT count(*) FROM router_notices WHERE handled_at IS NULL",
+        params=[],
+      )
+      .get(0)
+    assert_eq(unhandled, 0)
+    let pending_available : Bool = db
+      .query_one("SELECT available_at IS NOT NULL FROM triggers WHERE id=$1", params=[
+        pending.trigger_id,
+      ])
+      .get(0)
+    assert_true(pending_available)
+    let stop_available : Bool = db
+      .query_one("SELECT available_at IS NOT NULL FROM triggers WHERE id=$1", params=[
+        stop.trigger_id,
+      ])
+      .get(0)
+    assert_false(stop_available)
+  })
+}
