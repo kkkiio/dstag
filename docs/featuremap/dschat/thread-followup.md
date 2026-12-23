@@ -1,6 +1,6 @@
 # Thread follow-up routing
 
-Once DS is present in a thread, ordinary human follow-up replies reach the Router without mentioning DS again. Presence lasts until DS mutes the thread.
+Once DS is present in a thread, ordinary human follow-up replies reach the Servant without mentioning DS again. Presence lasts until DS mutes the thread.
 
 ## Sub-features
 
@@ -21,7 +21,7 @@ Once DS is present in a thread, ordinary human follow-up replies reach the Route
 
 Preconditions:
 
-- Use `control-dstag launch --mode router` with a dedicated DS_ROUTER_API_KEY. Live prompts can incur charges. Use synthetic data and a fresh run.
+- Use `control-dstag launch --mode servant` with a dedicated DS_SERVANT_API_KEY. Live prompts can incur charges. Use synthetic data and a fresh run.
 
 - **Start.** `control-dstag agent prompt --text "Reply with just the code name Marigold."` → `control-dstag browser wait --thread --text Marigold --timeout 110000 --exact`. Check the DS reply separately from the request.
 - **Follow up.** `control-dstag chat reply --text "Which flower did you just name? Reply with its first three letters."` → `control-dstag browser snapshot`. Wait for a new DS reply in the same thread and check its first three letters.

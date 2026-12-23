@@ -24,7 +24,7 @@ pub fn handler(
       addressed=if event.mentioned { Some(Mention) } else { None },
       meta=Json::object(meta),
     )
-    Json::string(result.trigger_id.to_string())
+    Json::string(result.event_id.to_string())
   })
 }
 

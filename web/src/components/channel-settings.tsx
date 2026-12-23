@@ -10,10 +10,10 @@ export type SettingsPatch = Partial<
   Pick<
     Channel,
     | "purpose"
-    | "routerPrompt"
+    | "servantPrompt"
     | "inspect"
     | "wiki"
-    | "routerEnabled"
+    | "servantEnabled"
     | "showProgress"
   >
 > & {
@@ -107,14 +107,14 @@ function TextSetting({
 
 export function ChannelSettings({
   channel,
-  router,
+  servant,
   children,
   pending,
   save,
   issue
 }: {
   channel: Channel
-  router: Viewer["router"]
+  servant: Viewer["servant"]
   children: ReactNode
   pending: boolean
   save: (patch: SettingsPatch) => Promise<boolean>
@@ -123,7 +123,7 @@ export function ChannelSettings({
   return (
     <Tabs.Root defaultValue="General" className="ds-settings-content">
       <Tabs.List aria-label="Channel settings" className="ds-tabs">
-        {["General", "Router", "Members", "MCP", "Workers"].map((tab) => (
+        {["General", "Servant", "Members", "MCP", "Workers"].map((tab) => (
           <Tabs.Trigger key={tab} value={tab}>
             {tab}
           </Tabs.Trigger>
@@ -166,26 +166,27 @@ export function ChannelSettings({
           </span>
         </label>
       </Tabs.Content>
-      <Tabs.Content forceMount value="Router" className="ds-preferences">
+      <Tabs.Content forceMount value="Servant" className="ds-preferences">
         <TextSetting
           label="Channel prompt"
-          value={channel.routerPrompt ?? ""}
+          value={channel.servantPrompt ?? ""}
           limit={8000}
-          placeholder={`How should ${router.label} respond in this channel?`}
+          placeholder={`How should ${servant.label} respond in this channel?`}
           pending={pending}
-          save={(routerPrompt) => save({ routerPrompt })}
+          save={(servantPrompt) => save({ servantPrompt })}
         />
         <label className="ds-option">
           <input
             type="checkbox"
-            checked={channel.routerEnabled}
+            checked={channel.servantEnabled}
             disabled={pending}
-            onChange={(e) => void save({ routerEnabled: e.target.checked })}
+            onChange={(e) => void save({ servantEnabled: e.target.checked })}
           />
           <span>
-            Enable {router.label} router
+            Enable {servant.label} servant
             <small>
-              Let {router.label} respond when someone mentions @{router.handle}.
+              Let {servant.label} respond when someone mentions @
+              {servant.handle}.
             </small>
           </span>
         </label>

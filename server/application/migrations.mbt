@@ -25,6 +25,10 @@ async fn dstag_migrations() -> Array[@migration.Migration] {
       dir="../migrations/dstag/v0006_subscription_foundation",
       dialect=@migration.Dialect::Postgres,
     ),
+    @migration.Migration::load(
+      dir="../migrations/dstag/v0007_servant_events",
+      dialect=@migration.Dialect::Postgres,
+    ),
   ]
 }
 

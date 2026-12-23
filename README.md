@@ -13,7 +13,7 @@ Follow the [deployment guide](deploy/README.md) to run dstag with Docker Compose
 
 ## Usage
 
-Post a message with `@ds`, open its thread to reply, or react with an emoji. Follow-ups in a Ticket's Thread reach its Worker without asking the Router again; a Worker hands back out-of-scope requests for fresh routing, and a person can stop its work from the Thread.
+Post a message with `@ds`, open its thread to reply, or react with an emoji. Servant reads each Thread's Events in order, replies, creates Tickets for Workers and can stop work at a person's request.
 
 ## Inspiration
 

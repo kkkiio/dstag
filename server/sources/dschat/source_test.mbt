@@ -1,5 +1,5 @@
 ///|
-async test "Chat snapshots cross the queue once; Decisions appear as read-only work and replies" {
+async test "Chat snapshots cross the queue once and create Tickets and replies" {
   let container = @postgres.run(image="paradedb/paradedb:0.28.1-pg16")
   defer @async.protect_from_cancel(() => container.cleanup())
   @async.with_task_group(group => {
@@ -63,7 +63,7 @@ async test "Chat snapshots cross the queue once; Decisions appear as read-only w
         root,
       ]),
     )
-    assert_eq((db.query_one("SELECT count(*) FROM triggers").get(0) : Int64), 0)
+    assert_eq((db.query_one("SELECT count(*) FROM events").get(0) : Int64), 0L)
     assert_true(worker.run_once())
     ignore(
       db.execute(
@@ -71,18 +71,27 @@ async test "Chat snapshots cross the queue once; Decisions appear as read-only w
       ),
     )
     assert_true(worker.run_once())
-    let trigger = db.query_one("SELECT content_snapshot FROM triggers")
-    assert_eq((trigger.get(0) : String), "@ds fix the redirect")
-    let router = @orchestration.ensure_router(db, channel)
-    let eval = @orchestration.begin_eval(db, router, policy_version="v1").unwrap()
+    let event = db.query_one("SELECT content_snapshot FROM events")
+    assert_eq((event.get(0) : String), "@ds fix the redirect")
+    let servant = @orchestration.ensure_servant(db, channel)
+    let batch = @orchestration.begin_batch(db, servant, 1).unwrap()
     let accepted = @orchestration.route(
       db,
-      router,
-      eval_id=eval.id,
-      trigger_id=eval.triggers[0].id,
-      Accept(title="Redirect", acknowledgement=Some("On it")),
+      servant,
+      thread_id=batch.thread_id,
+      event_id=batch.events[0].id,
+      @orchestration.CreateTicket(
+        title="Redirect",
+        brief=Some("@ds fix the redirect"),
+        acknowledgement=Some("On it"),
+      ),
     )
-    @orchestration.finish_eval(db, router, eval.id)
+    @orchestration.finish_batch(
+      db,
+      servant,
+      batch.thread_id,
+      batch.max_event_id,
+    )
     let ticket = accepted.ticket_id.unwrap()
     try @tickets.detail(db, other, ticket) catch {
       @channels.NotFound => ()
@@ -106,7 +115,7 @@ async test "Chat snapshots cross the queue once; Decisions appear as read-only w
       @chat.messages(db, "b", channel, root=Some(root))
       is [{ "kind": "agent", "content": "On it", .. }],
     )
-    let identity = @channels.RouterName::parse("rc1")
+    let identity = @channels.ServantName::parse("rc1")
     assert_true(
       @chat.messages(db, "b", channel, root=Some(root), identity~)
       is [{ "author": "rc1", .. }],
@@ -117,11 +126,11 @@ async test "Chat snapshots cross the queue once; Decisions appear as read-only w
     assert_eq(
       (
         db
-        .query_one("SELECT count(*) FROM inputs WHERE ticket_id=$1", params=[
-          ticket,
-        ])
+        .query_one(
+          "SELECT count(*) FROM events WHERE is_human AND addressed IS NULL",
+        )
         .get(0) : Int64),
-      2,
+      1L,
     )
     for
       text in [
@@ -132,7 +141,7 @@ async test "Chat snapshots cross the queue once; Decisions appear as read-only w
     }
     let addressed = db
       .query_all(
-        "SELECT content_snapshot FROM triggers WHERE addressed='mention' ORDER BY id",
+        "SELECT content_snapshot FROM events WHERE addressed='mention' ORDER BY id",
       )
       .map(row => (row.get(0) : String))
     assert_eq(addressed, ["@ds fix the redirect", "Hello @RC1, please check"])

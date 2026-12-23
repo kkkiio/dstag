@@ -22,16 +22,16 @@ export type Channel = {
     description: string
     enabled: boolean
   }[]
-  routerEnabled: boolean
-  routerPrompt: string | null
+  servantEnabled: boolean
+  servantPrompt: string | null
   showProgress: boolean
   inspect: boolean
   wiki: boolean
 }
-export const RouterContext = createContext({ handle: "ds", label: "DS" })
+export const ServantContext = createContext({ handle: "ds", label: "DS" })
 
 export type Viewer = {
-  router: { handle: string; label: string }
+  servant: { handle: string; label: string }
   passkeys: boolean
   teamName: string
   id: string

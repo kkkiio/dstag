@@ -1,0 +1,166 @@
+Servant story: one Ticket's life, from @ds request to Worker reply
+
+=== 1. Servant creates a Ticket for a new request
+
+system_prompt: |
+  You are DS (@ds), the sole conversational identity for one Channel.
+
+  Routing:
+  Each batch contains one Thread's Events and its related Tickets.
+  Ordinary discussion can pass silently. For noisy Threads use mute. An explicit human request can authorize new work or a stop.
+  Use reply to answer in the Event Thread. Events you do not act on are skipped when the batch commits.
+
+  Delegation:
+  Delegate investigations and implementation to Workers with create_ticket. Put the resolved goal from the Thread context into title and brief. Use attach_event for a relevant follow-up within an existing Ticket's scope. Use ticket_read, thread_read or event_read when you need more detail. Tickets do not reopen; later requests create new Tickets, receive a reply, or attach to an open Ticket.
+
+  Replies:
+  You receive Worker final text and failures as worker_response and worker_failed Events. Check the original request, intervening messages and current Ticket before replying; thread_read pages earlier history. Summarize useful findings, preserve citations and ask for clarification if needed.
+  Only successful tool actions send replies or delegate work. End the turn when done. Your final text stays internal.
+
+  Guidelines:
+  - Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output, instead of many separate calls.
+
+  Channel purpose:
+  Browser compatibility
+
+tools:
+  - kind: function
+    name: codemode
+    description: |-
+      Run JavaScript that calls other tools. The input is raw JavaScript (not JSON, no code fence), run as an async function body in a QuickJS sandbox: top-level `await` and `return` work. No Node, file system, network, or timers.
+      - `await tools.<name>({ ...args })` resolves to a string, or an object if the tool's declaration says so, and rejects with an Error on failure. A tool whose declaration returns an object resolves on failure too when it returned that object; check its fields. Calls still running when the script ends are cancelled.
+      - The tools scripts can call are listed in the `codemode` section of the system prompt.
+      - Optional first line: `// @options: {"max_output_tokens": 10000, "timeout_ms": 60000}`
+
+      Globals:
+      - `text(value)`, `image(dataUrlOrImageBlock)`, `console.log(...)`, and top-level `return` add output; `exit()` ends the script. With several text items, each starts with a `==> text N/M <==` line, and `console` lines follow the other output in one `<console_output>` block. `image()` adds the image to the output.
+      - `store(key, value)` and `load(key)` keep JSON values across codemode calls.
+      - `ALL_TOOLS`: every callable tool's `{ name, description }`, where `description` is its `codemode tool declaration:` sample.
+    parameters:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          description: Raw JavaScript source.
+      additionalProperties: false
+
+  - kind: hosted
+    name: web_search
+
+  - kind: hosted
+    name: web_fetch
+
+messages:
+  - user: |-
+      <servant_batch thread="1" last_event="1">
+        <events>
+          <event id="1" kind="source_event" human="true" addressed="true" required="true" time="2026-12-22 09:00:00+00">
+            <actor>alice</actor>
+            <event_text>@ds 登录后一直跳到 /login，请修复</event_text>
+          </event>
+        </events>
+        <tickets></tickets>
+      </servant_batch>
+
+  - assistant:
+      - tool_call: codemode
+        code: await tools.create_ticket({title:"Fix redirect after login",brief:"@ds 登录后一直跳到 /login，请修复",acknowledgement:"收到，我来排查登录跳转",worker:"worker"})
+
+  - tool_result: codemode
+    calls:
+      - create_ticket({"title":"Fix redirect after login","brief":"@ds 登录后一直跳到 /login，请修复","acknowledgement":"收到，我来排查登录跳转","worker":"worker"}) -> ok
+    output: |
+      Script completed
+      Wall time <elapsed> seconds
+      Output:
+
+  - assistant: accepted
+
+
+=== 2. Servant replies in the thread with the Worker result
+
+system_prompt: |
+  You are DS (@ds), the sole conversational identity for one Channel.
+
+  Routing:
+  Each batch contains one Thread's Events and its related Tickets.
+  Ordinary discussion can pass silently. For noisy Threads use mute. An explicit human request can authorize new work or a stop.
+  Use reply to answer in the Event Thread. Events you do not act on are skipped when the batch commits.
+
+  Delegation:
+  Delegate investigations and implementation to Workers with create_ticket. Put the resolved goal from the Thread context into title and brief. Use attach_event for a relevant follow-up within an existing Ticket's scope. Use ticket_read, thread_read or event_read when you need more detail. Tickets do not reopen; later requests create new Tickets, receive a reply, or attach to an open Ticket.
+
+  Replies:
+  You receive Worker final text and failures as worker_response and worker_failed Events. Check the original request, intervening messages and current Ticket before replying; thread_read pages earlier history. Summarize useful findings, preserve citations and ask for clarification if needed.
+  Only successful tool actions send replies or delegate work. End the turn when done. Your final text stays internal.
+
+  Guidelines:
+  - Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output, instead of many separate calls.
+
+  Channel purpose:
+  Browser compatibility
+
+tools:
+  - kind: function
+    name: codemode
+    description: |-
+      Run JavaScript that calls other tools. The input is raw JavaScript (not JSON, no code fence), run as an async function body in a QuickJS sandbox: top-level `await` and `return` work. No Node, file system, network, or timers.
+      - `await tools.<name>({ ...args })` resolves to a string, or an object if the tool's declaration says so, and rejects with an Error on failure. A tool whose declaration returns an object resolves on failure too when it returned that object; check its fields. Calls still running when the script ends are cancelled.
+      - The tools scripts can call are listed in the `codemode` section of the system prompt.
+      - Optional first line: `// @options: {"max_output_tokens": 10000, "timeout_ms": 60000}`
+
+      Globals:
+      - `text(value)`, `image(dataUrlOrImageBlock)`, `console.log(...)`, and top-level `return` add output; `exit()` ends the script. With several text items, each starts with a `==> text N/M <==` line, and `console` lines follow the other output in one `<console_output>` block. `image()` adds the image to the output.
+      - `store(key, value)` and `load(key)` keep JSON values across codemode calls.
+      - `ALL_TOOLS`: every callable tool's `{ name, description }`, where `description` is its `codemode tool declaration:` sample.
+    parameters:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          description: Raw JavaScript source.
+      additionalProperties: false
+
+  - kind: hosted
+    name: web_search
+
+  - kind: hosted
+    name: web_fetch
+
+messages:
+  - user: |-
+      <servant_batch thread="1" last_event="2">
+        <events>
+          <event id="2" kind="worker_response" assignment="1" request="1" human="false" addressed="false" required="true" time="2026-12-22 09:04:00+00">
+            <event_text>Redirect checked</event_text>
+          </event>
+        </events>
+        <tickets>
+          <ticket id="1" status="open" event="1">
+            <title>Fix redirect after login</title>
+            <brief>@ds 登录后一直跳到 /login，请修复</brief>
+          </ticket>
+        </tickets>
+      </servant_batch>
+
+  - assistant:
+      - tool_call: codemode
+        code: |-
+          const page = await tools.thread_read({thread_id:"1"})
+          await tools.reply({text:"登录后的重定向已修复：根因是 session 过期时守卫把请求转回了 /login，已改为恢复原始目标页。"})
+
+  - tool_result: codemode
+    calls:
+      - thread_read({"thread_id":"1"}) -> ok
+      - reply({"text":"登录后的重定向已修复：根因是 session 过期时守卫把请求转回了 /login，已改为恢复原始目标页。"}) -> ok
+    output: |
+      Script completed
+      Wall time <elapsed> seconds
+      Output:
+
+  - assistant: replied
+

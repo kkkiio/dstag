@@ -9,17 +9,13 @@ import {
 // Values
 pub fn attr(String, String) -> XmlAttr
 
+pub fn batch_context(@orchestration.Batch) -> String
+
 pub fn element(String, attrs? : Array[XmlAttr], children? : Array[String]) -> String
-
-pub fn eval_context(@orchestration.Eval, facts~ : @orchestration.EvalFacts) -> String
-
-pub fn owned_notice(@orchestration.Notice) -> String
 
 pub fn text_element(String, String, attrs? : Array[XmlAttr]) -> String
 
-pub fn unresolved_followup(Array[String]) -> String
-
-pub fn worker_task_prompt(assignment~ : Int64, title~ : String, channel_purpose~ : String, mandate~ : String, inputs~ : Array[@json.Json], environment? : @json.Json?, instructions? : String) -> String
+pub fn worker_task_prompt(assignment~ : Int64, title~ : String, channel_purpose~ : String, brief~ : String, events~ : Array[@json.Json], environment? : @json.Json?, instructions? : String) -> String
 
 // Errors
 

@@ -26,7 +26,7 @@ async test "Web Ticket reads require current dschat membership on both routes" {
     let source_id : Int64 = db
       .query_one("SELECT id FROM sources WHERE channel_id=$1", params=[channel])
       .get(0)
-    let trigger = @orchestration.ingest(
+    let event = @orchestration.ingest(
       db,
       source_id~,
       thread_key="t",
@@ -35,14 +35,24 @@ async test "Web Ticket reads require current dschat membership on both routes" {
       is_human=true,
       addressed=Some(Mention),
     )
-    let router = @orchestration.ensure_router(db, channel)
-    let eval = @orchestration.begin_eval(db, router, policy_version="v1").unwrap()
+    let servant = @orchestration.ensure_servant(db, channel)
+    let batch = @orchestration.begin_batch(db, servant, event.thread_id).unwrap()
     let result = @orchestration.route(
       db,
-      router,
-      eval_id=eval.id,
-      trigger_id=trigger.trigger_id,
-      Accept(title="Fix", acknowledgement=None),
+      servant,
+      thread_id=batch.thread_id,
+      event_id=event.event_id,
+      @orchestration.CreateTicket(
+        title="Fix",
+        brief=Some("fix"),
+        acknowledgement=None,
+      ),
+    )
+    @orchestration.finish_batch(
+      db,
+      servant,
+      batch.thread_id,
+      batch.max_event_id,
     )
     let auth = @auth.Auth(@auth.MemoryCredentialStore(), bcrypt_cost=4)
     auth.set_password("b", identifier="bob@example.test", password="test")
@@ -81,7 +91,7 @@ async test "Web Ticket reads require current dschat membership on both routes" {
     )
     @dschat.update_settings(db, "a", channel, {
       "purpose": "  Release coordination  ",
-      "routerPrompt": "Be concise",
+      "servantPrompt": "Be concise",
       "showProgress": true,
     })
     @dschat.update_settings(db, "a", channel, { "wiki": true })
@@ -91,7 +101,7 @@ async test "Web Ticket reads require current dschat membership on both routes" {
     @dschat.update_settings(db, "a", channel, { "inspect": true })
     try
       @dschat.update_settings(db, "a", channel, {
-        "routerEnabled": false,
+        "servantEnabled": false,
         "showProgress": "yes",
       })
     catch {
@@ -104,8 +114,8 @@ async test "Web Ticket reads require current dschat membership on both routes" {
       @dschat.list_channels(db, "a")
       is [
         {
-          "routerEnabled": True,
-          "routerPrompt": "Be concise",
+          "servantEnabled": True,
+          "servantPrompt": "Be concise",
           "showProgress": True,
           "inspect": True,
           ..
@@ -117,7 +127,7 @@ async test "Web Ticket reads require current dschat membership on both routes" {
       is [
         {
           "purpose": "Release coordination",
-          "routerPrompt": Null,
+          "servantPrompt": Null,
           "showProgress": True,
           ..
         },

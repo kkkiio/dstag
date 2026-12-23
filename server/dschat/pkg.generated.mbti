@@ -20,9 +20,9 @@ pub let created : @tasks.Task[MessageCreated]
 
 pub async fn list_channels(@database.DB, String, catalog? : Map[String, @channels.WorkerDefinition], workspace_admin? : Bool) -> Array[@json.Json]
 
-pub async fn messages(@database.DB, String, Int64, identity? : @channels.RouterName, root? : Int64?, before? : Int64?, search? : String, message? : Int64?) -> Array[@json.Json]
+pub async fn messages(@database.DB, String, Int64, identity? : @channels.ServantName, root? : Int64?, before? : Int64?, search? : String, message? : Int64?) -> Array[@json.Json]
 
-pub async fn post(@database.DB, &@tasks.DBTaskBackend, String, Int64, String, identity? : @channels.RouterName, root? : Int64?, attachments? : Array[String], files? : &@files.FileStore?) -> Int64
+pub async fn post(@database.DB, &@tasks.DBTaskBackend, String, Int64, String, identity? : @channels.ServantName, root? : Int64?, attachments? : Array[String], files? : &@files.FileStore?) -> Int64
 
 pub async fn react(@database.DB, String, Int64, Int64, String) -> Unit
 

@@ -1,6 +1,6 @@
 # MCP settings
 
-Channel settings let a Channel owner or admin connect remote MCP servers that the Channel Router can use.
+Channel settings let a Channel owner or admin connect remote MCP servers that the Channel Servant can use.
 
 ## Sub-features
 

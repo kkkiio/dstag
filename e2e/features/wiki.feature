@@ -11,7 +11,7 @@ Feature: Reading the agents' wiki index
     And Alice opens Wiki
     Then Alice sees the Wiki file "redirect.md"
     When Alice opens the Wiki file "redirect.md"
-    Then Alice sees the wiki note "The redirect lives in web/src/router.ts."
+    Then Alice sees the wiki note "The redirect lives in web/src/servant.ts."
     And Alice can only read the Wiki
 
   Scenario: Wiki stays hidden by default even when agents have written files

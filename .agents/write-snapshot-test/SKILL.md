@@ -89,7 +89,7 @@ async test "router snapshot exposes system prompt, codemode, and hosted tools" (
   let journal = @agent_session.InMemorySessionJournal()
   let llm = @faux.FauxLLM()
   llm.set_responses([@faux.faux_message([@faux.faux_text("done")])])
-  let session = @router_agent.new_router_session(
+  let session = @servant.new_servant_session(
     llm,
     journal~,
     vm_launcher=() => TestVm::{ requests, },
@@ -142,7 +142,7 @@ async test "router snapshot exposes system prompt, codemode, and hosted tools" (
 
 ```bash
 cd server &&
-  moon test --update --target native router_agent/session_test.mbt \
+  moon test --update --target native servant/servant_story_test.mbt \
     -f 'router snapshot*'
 ```
 

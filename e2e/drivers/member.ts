@@ -46,13 +46,11 @@ export class Member {
       .getByRole("article")
       .filter({ has: this.page.getByTitle("Open thread") })
       .filter({
-        has: this.page
-          .locator("p")
-          .filter({
-            hasText: new RegExp(
-              "^" + text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"
-            )
-          })
+        has: this.page.locator("p").filter({
+          hasText: new RegExp(
+            "^" + text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"
+          )
+        })
       })
   }
   async send(text: string, reply = false) {

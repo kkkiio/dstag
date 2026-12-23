@@ -14,11 +14,11 @@ Sign in, create a Channel and add teammates by account email. Switching Channels
 
 ### Chat — what are we discussing?
 
-Start a conversation or reply in its thread. Mention `@ds` to direct a request to the agent. Follow up in the same thread to supply context, change direction or ask for a stop. People can collaborate without learning how the Router assigns work.
+Start a conversation or reply in its thread. Mention `@ds` to direct a request to the agent. Follow up in the same thread to supply context, change direction or ask for a stop. People can collaborate without learning how Servant assigns work.
 
 ### Tickets — what are agents doing?
 
-Use this read-only view for an occasional check or to investigate a problem. Open a Ticket to see its original mandate, subscribed Threads, Input delivery and read state, execution attempts and reports. To request a change, return to Chat. An empty list means no work has been accepted yet.
+Use this read-only view for an occasional check or to investigate a problem. Open a Ticket to see its brief, origin Event, execution attempts and reports. To request a change, return to Chat. An empty list means no work has been accepted yet.
 
 ### Wiki — what do agents understand?
 

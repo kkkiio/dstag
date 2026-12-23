@@ -12,7 +12,7 @@ import {
 }
 
 // Values
-pub async fn app(@database.DB, @auth.Auth, &@tasks.DBTaskBackend, secure~ : Bool, catalog? : Map[String, @channels.WorkerDefinition], admins? : Array[String], mcp? : @mcp.Runtime?, identity? : @channels.RouterName, team_name? : String, files? : @files.CasFileStore?) -> @moonback.App
+pub async fn app(@database.DB, @auth.Auth, &@tasks.DBTaskBackend, secure~ : Bool, catalog? : Map[String, @channels.WorkerDefinition], admins? : Array[String], mcp? : @mcp.Runtime?, identity? : @channels.ServantName, team_name? : String, files? : @files.CasFileStore?) -> @moonback.App
 
 // Errors
 

@@ -332,7 +332,7 @@ async test "image attachments upload bind download and preserve old events" {
     assert_true(worker.run_once())
     assert_true(worker.run_once())
     let meta : Json = db
-      .query_one("SELECT meta FROM triggers WHERE meta->>'message_id'=$1", params=[
+      .query_one("SELECT meta FROM events WHERE meta->>'message_id'=$1", params=[
         message_id,
       ])
       .get(0)
@@ -369,7 +369,7 @@ async test "image attachments upload bind download and preserve old events" {
     assert_false(plain_args is { "attachments": _, .. })
     assert_true(worker.run_once())
     let plain_meta : Json = db
-      .query_one("SELECT meta FROM triggers WHERE meta->>'message_id'=$1", params=[
+      .query_one("SELECT meta FROM events WHERE meta->>'message_id'=$1", params=[
         plain_id,
       ])
       .get(0)

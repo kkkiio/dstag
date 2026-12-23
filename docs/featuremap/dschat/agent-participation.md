@@ -1,6 +1,6 @@
 # DS participation
 
-DS participates in a Channel through thread replies. See [Router Agent receipts and typing](agent-progress.md) for message feedback.
+DS participates in a Channel through thread replies. See [Servant receipts and typing](agent-progress.md) for message feedback.
 
 ## Sub-features
 
@@ -13,7 +13,7 @@ DS participates in a Channel through thread replies. See [Router Agent receipts 
 
 ## How to get to it (user POV)
 
-- Send a message containing `@ds` in a channel where the router is enabled.
+- Send a message containing `@ds` in a channel where Servant is enabled.
 - Open the resulting thread.
 - Read DS replies alongside ordinary user messages.
 

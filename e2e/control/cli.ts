@@ -13,7 +13,7 @@ import { parse, type Args } from "./args.ts"
 
 const help = `control-dstag — drive an isolated DS Chat workspace
 
-  launch [--mode bdd|server|router] [--fixture reviewer|general|wiki|signin] [--headed]
+  launch [--mode bdd|server|servant|router] [--fixture reviewer|general|wiki|signin] [--headed]
   doctor                         check Web, API, browser and run identity
   stop [--purge]                  dispose services and optionally delete run logs
   browser open|reload|login
@@ -31,7 +31,7 @@ const help = `control-dstag — drive an isolated DS Chat workspace
   api GET|POST /api/PATH [--data JSON]   :channel expands to the active Channel ID
 
 Use --json and --run DIR or DSTAG_CONTROL_RUN for parallel runs. Defaults to the latest launch.
-bdd is deterministic. router uses live credentials and may incur charges. See e2e/control/README.md.`
+bdd is deterministic. servant uses live credentials and may incur charges. See e2e/control/README.md.`
 const latest = resolve(import.meta.dirname, "../../.local/control/latest")
 function print(args: Args, result: unknown) {
   console.log(

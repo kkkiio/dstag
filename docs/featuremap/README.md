@@ -23,7 +23,7 @@ The default run signs Alice into DS Chat with an empty #general Channel and a de
 - Start each recipe in a fresh run. For parallel runs, set `DSTAG_CONTROL_RUN` to the exact run directory returned by launch or pass `--run DIR` on subsequent commands.
 - Run the commands on each line from left to right. Use `control-dstag browser snapshot` to see the current role and name. Resolve repeated labels with `--exact`, `--post "root text"`, `--thread` or `--region "Search results"`.
 - Wait for a positive visible result before checking absence. Use `control-dstag transcript --json` to identify a root message, then `control-dstag transcript --root 1 --json` with the observed ID to read its replies.
-- Live Router recipes require an explicitly selected live run with credentials. They can send prompts to a provider and incur charges. Use synthetic data. Skip them when unavailable.
+- Live Servant recipes require an explicitly selected live run with credentials. They can send prompts to a provider and incur charges. Use synthetic data. Skip them when unavailable.
 
 ## Evidence and cleanup
 

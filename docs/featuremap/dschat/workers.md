@@ -1,12 +1,12 @@
 # Workers
 
-Workers let a Channel owner or admin choose which deployment-defined workers the Router may delegate work to, and describe when each should be used.
+Workers let a Channel owner or admin choose which deployment-defined workers the Servant may delegate work to, and describe when each should be used.
 
 ## Sub-features
 
 - `workers-add` adds a configured worker to the Channel.
 - `workers-details` shows the model, thinking level, environment, and GitHub access summary.
-- `workers-description` edits when the Router should use the worker.
+- `workers-description` edits when the Servant should use the worker.
 - `workers-enable` enables or disables a worker without losing its description.
 - `workers-remove` removes a worker from the Channel after confirmation.
 - `workers-permissions` controls which Channel roles can configure each worker type.

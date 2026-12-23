@@ -30,7 +30,7 @@ async test "migrate initializes bookkeeping and is idempotent" {
     assert_eq(tables, 4L)
     let foreign_key : Int64 = db
       .query_one(
-        "SELECT count(*) FROM pg_constraint WHERE conname='triggers_assignment_fk'",
+        "SELECT count(*) FROM pg_constraint WHERE conname='events_assignment_fk'",
       )
       .get(0)
     assert_eq(foreign_key, 1L)

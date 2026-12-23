@@ -11,7 +11,7 @@ import { ImagePlus, SendHorizontal, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { RouterContext, request } from "@/lib/channel-api"
+import { ServantContext, request } from "@/lib/channel-api"
 import { cn } from "@/lib/utils"
 
 const maxImages = 4
@@ -97,7 +97,7 @@ export function Composer({
   const [attachments, setAttachments] = useState<PendingAttachment[]>([])
   const [attachError, setAttachError] = useState("")
   const [dragging, setDragging] = useState(false)
-  const router = useContext(RouterContext)
+  const router = useContext(ServantContext)
   const handoff = new RegExp(
     `(^|\\s)@${router.handle}(?![\\p{L}\\p{N}_])`,
     "iu"

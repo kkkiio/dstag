@@ -11,7 +11,7 @@ pub async fn create_channel(&@database.GenericClient, channel_alias~ : String, n
 
 pub async fn create_source(&@database.GenericClient, channel_id~ : Int64, source_alias~ : String, name~ : String, kind~ : String, config? : @json.Json) -> Int64
 
-pub let default_router : RouterName
+pub let default_servant : ServantName
 
 // Errors
 pub(all) suberror ChannelError {
@@ -20,11 +20,11 @@ pub(all) suberror ChannelError {
 }
 
 // Types and methods
-pub struct RouterName {
+pub struct ServantName {
   handle : String
   label : String
 }
-pub fn RouterName::parse(String) -> Self raise
+pub fn ServantName::parse(String) -> Self raise
 
 #derive(@json.ToJson)
 pub(all) struct WorkerDefinition {

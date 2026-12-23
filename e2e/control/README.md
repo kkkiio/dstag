@@ -26,7 +26,7 @@ control-dstag stop --purge
 
 - Each launch starts PostgreSQL, the API, a web preview and Chromium on local endpoints. Use `--headed` to watch. The default `--mode bdd --fixture reviewer` signs Alice in, creates #general and adds a deterministic reviewer.
 - Choose `--fixture general` to start without a worker, `--fixture wiki` for a saved redirect note or `--fixture signin` for the sign-in screen. Use `browser login` to sign in with the run's disposable account.
-- `--mode server` starts the ordinary server without a model. `--mode router` uses a live model with DS_ROUTER_API_KEY or DEEPSEEK_API_KEY and may incur charges. Use synthetic prompts. The reviewer fixture only works in bdd mode.
+- `--mode server` starts the ordinary server without a model. `--mode servant` uses a live model with DS_SERVANT_API_KEY or DEEPSEEK_API_KEY and may incur charges. Use synthetic prompts. The reviewer fixture only works in bdd mode.
 - Pin parallel runs with `export DSTAG_CONTROL_RUN=/tmp/dstag-control-…` using the exact run returned by launch, or pass `--run DIR`. Otherwise commands target the most recent launch. Send one command at a time per run.
 - `doctor` checks API, Web and browser health. The revision identifies the checkout at launch. Rebuild and relaunch after changes. Logs stay under the run directory. `stop` disposes the browser, servers, uploaded files and database. `stop --purge` also removes the run directory, so save evidence elsewhere.
 

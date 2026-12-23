@@ -17,13 +17,14 @@ impl @agent_loop.LLM for AcceptanceModel with fn generate(_, context, sink~) {
         $|const prompt = \{embedded}
         #|const prefix = instructions.match(/(?:begin|start) (?:every |each |all )?(?:reply|replies|response|responses) with (.+)/i)?.[1] ?? ""
         #|const format = text => [prefix, text].filter(Boolean).join(" ")
-        #|const kind = prompt.match(/<trigger[^>]*kind="([^"]*)"/)?.[1] ?? "source_event"
-        #|const text = prompt.match(/<trigger_text>([\s\S]*?)<\/trigger_text>/)?.[1]?.trim() ?? ""
+        #|const kind = prompt.match(/<event[^>]*kind="([^"]*)"/)?.[1] ?? "source_event"
+        #|const text = prompt.match(/<event_text>([\s\S]*?)<\/event_text>/)?.[1]?.trim() ?? ""
         #|if (kind === "worker_response") {
-        #|  await tools.router_reply({text: format(text)})
+        #|  await tools.reply({text: format(text)})
+        #|} else if (kind === "worker_failed") {
         #|} else {
         #|  const title = text.replace(/^@\w+\s*/i, "").slice(0,120)
-        #|  await tools.router_route({action:"accept",title,acknowledgement:format("I'll look into that.")})
+        #|  await tools.create_ticket({title,acknowledgement:format("I'll look into that.")})
         #|}
       @faux.faux_message(
         [@faux.faux_tool_call("codemode", { "code": code })],

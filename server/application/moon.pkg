@@ -4,7 +4,7 @@ import {
   "KKKIIO/dstag/workers",
   "KKKIIO/dstag/channels",
   "KKKIIO/dstag/jobs",
-  "KKKIIO/dstag/router_agent",
+  "KKKIIO/dstag/servant",
   "KKKIIO/dstag/worker_scheduler",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/dstag/api",

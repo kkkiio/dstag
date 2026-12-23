@@ -38,13 +38,13 @@ services:
         condition: service_completed_successfully
     environment:
       <<: *database
-      DS_ROUTER_NAME: ${DS_ROUTER_NAME:-ds}
+      DS_SERVANT_NAME: ${DS_SERVANT_NAME:-${DS_ROUTER_NAME:-ds}}
       DS_TEAM_NAME: ${DS_TEAM_NAME:-DS Chat}
       DS_FILES_ROOT: /home/node/files
       DS_FILES_KEY: ${DS_FILES_KEY:-}
       DS_LOCAL_HTTP: "1"
-      DS_ROUTER_API_KEY: ${DS_ROUTER_API_KEY:-}
-      DS_ROUTER_MODEL: ${DS_ROUTER_MODEL:-deepseek-v4-flash}
+      DS_SERVANT_API_KEY: ${DS_SERVANT_API_KEY:-${DS_ROUTER_API_KEY:-}}
+      DS_SERVANT_MODEL: ${DS_SERVANT_MODEL:-${DS_ROUTER_MODEL:-deepseek-v4-flash}}
       DS_WORKERS_FILE: /etc/dstag/workers.yaml
       OPENCODE_API_KEY: ${OPENCODE_API_KEY:-}
     volumes:

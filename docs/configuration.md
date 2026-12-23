@@ -23,10 +23,10 @@ Chat image blobs live under `DS_FILES_ROOT` (default `.local/files`). Set `DS_FI
 
 ## Assistant
 
-Set `DS_TEAM_NAME` to change the workspace name. Set `DS_ROUTER_API_KEY` to a DeepSeek API key to enable replies. The default `DS_ROUTER_MODEL` is `deepseek-v4-flash`.
-With a flash model, the Router also has hosted web search and web fetch.
+Set `DS_TEAM_NAME` to change the workspace name. Set `DS_SERVANT_API_KEY` to a DeepSeek API key to enable replies. The default `DS_SERVANT_MODEL` is `deepseek-v4-flash`.
+With a flash model, Servant also has hosted web search and web fetch.
 
-To rename the assistant across all channels, set `DS_ROUTER_NAME=rc1` and restart the server. Mention it with `@rc1`.
+To rename the assistant across all channels, set `DS_SERVANT_NAME=rc1` and restart the server. Mention it with `@rc1`.
 
 ## Workers
 
@@ -58,11 +58,11 @@ workers:
 
 For Compose, set `DS_WORKERS_FILE` to the YAML file on the host and add any required credential mounts to the server service. For Helm, set `server.workersConfigMap` to a ConfigMap containing `workers.yaml`. Each `server.workerSecrets` entry specifies a Secret `name` and a `mountPath`.
 
-Restart the server after changing the file. Choose **Channel settings → Workers → Add worker**, select a worker, and describe when the Router should use it. New Channels start empty. Disabling preserves the description. Removing a worker from the deployment clears its selections across all Channels. Changing who can configure a worker leaves existing selections in place.
+Restart the server after changing the file. Choose **Channel settings → Workers → Add worker**, select a worker, and describe when Servant should use it. New Channels start empty. Disabling preserves the description. Removing a worker from the deployment clears its selections across all Channels. Changing who can configure a worker leaves existing selections in place.
 
 ## Remote MCP servers
 
-Open **Channel settings → MCP** to add, test, disable or remove a server. Enabled tools are available to the Channel Router. Choose a scope appropriate for every member who can ask the Router for information.
+Open **Channel settings → MCP** to add, test, disable or remove a server. Enabled tools are available to the Channel Servant. Choose a scope appropriate for every member who can ask the Servant for information.
 
 For GitHub, configure `integrations.github` in the workers file and set `DS_WORKSPACE_ADMINS` to a comma-separated list of account IDs from `GET /api/me`. A workspace admin must also be an owner or admin of the Channel to configure its GitHub connection. With no IDs configured, nobody can add a GitHub installation to a Channel.
 

@@ -10,34 +10,27 @@ import {
 // Values
 pub async fn active_presence(@database.DB, Int64) -> ActivePresence
 
-pub async fn begin_eval(@database.DB, Router, policy_version~ : String, thread_id? : Int64?, limit? : Int32) -> Eval?
+pub async fn begin_batch(@database.DB, Servant, Int64, limit? : Int32) -> Batch?
 
-pub async fn ensure_router(@database.DB, Int64) -> Router
+pub fn classify_receipt(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Progress?
 
-pub async fn eval_facts(@database.DB, Eval) -> EvalFacts
+pub async fn ensure_servant(@database.DB, Int64) -> Servant
 
-pub async fn finish_eval(@database.DB, Router, Int64, failed? : Bool, on_completed? : async (@database.Transaction) -> Unit) -> Unit
+pub async fn finish_batch(@database.DB, Servant, Int64, Int64, on_completed? : async (@database.Transaction) -> Unit) -> Unit
 
-pub async fn finish_notice(@database.DB, Router, Int64) -> Unit
-
-pub async fn handback(@database.DB, assignment_id~ : Int64, input_id~ : Int64, reason~ : String, queues? : @jobs.Queues?) -> HandbackResult
-
-pub async fn handoff_router(@database.Transaction, Router, Int64?, String) -> Router
+pub async fn handoff_servant(@database.Transaction, Servant, String) -> Servant
 
 pub async fn ingest(@database.DB, source_id~ : Int64, thread_key~ : String, event_key~ : String, content~ : String, is_human~ : Bool, actor? : String?, addressed? : Addressed?, occurred_at? : String?, meta? : @json.Json, queues? : @jobs.Queues?) -> IntakeResult
 
-pub async fn next_notice(@database.DB, Int64) -> Notice?
+pub async fn report_batch(@database.DB, &ProgressSink, String, Int64, Int64, Array[Event], active~ : Bool, failed? : Bool) -> Unit
 
-pub async fn route(@database.DB, Router, eval_id~ : Int64, trigger_id~ : Int64, RouteAction, worker_name? : String?, evidence? : Array[Int64], queues? : @jobs.Queues?) -> RouteResult
-
-pub async fn stop_owned(@database.DB, Router, policy_version~ : String, notice_id~ : Int64, reason~ : String) -> RouteResult
+pub async fn route(@database.DB, Servant, thread_id~ : Int64, event_id~ : Int64, RouteAction, worker_name? : String?, queues? : @jobs.Queues?) -> RouteResult
 
 // Errors
 pub(all) suberror OrchestrationError {
   InvalidInput(String)
   InactiveThread
-  InactiveRouter
-  InactiveEval
+  InactiveServant
   InactiveTicket
   AssessmentRequired
 }
@@ -53,63 +46,37 @@ pub(all) enum Addressed {
   Mention
 }
 
-pub(all) struct Eval {
-  id : Int64
-  channel_id : Int64
+pub(all) struct Batch {
   thread_id : Int64
-  policy_version : String
-  triggers : Array[Trigger]
-}
-pub async fn Eval::report(Self, @database.DB, &ProgressSink, String, active~ : Bool) -> Unit
-
-pub(all) struct EvalFacts {
-  tickets : Array[EvalTicket]
-  tickets_total : Int32
-  triggers : Array[TriggerFacts]
+  channel_id : Int64
+  max_event_id : Int64
+  events : Array[Event]
+  tickets : Array[TicketView]
 }
 
-pub(all) struct EvalTicket {
+pub(all) struct Event {
   id : Int64
-  title : String
-  scope : String
-  status : String
-  outcome : String?
-  subscriptions : Array[TicketSubscription]
+  thread_id : Int64
+  channel_id : Int64
+  kind : String
+  actor : String?
+  is_human : Bool
+  addressed : String?
+  content : String
+  occurred_at : String
+  message_id : String?
+  assignment_id : Int64?
+  request_id : Int64?
 }
-
-pub(all) struct Handback {
-  ticket_id : Int64
-  reason : String
-}
-
-pub(all) struct HandbackResult {
-  input_id : Int64
-  ticket_id : Int64
-  trigger_id : Int64
-  already : Bool
-  eval_queued : Bool
-  remaining_owners : Int32
-}
+pub fn Event::required(Self) -> Bool
 
 pub(all) struct IntakeResult {
-  trigger_id : Int64
+  event_id : Int64
   thread_id : Int64
   duplicate : Bool
 }
 
-pub(all) struct Notice {
-  id : Int64
-  channel_id : Int64
-  trigger_id : Int64
-  ticket_id : Int64
-  thread_id : Int64
-  ticket_title : String
-  ticket_scope : String
-  actor : String?
-  content : String
-  occurred_at : String
-}
-
+#derive(Eq)
 pub(all) enum Progress {
   Processing
   Complete
@@ -126,7 +93,7 @@ pub(all) struct Receipt {
 }
 
 pub(all) enum RouteAction {
-  Accept(title~ : String, acknowledgement~ : String?)
+  CreateTicket(title~ : String, brief~ : String?, acknowledgement~ : String?)
   Attach(ticket_id~ : Int64)
   Ignore(reason~ : String)
   Stop(ticket_id~ : Int64, reason~ : String)
@@ -135,41 +102,22 @@ pub(all) enum RouteAction {
 }
 
 pub(all) struct RouteResult {
-  decision_id : Int64
   ticket_id : Int64?
   assignment_id : Int64?
 }
 
-pub struct Router {
+pub struct Servant {
   channel_id : Int64
   session_id : Int64
 }
 
-pub(all) struct TicketSubscription {
-  thread_id : Int64
-  kind : String
-}
-
-pub(all) struct Trigger {
+pub(all) struct TicketView {
   id : Int64
-  kind : String
-  thread_id : Int64?
-  ticket_id : Int64?
-  assignment_id : Int64?
-  request_id : Int64?
-  actor : String?
-  is_human : Bool
-  addressed : Addressed?
-  content : String
-  occurred_at : String
-  message_id : String?
-}
-pub fn Trigger::required(Self) -> Bool
-
-pub(all) struct TriggerFacts {
-  trigger_id : Int64
-  handed_back : Array[Handback]
-  delivered_to : Array[Int64]
+  title : String
+  brief : String
+  status : String
+  outcome : String?
+  origin_event_id : Int64
 }
 
 // Type aliases

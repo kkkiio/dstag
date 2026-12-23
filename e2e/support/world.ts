@@ -26,7 +26,7 @@ Before({ timeout: 120000 }, async function (this: Workspace, { pickle }) {
   const command = tags.has("@live")
     ? tags.has("@worker")
       ? "worker"
-      : "router"
+      : "servant"
     : tags.has("@agents")
       ? "bdd"
       : "server"
