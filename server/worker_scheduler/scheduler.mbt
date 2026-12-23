@@ -62,12 +62,11 @@ async fn prepare(
     let events =
       #|WITH ctx AS (
       #| SELECT e.id FROM events e
-      #| WHERE e.thread_id=$1 AND e.id<=$2
+      #| WHERE e.thread_id=$1
       #| ORDER BY e.id DESC LIMIT 20
       #|), attached AS (
       #| SELECT te.event_id AS id FROM ticket_events te
-      #| WHERE te.ticket_id=$3
-      #| AND (te.processed_by_assignment_id IS NULL OR te.processed_by_assignment_id=$4)
+      #| WHERE te.ticket_id=$2
       #|)
       #|SELECT json_build_object('id',e.id::text,'kind',e.kind,'actor',e.actor,
       #| 'time',e.occurred_at::text,'human',e.is_human,'text',e.content_snapshot)
@@ -75,7 +74,7 @@ async fn prepare(
       #|WHERE e.id IN (SELECT id FROM ctx UNION SELECT id FROM attached)
       #|ORDER BY e.id ASC
     let context_events : Array[Json] = tx
-      .query_all(events, params=[thread_id, origin_event_id, ticket, assignment])
+      .query_all(events, params=[thread_id, ticket])
       .map(row => (row.get(0) : Json))
     ignore(
       tx.execute(
@@ -163,6 +162,12 @@ async fn finish_turn(
 ) -> Unit {
   guard !text.trim().is_empty() else { fail("Empty worker response") }
   db.with_transaction(tx => {
+    guard tx.query_opt("SELECT id FROM tickets WHERE id=$1 FOR UPDATE", params=[
+        turn.ticket,
+      ])
+      is Some(_) else {
+      return
+    }
     let update =
       #|UPDATE assignments SET state='ended',ended_at=now(),idle_at=now(),
       #| delivered_at=CASE WHEN $2 THEN delivered_at ELSE now() END,
