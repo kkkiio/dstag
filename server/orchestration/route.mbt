@@ -1,6 +1,7 @@
 ///|
 pub(all) enum RouteAction {
   CreateTicket(title~ : String, brief~ : String?, acknowledgement~ : String?)
+  Attach(ticket_id~ : Int64)
   Ignore(reason~ : String)
   Stop(ticket_id~ : Int64, reason~ : String)
   Reply(text~ : String)
@@ -144,6 +145,90 @@ pub async fn route(
           ignore(@jobs.dispatch.enqueue(q.tasks, tx, args=ticket, queue_name~))
         }
         { ticket_id: Some(ticket), assignment_id: assignment, }
+      }
+      Attach(ticket_id~) => {
+        guard human && !internal else { raise AssessmentRequired }
+        guard tx.query_opt(
+            "SELECT id FROM tickets WHERE id=$1 AND channel_id=$2 AND status='open' FOR UPDATE",
+            params=[ticket_id, servant.channel_id],
+          )
+          is Some(_) else {
+          raise InactiveTicket
+        }
+        if tx.query_opt("SELECT id FROM tickets WHERE origin_event_id=$1", params=[
+            event_id,
+          ])
+          is Some(_) {
+          raise InvalidInput("event already has a Ticket")
+        }
+        let existing_link : Int64? = match
+          tx.query_opt(
+            "SELECT ticket_id FROM ticket_events WHERE event_id=$1",
+            params=[event_id],
+          ) {
+          Some(row) => Some(row.get(0))
+          None => None
+        }
+        if existing_link is Some(linked) {
+          guard linked == ticket_id else {
+            raise InvalidInput("event already attached")
+          }
+          let assignment : Int64? = match
+            tx.query_opt(
+              "SELECT id FROM assignments WHERE ticket_id=$1 ORDER BY id DESC LIMIT 1",
+              params=[ticket_id],
+            ) {
+            Some(row) => Some(row.get(0))
+            None => None
+          }
+          return { ticket_id: Some(ticket_id), assignment_id: assignment, }
+        }
+        ignore(
+          tx.execute(
+            "INSERT INTO ticket_events(ticket_id,event_id) VALUES($1,$2)",
+            params=[ticket_id, event_id],
+          ),
+        )
+        let active : Int64? = match
+          tx.query_opt(
+            "SELECT id FROM assignments WHERE ticket_id=$1 AND state IN ('pending','running') ORDER BY id DESC LIMIT 1",
+            params=[ticket_id],
+          ) {
+          Some(row) => Some(row.get(0))
+          None => None
+        }
+        let mut result_assignment = active
+        if active is None {
+          let create =
+            #|INSERT INTO assignments(ticket_id,alias,worker_name,worker_snapshot)
+            #|SELECT t.id,'assignment-'||t.id||'-'||(SELECT count(*)+1 FROM assignments WHERE ticket_id=t.id),
+            #| g.worker_name,g.snapshot
+            #|FROM tickets t JOIN channel_workers w ON w.channel_id=t.channel_id
+            #|JOIN channel_worker_grants g ON g.channel_id=t.channel_id AND g.enabled
+            #|WHERE t.id=$1
+            #|AND g.worker_name=COALESCE((
+            #|  SELECT worker_name FROM assignments WHERE ticket_id=$1 ORDER BY id DESC LIMIT 1
+            #|),CASE WHEN cardinality(w.enabled)=1 THEN w.enabled[1] END)
+            #|RETURNING id,worker_name
+          let created = tx.query_opt(create, params=[ticket_id])
+          guard created is Some(row) else {
+            raise InvalidInput("Worker not enabled in this Channel")
+          }
+          let new_assignment : Int64 = row.get(0)
+          let worker_name : String = row.get(1)
+          result_assignment = Some(new_assignment)
+          if queues is Some(q) {
+            ignore(
+              @jobs.dispatch.enqueue(
+                q.tasks,
+                tx,
+                args=ticket_id,
+                queue_name=@jobs.worker_queue(worker_name),
+              ),
+            )
+          }
+        }
+        { ticket_id: Some(ticket_id), assignment_id: result_assignment, }
       }
       Stop(ticket_id~, reason~) => {
         guard explicit else { raise AssessmentRequired }

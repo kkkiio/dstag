@@ -205,3 +205,92 @@ async test "muted unaddressed Events advance the offset without entering a batch
     assert_eq(batch.events[0].id, explicit.event_id)
   })
 }
+
+///|
+async test "attach_event links a follow-up Event and starts a new Assignment" {
+  with_db(db => {
+    let (channel, source) = setup_source(db)
+    ignore(
+      db.execute(
+        "INSERT INTO channel_worker_grants(channel_id,worker_name,snapshot) VALUES($1,'worker','{}'::jsonb)",
+        params=[channel],
+      ),
+    )
+    let first = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="thread-1",
+      event_key="event-1",
+      content="@ds fix redirect",
+      is_human=true,
+      addressed=Some(Mention),
+    )
+    let servant = @orchestration.ensure_servant(db, channel)
+    let batch = @orchestration.begin_batch(db, servant, first.thread_id).unwrap()
+    let created = @orchestration.route(
+      db,
+      servant,
+      thread_id=batch.thread_id,
+      event_id=first.event_id,
+      @orchestration.CreateTicket(
+        title="Fix redirect",
+        brief=Some("Fix the login redirect"),
+        acknowledgement=None,
+      ),
+    )
+    @orchestration.finish_batch(
+      db,
+      servant,
+      batch.thread_id,
+      batch.max_event_id,
+    )
+    let ticket = created.ticket_id.unwrap()
+    ignore(
+      db.execute(
+        "UPDATE assignments SET state='ended',ended_at=now(),ended_reason='completed' WHERE ticket_id=$1",
+        params=[ticket],
+      ),
+    )
+    let follow = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="thread-1",
+      event_key="event-2",
+      content="@ds also check Safari",
+      is_human=true,
+      actor=Some("alice"),
+    )
+    let next = @orchestration.begin_batch(db, servant, first.thread_id).unwrap()
+    assert_eq(next.events[0].id, follow.event_id)
+    let attached = @orchestration.route(
+      db,
+      servant,
+      thread_id=next.thread_id,
+      event_id=follow.event_id,
+      @orchestration.Attach(ticket_id=ticket),
+      queues=None,
+    )
+    assert_eq(attached.ticket_id, Some(ticket))
+    assert_true(attached.assignment_id is Some(_))
+    assert_eq(
+      (
+        db
+        .query_one(
+          "SELECT count(*) FROM ticket_events WHERE ticket_id=$1 AND event_id=$2 AND processed_by_assignment_id IS NULL",
+          params=[ticket, follow.event_id],
+        )
+        .get(0) : Int64),
+      1L,
+    )
+    assert_eq(
+      (
+        db
+        .query_one("SELECT count(*) FROM assignments WHERE ticket_id=$1", params=[
+          ticket,
+        ])
+        .get(0) : Int64),
+      2L,
+    )
+    @orchestration.finish_batch(db, servant, next.thread_id, next.max_event_id)
+  })
+}

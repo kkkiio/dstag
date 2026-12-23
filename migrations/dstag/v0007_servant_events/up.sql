@@ -7,6 +7,7 @@ DROP TABLE IF EXISTS decision_triggers CASCADE;
 DROP TABLE IF EXISTS decisions CASCADE;
 DROP TABLE IF EXISTS eval_triggers CASCADE;
 DROP TABLE IF EXISTS evals CASCADE;
+DROP TABLE IF EXISTS ticket_events CASCADE;
 DROP TABLE IF EXISTS assignments CASCADE;
 DROP TABLE IF EXISTS tickets CASCADE;
 DROP TABLE IF EXISTS trigger_threads CASCADE;
@@ -139,6 +140,18 @@ ALTER TABLE events ADD CONSTRAINT events_assignment_fk
 
 CREATE INDEX events_assignment_history ON events(assignment_id, id DESC)
     WHERE assignment_id IS NOT NULL;
+
+CREATE TABLE ticket_events (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    ticket_id BIGINT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+    event_id BIGINT NOT NULL UNIQUE REFERENCES events(id) ON DELETE CASCADE,
+    processed_by_assignment_id BIGINT REFERENCES assignments(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX ticket_events_pending_idx
+    ON ticket_events(ticket_id)
+    WHERE processed_by_assignment_id IS NULL;
 
 CREATE TABLE outbox_messages (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

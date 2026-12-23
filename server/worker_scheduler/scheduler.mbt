@@ -60,14 +60,29 @@ async fn prepare(
     let thread_id : Int64 = row.get(9)
     let message_id : String? = row.get(10)
     let events =
+      #|WITH ctx AS (
+      #| SELECT e.id FROM events e
+      #| WHERE e.thread_id=$1 AND e.id<=$2
+      #| ORDER BY e.id DESC LIMIT 20
+      #|), attached AS (
+      #| SELECT te.event_id AS id FROM ticket_events te
+      #| WHERE te.ticket_id=$3
+      #| AND (te.processed_by_assignment_id IS NULL OR te.processed_by_assignment_id=$4)
+      #|)
       #|SELECT json_build_object('id',e.id::text,'kind',e.kind,'actor',e.actor,
       #| 'time',e.occurred_at::text,'human',e.is_human,'text',e.content_snapshot)
-      #|FROM (SELECT * FROM events WHERE thread_id=$1 AND id<=$2
-      #|      ORDER BY id DESC LIMIT 20) e
+      #|FROM events e
+      #|WHERE e.id IN (SELECT id FROM ctx UNION SELECT id FROM attached)
       #|ORDER BY e.id ASC
     let context_events : Array[Json] = tx
-      .query_all(events, params=[thread_id, origin_event_id])
+      .query_all(events, params=[thread_id, origin_event_id, ticket, assignment])
       .map(row => (row.get(0) : Json))
+    ignore(
+      tx.execute(
+        "UPDATE ticket_events SET processed_by_assignment_id=$2 WHERE ticket_id=$1 AND processed_by_assignment_id IS NULL",
+        params=[ticket, assignment],
+      ),
+    )
     let message : Int64? = match message_id {
       Some(raw) => Some(@string.parse_int64(raw)) catch { _ => None }
       None => None
@@ -167,6 +182,33 @@ async fn finish_turn(
       ),
     )
     ignore(@jobs.evaluate.enqueue(queues.tasks, tx, args=turn.thread_id))
+    let pending_attachments : Bool = tx
+      .query_one(
+        "SELECT EXISTS(SELECT 1 FROM ticket_events WHERE ticket_id=$1 AND processed_by_assignment_id IS NULL)",
+        params=[turn.ticket],
+      )
+      .get(0)
+    if pending_attachments {
+      let next =
+        #|INSERT INTO assignments(ticket_id,alias,worker_name,worker_snapshot)
+        #|SELECT t.id,'assignment-'||t.id||'-'||(SELECT count(*)+1 FROM assignments WHERE ticket_id=t.id),
+        #| a.worker_name,a.worker_snapshot
+        #|FROM tickets t JOIN assignments a ON a.id=$2
+        #|WHERE t.id=$1 AND t.status='open'
+        #|AND NOT EXISTS(SELECT 1 FROM assignments x WHERE x.ticket_id=t.id AND x.state IN ('pending','running'))
+        #|RETURNING id,worker_name
+      if tx.query_opt(next, params=[turn.ticket, turn.assignment]) is Some(row) {
+        let worker_name : String = row.get(1)
+        ignore(
+          @jobs.dispatch.enqueue(
+            queues.tasks,
+            tx,
+            args=turn.ticket,
+            queue_name=@jobs.worker_queue(worker_name),
+          ),
+        )
+      }
+    }
   })
 }
 

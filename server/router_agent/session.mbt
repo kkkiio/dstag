@@ -10,7 +10,7 @@ let servant_routing_prompt : String = (
 ///|
 let servant_delegation_prompt : String = (
     #|Delegation:
-    #|Delegate investigations and implementation to Workers with create_ticket. Put the resolved goal from the Thread context into title and brief. Use ticket_read, thread_read or event_read when you need more detail. Tickets do not reopen; later requests create new Tickets or receive a reply.
+    #|Delegate investigations and implementation to Workers with create_ticket. Put the resolved goal from the Thread context into title and brief. Use attach_event for a relevant follow-up within an existing Ticket's scope. Use ticket_read, thread_read or event_read when you need more detail. Tickets do not reopen; later requests create new Tickets, receive a reply, or attach to an open Ticket.
   ) +
   "\n"
 

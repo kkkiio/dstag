@@ -161,6 +161,18 @@ END $$;
 CREATE INDEX IF NOT EXISTS events_assignment_history ON events(assignment_id, id DESC)
     WHERE assignment_id IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS ticket_events (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    ticket_id BIGINT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+    event_id BIGINT NOT NULL UNIQUE REFERENCES events(id) ON DELETE CASCADE,
+    processed_by_assignment_id BIGINT REFERENCES assignments(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ticket_events_pending_idx
+    ON ticket_events(ticket_id)
+    WHERE processed_by_assignment_id IS NULL;
+
 CREATE TABLE IF NOT EXISTS outbox_messages (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     thread_id BIGINT NOT NULL REFERENCES threads(id),

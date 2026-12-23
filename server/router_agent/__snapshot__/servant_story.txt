@@ -11,7 +11,7 @@ system_prompt: |
   Use reply to answer in the Event Thread. Events you do not act on are skipped when the batch commits.
 
   Delegation:
-  Delegate investigations and implementation to Workers with create_ticket. Put the resolved goal from the Thread context into title and brief. Use ticket_read, thread_read or event_read when you need more detail. Tickets do not reopen; later requests create new Tickets or receive a reply.
+  Delegate investigations and implementation to Workers with create_ticket. Put the resolved goal from the Thread context into title and brief. Use attach_event for a relevant follow-up within an existing Ticket's scope. Use ticket_read, thread_read or event_read when you need more detail. Tickets do not reopen; later requests create new Tickets, receive a reply, or attach to an open Ticket.
 
   Replies:
   You receive Worker final text and failures as worker_response and worker_failed Events. Check the original request, intervening messages and current Ticket before replying; thread_read pages earlier history. Summarize useful findings, preserve citations and ask for clarification if needed.
@@ -90,7 +90,7 @@ system_prompt: |
   Use reply to answer in the Event Thread. Events you do not act on are skipped when the batch commits.
 
   Delegation:
-  Delegate investigations and implementation to Workers with create_ticket. Put the resolved goal from the Thread context into title and brief. Use ticket_read, thread_read or event_read when you need more detail. Tickets do not reopen; later requests create new Tickets or receive a reply.
+  Delegate investigations and implementation to Workers with create_ticket. Put the resolved goal from the Thread context into title and brief. Use attach_event for a relevant follow-up within an existing Ticket's scope. Use ticket_read, thread_read or event_read when you need more detail. Tickets do not reopen; later requests create new Tickets, receive a reply, or attach to an open Ticket.
 
   Replies:
   You receive Worker final text and failures as worker_response and worker_failed Events. Check the original request, intervening messages and current Ticket before replying; thread_read pages earlier history. Summarize useful findings, preserve citations and ask for clarification if needed.

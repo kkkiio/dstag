@@ -8,6 +8,7 @@ Events are immutable facts in a Thread. Servant reads each Thread from its row i
 - Waking Servant happens through the task queue. Explicit mentions and Worker reports wake immediately; ordinary follow-ups use a short `run_after` debounce. Muted Threads skip unaddressed Events until their mute window ends.
 - Servant acts on Events with direct tools:
   - `create_ticket` creates a Ticket and its first Assignment for Workers.
+  - `attach_event` links a follow-up Event to an open Ticket for its Worker.
   - `reply` queues an OutboxMessage in the Thread.
   - `stop_ticket` ends a Ticket at a person's request.
   - `mute_thread` stops future ordinary wakeups on the Thread for a bounded time.

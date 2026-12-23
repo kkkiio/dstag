@@ -255,6 +255,38 @@ pub fn for_batch(
   }
   tools.push(
     tool(
+      "attach_event",
+      "Attach this Event to an existing open Ticket so its Worker continues the Ticket.",
+      { "event_id": string, "ticket_id": string },
+      ["ticket_id"],
+      args => {
+        guard args is { "ticket_id": String(raw), .. } else {
+          fail("Expected ticket_id")
+        }
+        let event = selected(batch, args)
+        let ticket_id = @string.parse_int64(raw)
+        let result = @orchestration.route(
+          db,
+          servant,
+          thread_id=batch.thread_id,
+          event_id=event.id,
+          @orchestration.Attach(ticket_id~),
+          queues=Some(queues),
+        )
+        let ticket : Json = match result.ticket_id {
+          Some(id) => Json::string(id.to_string())
+          None => Json::null()
+        }
+        let assignment : Json = match result.assignment_id {
+          Some(id) => Json::string(id.to_string())
+          None => Json::null()
+        }
+        { "ticket_id": ticket, "assignment_id": assignment }
+      },
+    ),
+  )
+  tools.push(
+    tool(
       "reply",
       "Send text as a reply in the Event's Thread.",
       { "event_id": string, "text": string },

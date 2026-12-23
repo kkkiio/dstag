@@ -91,6 +91,7 @@ pub(all) struct Receipt {
 
 pub(all) enum RouteAction {
   CreateTicket(title~ : String, brief~ : String?, acknowledgement~ : String?)
+  Attach(ticket_id~ : Int64)
   Ignore(reason~ : String)
   Stop(ticket_id~ : Int64, reason~ : String)
   Reply(text~ : String)
