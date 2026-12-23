@@ -88,7 +88,10 @@ pub async fn report_batch(
         if replied {
           let stopped : Bool = match
             db.query_opt(
-              "SELECT id FROM tickets WHERE origin_event_id=$1 AND status='ended' AND outcome='stopped'",
+              (
+                #|SELECT 1 FROM outbox_messages o JOIN tickets t ON t.id=o.ticket_id
+                #|WHERE o.in_reply_to_event_id=$1 AND t.status='ended' AND t.outcome='stopped' LIMIT 1
+              ),
               params=[event.id],
             ) {
             Some(_) => true
@@ -125,13 +128,22 @@ pub async fn active_presence(
   channel : Int64,
 ) -> ActivePresence {
   let threads =
-    #|SELECT DISTINCT m.id::text
-    #|FROM dschat_message_progress p JOIN dschat_messages m ON m.id=p.message_id
-    #|WHERE p.channel_id=$1 AND p.typing AND m.thread_root_id IS NULL
+    #|SELECT DISTINCT th.external_key
+    #|FROM dschat_tasks t
+    #|JOIN threads th ON th.id = CASE WHEN jsonb_typeof(t.args)='number' THEN (t.args #>> '{}')::bigint END
+    #|JOIN sources s ON s.id=th.source_id
+    #|JOIN channels c ON c.id=s.channel_id
+    #|WHERE t.task_name='servant.evaluate' AND t.status='running' AND s.channel_id=$1
+    #|AND COALESCE((c.config->>'servant_enabled')::boolean,true)
   let messages =
-    #|SELECT DISTINCT m.id::text
-    #|FROM dschat_message_reactions r JOIN dschat_messages m ON m.id=r.message_id
-    #|WHERE m.channel_id=$1 AND r.actor_type='agent' AND r.emoji='👀'
+    #|SELECT DISTINCT e.meta->>'message_id'
+    #|FROM dschat_tasks t
+    #|JOIN threads th ON th.id = CASE WHEN jsonb_typeof(t.args)='number' THEN (t.args #>> '{}')::bigint END
+    #|JOIN sources s ON s.id=th.source_id AND s.channel_id=$1
+    #|LEFT JOIN servant_offsets o ON o.thread_id=th.id
+    #|JOIN events e ON e.thread_id=th.id AND e.id>COALESCE(o.last_event_id,0)
+    #|WHERE t.task_name='servant.evaluate' AND t.status='running'
+    #|AND e.is_human AND e.addressed IS NOT NULL AND e.meta ? 'message_id'
   {
     threads: db
     .query_all(threads, params=[channel])
