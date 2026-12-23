@@ -122,7 +122,7 @@ pub async fn run(
             store=queue,
             queue_name=@jobs.servant_queue,
             tasks=[
-              @router_agent.handler(
+              @servant.handler(
                 db,
                 queues,
                 llm,

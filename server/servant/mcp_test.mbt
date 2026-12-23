@@ -193,7 +193,7 @@ async test "Channel administrators bind MCP tools to the Router and only workspa
       let route = @tasks.Worker::new(
         store=queue,
         queue_name=@jobs.servant_queue,
-        tasks=[@router_agent.handler(db, queues, llm, mcp=Some(mcp))],
+        tasks=[@servant.handler(db, queues, llm, mcp=Some(mcp))],
       )
       for _ in 0..<2 {
         let code =

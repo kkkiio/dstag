@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "KKKIIO/dstag/router_agent"
+package "KKKIIO/dstag/servant"
 
 import {
   "KKKIIO/dstag/channels",

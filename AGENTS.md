@@ -19,7 +19,7 @@
 │   ├── orchestration/            # Event intake, Servant offsets and Ticket writes
 │   ├── jobs/                     # Servant and worker queues
 │   ├── orchestrator_tools/       # Servant-scoped Pi CodeMode tools
-│   ├── router_agent/             # Servant batch scheduling and Pi sessions
+│   ├── servant/                  # Servant batch scheduling and Pi sessions
 │   ├── worker_scheduler/         # Assignment execution
 │   ├── xml_prompt/               # Pseudo-XML Servant and Worker prompt formatting
 │   ├── workers/config.mbt        # Worker definitions and Channel grants

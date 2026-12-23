@@ -101,9 +101,7 @@ async fn prompt(
         instructions~,
         tools~,
         vm_launcher=async fn() -> &@codemode.VmChannel {
-          Sandbox(
-            @json_process.spawn(group, "node", ["router_agent/sandbox.mjs"]),
-          )
+          Sandbox(@json_process.spawn(group, "node", ["servant/sandbox.mjs"]))
         },
       )
     }

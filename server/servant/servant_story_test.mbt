@@ -69,13 +69,13 @@ async test "servant story snapshots one Ticket's request and Worker reply" (
     let queues : @jobs.Queues = { tasks: queue, }
     let workers : Json = { "worker": "Fixes reported problems" }
     let make_session = (llm, journal, tools) => {
-      @router_agent.new_servant_session(
+      @servant.new_servant_session(
         llm,
         journal~,
         tools~,
         vm_launcher=async fn() -> &@codemode.VmChannel {
-          @router_agent.Sandbox(
-            @json_process.spawn(group, "node", ["router_agent/sandbox.mjs"]),
+          @servant.Sandbox(
+            @json_process.spawn(group, "node", ["servant/sandbox.mjs"]),
           )
         },
         identity=@channels.ServantName::parse("ds"),

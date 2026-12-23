@@ -23,7 +23,7 @@ ENV DS_HOST=0.0.0.0 DS_PORT=3000
 WORKDIR /app/server
 COPY --from=sandbox /app/node_modules /app/node_modules
 COPY --from=native /dstag /usr/local/bin/dstag
-COPY server/router_agent/sandbox.mjs router_agent/
+COPY server/servant/sandbox.mjs servant/
 COPY migrations/dstag /app/migrations/dstag
 COPY migrations/dschat /app/migrations/dschat
 RUN mkdir -p /home/node/files && chown node:node /home/node/files

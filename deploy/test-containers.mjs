@@ -42,7 +42,7 @@ try {
     store: {}
   }
   const output = runCompose(
-    ["exec", "-T", "server", "node", "router_agent/sandbox.mjs"],
+    ["exec", "-T", "server", "node", "servant/sandbox.mjs"],
     JSON.stringify({ data }) + "\n"
   )
   const [result] = JSON.parse(output)
