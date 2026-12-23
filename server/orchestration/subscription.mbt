@@ -337,8 +337,8 @@ pub async fn stop_owned(
     enqueue_reply(tx, router, thread, trigger, Some(ticket), "reply", reason)
     ignore(
       tx.execute(
-        "UPDATE router_notices SET handled_at=now() WHERE trigger_id=$1",
-        params=[trigger],
+        "UPDATE router_notices SET handled_at=now() WHERE trigger_id=$1 AND ticket_id=$2",
+        params=[trigger, ticket],
       ),
     )
     ignore(

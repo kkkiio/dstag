@@ -591,7 +591,7 @@ async test "Router handoff rolls back with failed initialization and resumes the
     let work = batch(db, router)
     let rolled_back : Bool = try {
       db.with_transaction(tx => {
-        ignore(@orchestration.handoff_router(tx, router, work.id, "note"))
+        ignore(@orchestration.handoff_router(tx, router, Some(work.id), "note"))
         raise Failure("initialization failed")
       })
       false
@@ -606,7 +606,7 @@ async test "Router handoff rolls back with failed initialization and resumes the
     )
     assert_eq(batch(db, router).id, work.id)
     let replacement = db.with_transaction(tx => {
-      @orchestration.handoff_router(tx, router, work.id, "note")
+      @orchestration.handoff_router(tx, router, Some(work.id), "note")
     })
     let resumed = @orchestration.ensure_router(db, router.channel_id)
     assert_eq(resumed.session_id, replacement.session_id)

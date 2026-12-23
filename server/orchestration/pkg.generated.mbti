@@ -22,7 +22,7 @@ pub async fn finish_notice(@database.DB, Router, Int64) -> Unit
 
 pub async fn handback(@database.DB, assignment_id~ : Int64, input_id~ : Int64, reason~ : String, queues? : @jobs.Queues?) -> HandbackResult
 
-pub async fn handoff_router(@database.Transaction, Router, Int64, String) -> Router
+pub async fn handoff_router(@database.Transaction, Router, Int64?, String) -> Router
 
 pub async fn ingest(@database.DB, source_id~ : Int64, thread_key~ : String, event_key~ : String, content~ : String, is_human~ : Bool, actor? : String?, addressed? : Addressed?, occurred_at? : String?, meta? : @json.Json, queues? : @jobs.Queues?) -> IntakeResult
 
