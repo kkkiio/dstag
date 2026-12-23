@@ -4,6 +4,7 @@ package "KKKIIO/dstag/router_agent"
 import {
   "KKKIIO/dstag/channels",
   "KKKIIO/dstag/jobs",
+  "KKKIIO/dstag/json_process",
   "KKKIIO/dstag/mcp",
   "KKKIIO/dstag/orchestration",
   "KKKIIO/moondark/database",
@@ -13,6 +14,7 @@ import {
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/codemode",
   "KKKIIO/pi/sdk/tools",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -23,6 +25,8 @@ pub fn new_router_session(&@agent_loop.LLM, journal~ : &@agent_session.SessionJo
 // Errors
 
 // Types and methods
+pub(all) struct Sandbox(@json_process.Child)
+pub impl @codemode.VmChannel for Sandbox
 
 // Type aliases
 

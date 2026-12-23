@@ -140,7 +140,7 @@ async test "Router and Worker receive image attachments with metadata" {
       prompts: [],
     }
     let accept =
-      #|await tools.orchestrator_route({action:"accept",title:"Inspect image",acknowledgement:"Looking"})
+      #|await tools.router_route({action:"accept",title:"Inspect image",acknowledgement:"Looking"})
     for _ in 0..<2 {
       capture.inner.append_responses([
         @faux.faux_message(

@@ -78,7 +78,7 @@ async test "Router hands off to a fresh window and handles the next request even
         } else {
           "if(load('kept') !== 42) throw Error('lost state');"
         }) +
-        "await tools.orchestrator_reply({text:'ack'})"
+        "await tools.router_reply({text:'ack'})"
       let output = if i == 9 {
         "large-marker" + "x".repeat(60000)
       } else if i >= 6 {

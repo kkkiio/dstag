@@ -8,6 +8,7 @@ import {
   "KKKIIO/moondark/database",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",
+  "KKKIIO/pi/sdk/tools",
   "KKKIIO/pi/sdk/tools/bash_tool",
   "moonbitlang/core/json",
 }
@@ -15,7 +16,7 @@ import {
 // Values
 pub fn build(@database.DB, Definition, @environments.Environment, @github.App?) -> (&@worker_scheduler.Agent, @json.Json) raise
 
-pub fn new_worker_session(&@agent_loop.LLM, journal~ : &@agent_session.SessionJournal, cwd~ : String, exec~ : async (@bash_tool.BashExecParams) -> Int32) -> @agent_session.AgentSession
+pub fn new_worker_session(&@agent_loop.LLM, journal~ : &@agent_session.SessionJournal, cwd~ : String, exec~ : async (@bash_tool.BashExecParams) -> Int32, extra_tools? : Array[@tools.ToolDefinition]) -> @agent_session.AgentSession
 
 // Errors
 

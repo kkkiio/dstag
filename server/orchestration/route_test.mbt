@@ -169,11 +169,10 @@ async test "a frozen Channel batch preserves authority and committed actions acr
 }
 
 ///|
-async test "linked discussion waits for routing, deduplicates, permits silent completion and supports temporary mute" {
+async test "linked discussion is delivered to its Ticket and unowned discussion still honours mute" {
   with_channel((db, router, source) => {
     let a = request(db, source, "one")
     let eval = batch(db, router)
-    let late = ordinary(db, source, "late")
     let accepted = @orchestration.route(
       db,
       router,
@@ -191,71 +190,72 @@ async test "linked discussion waits for routing, deduplicates, permits silent co
       assert_true(x.duplicate != y.duplicate)
       x.trigger_id
     })
-    assert_eq((db.query_one("SELECT count(*) FROM inputs").get(0) : Int64), 1)
+    assert_eq((db.query_one("SELECT count(*) FROM inputs").get(0) : Int64), 2)
     assert_true(
       @orchestration.begin_eval(db, router, policy_version="v1") is None,
     )
-    assert_eq(
-      (
-        db
-        .query_one(
-          "SELECT count(DISTINCT available_at) FROM triggers WHERE id IN ($1,$2)",
-          params=[late.trigger_id, follow],
-        )
-        .get(0) : Int64),
-      1,
-    )
-    ignore(
-      db.execute(
-        "UPDATE triggers SET available_at=now() WHERE available_at>now()",
-      ),
-    )
-    let explicit = request_in_thread(db, source, "one", "unrelated")
-    let next = batch(db, router)
-    assert_eq(next.triggers.length(), 3)
-    try
-      @orchestration.route(
-        db,
-        router,
-        eval_id=next.id,
-        trigger_id=follow,
-        Accept(title="No", acknowledgement=None),
+    assert_true(
+      db.query_opt(
+        "SELECT id FROM triggers WHERE id=$1 AND available_at IS NULL",
+        params=[follow],
       )
-    catch {
-      @orchestration.AssessmentRequired => ()
-      err => raise err
-    } noraise {
-      _ => fail("borrowed another message's authority")
-    }
+      is Some(_),
+    )
+    let dispositions = db.query_all(
+      "SELECT ticket_id,owned,released_at IS NULL FROM trigger_dispositions WHERE trigger_id=$1",
+      params=[follow],
+    )
+    assert_eq(dispositions.length(), 1)
+    assert_eq((dispositions[0].get(0) : Int64), ticket_id)
+    assert_true((dispositions[0].get(1) : Bool))
+    assert_true((dispositions[0].get(2) : Bool))
+
+    let noise = request_in_thread(db, source, "noise", "noise-explicit")
+    let noise_first = batch(db, router)
+    assert_eq(noise_first.triggers.map(t => t.id), [noise.trigger_id])
     ignore(
       @orchestration.route(
         db,
         router,
-        eval_id=next.id,
-        trigger_id=follow,
-        Attach(ticket_id~),
+        eval_id=noise_first.id,
+        trigger_id=noise.trigger_id,
+        Reply(text="noted"),
       ),
     )
-    ignore(
-      @orchestration.route(
-        db,
-        router,
-        eval_id=next.id,
-        trigger_id=explicit.trigger_id,
-        Ignore(reason="no work"),
-      ),
+    @orchestration.finish_eval(db, router, noise_first.id)
+    let noise_follow = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="noise",
+      event_key="noise-follow",
+      content="more noise",
+      is_human=true,
     )
     ignore(
+      db.execute("UPDATE triggers SET available_at=now() WHERE id=$1", params=[
+        noise_follow.trigger_id,
+      ]),
+    )
+    let noise_eval = batch(db, router)
+    assert_eq(noise_eval.triggers.map(t => t.id), [noise_follow.trigger_id])
+    ignore(
       @orchestration.route(
         db,
         router,
-        eval_id=next.id,
-        trigger_id=late.trigger_id,
+        eval_id=noise_eval.id,
+        trigger_id=noise_follow.trigger_id,
         Mute(seconds=60),
       ),
     )
-    @orchestration.finish_eval(db, router, next.id)
-    let muted = ordinary(db, source, "muted")
+    @orchestration.finish_eval(db, router, noise_eval.id)
+    let muted = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="noise",
+      event_key="muted",
+      content="muted",
+      is_human=true,
+    )
     assert_true(
       db.query_opt(
         "SELECT id FROM triggers WHERE id=$1 AND available_at IS NULL",
@@ -266,7 +266,7 @@ async test "linked discussion waits for routing, deduplicates, permits silent co
     let mention = @orchestration.ingest(
       db,
       source_id=source,
-      thread_key="one",
+      thread_key="noise",
       event_key="interrupt",
       content="@ds hi",
       is_human=true,
@@ -284,28 +284,15 @@ async test "linked discussion waits for routing, deduplicates, permits silent co
       ),
     )
     @orchestration.finish_eval(db, router, interrupt.id)
-    ignore(ordinary(db, source, "thanks"))
-    ignore(
-      db.execute(
-        "UPDATE triggers SET available_at=now() WHERE available_at>now()",
-      ),
-    )
-    let silent = batch(db, router)
-    @orchestration.finish_eval(db, router, silent.id)
-    assert_eq(
-      (
-        db
-        .query_one("SELECT count(*) FROM decisions WHERE eval_id=$1", params=[
-          silent.id,
-        ])
-        .get(0) : Int64),
-      0,
+    let thanks = ordinary(db, source, "thanks")
+    assert_true(
+      @orchestration.begin_eval(db, router, policy_version="v1") is None,
     )
     assert_eq(
       db
       .query_all("SELECT trigger_id FROM inputs ORDER BY id")
       .map(r => (r.get(0) : Int64)),
-      [a.trigger_id, follow],
+      [a.trigger_id, follow, thanks.trigger_id],
     )
   })
 }
@@ -604,7 +591,7 @@ async test "Router handoff rolls back with failed initialization and resumes the
     let work = batch(db, router)
     let rolled_back : Bool = try {
       db.with_transaction(tx => {
-        ignore(@orchestration.handoff_router(tx, router, work.id, "note"))
+        ignore(@orchestration.handoff_router(tx, router, Some(work.id), "note"))
         raise Failure("initialization failed")
       })
       false
@@ -619,7 +606,7 @@ async test "Router handoff rolls back with failed initialization and resumes the
     )
     assert_eq(batch(db, router).id, work.id)
     let replacement = db.with_transaction(tx => {
-      @orchestration.handoff_router(tx, router, work.id, "note")
+      @orchestration.handoff_router(tx, router, Some(work.id), "note")
     })
     let resumed = @orchestration.ensure_router(db, router.channel_id)
     assert_eq(resumed.session_id, replacement.session_id)

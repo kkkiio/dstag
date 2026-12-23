@@ -222,14 +222,21 @@ CREATE INDEX IF NOT EXISTS tickets_channel_page_idx ON tickets(channel_id, id DE
 CREATE TABLE IF NOT EXISTS thread_subscriptions (
     thread_id BIGINT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
     ticket_id BIGINT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+    kind VARCHAR(32) NOT NULL DEFAULT 'attached'
+        CHECK (kind IN ('origin', 'attached', 'context')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     dropped_at TIMESTAMPTZ,
     drop_reason TEXT,
-    PRIMARY KEY (thread_id, ticket_id)
+    PRIMARY KEY (thread_id, ticket_id),
+    CONSTRAINT thread_subscriptions_origin_protected
+        CHECK (kind <> 'origin' OR dropped_at IS NULL)
 );
 
 CREATE INDEX IF NOT EXISTS thread_subscriptions_ticket_idx
     ON thread_subscriptions(ticket_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS thread_subscriptions_one_origin
+    ON thread_subscriptions(ticket_id) WHERE kind = 'origin';
 
 CREATE TABLE IF NOT EXISTS assignments (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -271,8 +278,12 @@ CREATE INDEX IF NOT EXISTS triggers_assignment_history ON triggers(assignment_id
 CREATE TABLE IF NOT EXISTS inputs (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     ticket_id BIGINT NOT NULL REFERENCES tickets(id),
-    decision_id BIGINT NOT NULL REFERENCES decisions(id),
+    decision_id BIGINT REFERENCES decisions(id),
     failed_at TIMESTAMPTZ,
+    claimed_at TIMESTAMPTZ,
+    claimed_by_assignment_id BIGINT REFERENCES assignments(id),
+    acted_at TIMESTAMPTZ,
+    outcome TEXT,
     kind VARCHAR(32) NOT NULL
         CHECK (kind IN ('trigger', 'policy_changed', 'reopen', 'resumed', 'text', 'note')),
     trigger_id BIGINT REFERENCES triggers(id),
@@ -294,6 +305,43 @@ CREATE INDEX IF NOT EXISTS inputs_ticket_undelivered_idx
 
 CREATE INDEX IF NOT EXISTS inputs_trigger_idx
     ON inputs(trigger_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS inputs_ticket_trigger_unique
+    ON inputs(ticket_id, trigger_id) WHERE trigger_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS trigger_dispositions (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    trigger_id BIGINT NOT NULL REFERENCES triggers(id) ON DELETE CASCADE,
+    ticket_id BIGINT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+    subscription_kind VARCHAR(32) NOT NULL
+        CHECK (subscription_kind IN ('origin', 'attached', 'context')),
+    input_id BIGINT REFERENCES inputs(id) ON DELETE SET NULL,
+    owned BOOLEAN NOT NULL DEFAULT FALSE,
+    handback_reason TEXT,
+    handed_back_at TIMESTAMPTZ,
+    released_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (trigger_id, ticket_id)
+);
+
+CREATE INDEX IF NOT EXISTS trigger_dispositions_ticket_idx
+    ON trigger_dispositions(ticket_id, created_at);
+
+CREATE INDEX IF NOT EXISTS trigger_dispositions_owner_idx
+    ON trigger_dispositions(trigger_id) WHERE owned AND released_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS router_notices (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    channel_id BIGINT NOT NULL REFERENCES channels(id),
+    trigger_id BIGINT NOT NULL REFERENCES triggers(id) ON DELETE CASCADE,
+    ticket_id BIGINT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+    handled_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (trigger_id, ticket_id)
+);
+
+CREATE INDEX IF NOT EXISTS router_notices_pending_idx
+    ON router_notices(channel_id, created_at) WHERE handled_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS memory_raw_logs (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

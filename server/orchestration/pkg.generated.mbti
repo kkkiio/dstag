@@ -14,13 +14,23 @@ pub async fn begin_eval(@database.DB, Router, policy_version~ : String, thread_i
 
 pub async fn ensure_router(@database.DB, Int64) -> Router
 
+pub async fn eval_facts(@database.DB, Eval) -> EvalFacts
+
 pub async fn finish_eval(@database.DB, Router, Int64, failed? : Bool, on_completed? : async (@database.Transaction) -> Unit) -> Unit
 
-pub async fn handoff_router(@database.Transaction, Router, Int64, String) -> Router
+pub async fn finish_notice(@database.DB, Router, Int64) -> Unit
+
+pub async fn handback(@database.DB, assignment_id~ : Int64, input_id~ : Int64, reason~ : String, queues? : @jobs.Queues?) -> HandbackResult
+
+pub async fn handoff_router(@database.Transaction, Router, Int64?, String) -> Router
 
 pub async fn ingest(@database.DB, source_id~ : Int64, thread_key~ : String, event_key~ : String, content~ : String, is_human~ : Bool, actor? : String?, addressed? : Addressed?, occurred_at? : String?, meta? : @json.Json, queues? : @jobs.Queues?) -> IntakeResult
 
+pub async fn next_notice(@database.DB, Int64) -> Notice?
+
 pub async fn route(@database.DB, Router, eval_id~ : Int64, trigger_id~ : Int64, RouteAction, worker_name? : String?, evidence? : Array[Int64], queues? : @jobs.Queues?) -> RouteResult
+
+pub async fn stop_owned(@database.DB, Router, policy_version~ : String, notice_id~ : Int64, reason~ : String) -> RouteResult
 
 // Errors
 pub(all) suberror OrchestrationError {
@@ -52,10 +62,52 @@ pub(all) struct Eval {
 }
 pub async fn Eval::report(Self, @database.DB, &ProgressSink, String, active~ : Bool) -> Unit
 
+pub(all) struct EvalFacts {
+  tickets : Array[EvalTicket]
+  tickets_total : Int32
+  triggers : Array[TriggerFacts]
+}
+
+pub(all) struct EvalTicket {
+  id : Int64
+  title : String
+  scope : String
+  status : String
+  outcome : String?
+  subscriptions : Array[TicketSubscription]
+}
+
+pub(all) struct Handback {
+  ticket_id : Int64
+  reason : String
+}
+
+pub(all) struct HandbackResult {
+  input_id : Int64
+  ticket_id : Int64
+  trigger_id : Int64
+  already : Bool
+  eval_queued : Bool
+  remaining_owners : Int32
+}
+
 pub(all) struct IntakeResult {
   trigger_id : Int64
   thread_id : Int64
   duplicate : Bool
+}
+
+pub(all) struct Notice {
+  id : Int64
+  channel_id : Int64
+  trigger_id : Int64
+  ticket_id : Int64
+  thread_id : Int64
+  ticket_title : String
+  ticket_scope : String
+  actor : String?
+  content : String
+  occurred_at : String
 }
 
 pub(all) enum Progress {
@@ -93,6 +145,11 @@ pub struct Router {
   session_id : Int64
 }
 
+pub(all) struct TicketSubscription {
+  thread_id : Int64
+  kind : String
+}
+
 pub(all) struct Trigger {
   id : Int64
   kind : String
@@ -108,6 +165,12 @@ pub(all) struct Trigger {
   message_id : String?
 }
 pub fn Trigger::required(Self) -> Bool
+
+pub(all) struct TriggerFacts {
+  trigger_id : Int64
+  handed_back : Array[Handback]
+  delivered_to : Array[Int64]
+}
 
 // Type aliases
 

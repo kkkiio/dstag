@@ -39,15 +39,17 @@ async fn delegate(
   tx : @database.Transaction,
   ticket : Int64,
   decision : Int64,
+  kind : String,
 ) -> Unit {
   let subscribe =
-    #|INSERT INTO thread_subscriptions(thread_id,ticket_id)
-    #|SELECT thread_id,$1 FROM decisions WHERE id=$2
+    #|INSERT INTO thread_subscriptions(thread_id,ticket_id,kind)
+    #|SELECT thread_id,$1,$3 FROM decisions WHERE id=$2
     #|ON CONFLICT(thread_id,ticket_id) DO UPDATE SET dropped_at=NULL,drop_reason=NULL
-  ignore(tx.execute(subscribe, params=[ticket, decision]))
+  ignore(tx.execute(subscribe, params=[ticket, decision, kind]))
   let input =
     #|INSERT INTO inputs(ticket_id,decision_id,kind,trigger_id,is_human)
     #|SELECT $1,d.id,'trigger',t.id,t.is_human FROM decisions d
     #|JOIN triggers t ON t.id=d.primary_trigger_id WHERE d.id=$2
+    #|ON CONFLICT(ticket_id,trigger_id) WHERE trigger_id IS NOT NULL DO NOTHING
   ignore(tx.execute(input, params=[ticket, decision]))
 }

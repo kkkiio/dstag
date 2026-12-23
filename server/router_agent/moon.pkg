@@ -33,6 +33,7 @@ import {
   "KKKIIO/dstag/github",
   "KKKIIO/pi/sdk/providers/faux",
   "KKKIIO/pi/sdk/trajectory_snapshot",
+  "moonbitlang/core/test",
   "KKKIIO/dstag/sources/dschat" @source,
   "KKKIIO/moondark_postgresql/files" @pg_files,
   "KKKIIO/dstag/worker_scheduler",
@@ -42,7 +43,6 @@ import {
   "moonbitlang/async/fs",
   "moonbitlang/core/encoding/base64",
   "xziheng/testcontainers/postgres",
-  "moonbitlang/core/async/aqueue",
 } for "test"
 
 supported_targets = "native"

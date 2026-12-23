@@ -291,7 +291,8 @@ async fn prepare_context(
   }
   seed.push(marker)
   let next = db.with_transaction(tx => {
-    let replacement = @orchestration.handoff_router(tx, router, eval_id, note)
+    let transfer : Int64? = if eval_id >= 0 { Some(eval_id) } else { None }
+    let replacement = @orchestration.handoff_router(tx, router, transfer, note)
     journal.handoff_to(tx, replacement.session_id, seed)
     replacement
   })

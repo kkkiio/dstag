@@ -53,10 +53,12 @@ For membership and event flow, see [dschat](server/dschat/README.md). For routin
 - **Trigger** — An event in a Channel, including Source activity and Worker outcomes.
 - **Input** — A typed piece of context delivered to a Ticket.
 - **Eval** — A frozen batch of one Thread's Triggers evaluated in one Router turn.
+- **Notice** — A Router announcement that a human follow-up is owned by a live Ticket; it takes no Eval and may only be stopped at the person's request.
 - **Decision** — A recorded action or disposition for one primary Trigger in an Eval. Optional Triggers may have no Decision.
 - **Mandate** — The immutable authorization under which a Ticket may be executed.
 - **Ticket** — A unit of authorized work whose state is independent of any particular agent session.
 - **Assignment** — One binding of a Ticket to a worker AgentSession or execution attempt.
+- **Brief** — The first message delivered to a Worker for an Assignment: the Ticket, its Mandate, the execution environment and the initial Inputs.
 - **Subscription** — A many-to-many association between Tickets and Threads that helps the Router identify related work.
 - **AgentSession** — A concrete agent run session binding one continuous context/journal, with a lifecycle that can start, resume, and end. Crash recovery resumes the same AgentSession; a deliberate ContextReset creates a new one.
 - **FilterPolicy** — A source-scoped deterministic rule that filters or admits incoming Triggers before semantic evaluation.

@@ -108,8 +108,28 @@ test "eval context renders pseudo-xml triggers" {
       },
     ],
   }
+  let facts : @orchestration.EvalFacts = {
+    tickets: [
+      {
+        id: 5,
+        title: "Fix redirect",
+        scope: "@ds fix the redirect",
+        status: "open",
+        outcome: None,
+        subscriptions: [{ thread_id: 3, kind: "origin", }],
+      },
+    ],
+    tickets_total: 1,
+    triggers: [
+      {
+        trigger_id: 4,
+        handed_back: [{ ticket_id: 5, reason: "out of scope", }],
+        delivered_to: [5],
+      },
+    ],
+  }
   inspect(
-    @xml_prompt.eval_context(batch),
+    @xml_prompt.eval_context(batch, facts~),
     content=(
       #|<eval id="1" thread="3">
       #|  <triggers>
@@ -119,8 +139,23 @@ test "eval context renders pseudo-xml triggers" {
       #|        first line
       #|        second line
       #|      </trigger_text>
+      #|      <handed_back>
+      #|        <ticket id="5" reason="out of scope"></ticket>
+      #|      </handed_back>
+      #|      <delivered_to>
+      #|        <ticket id="5"></ticket>
+      #|      </delivered_to>
       #|    </trigger>
       #|  </triggers>
+      #|  <tickets total="1">
+      #|    <ticket id="5" status="open">
+      #|      <title>Fix redirect</title>
+      #|      <scope>@ds fix the redirect</scope>
+      #|      <subscriptions>
+      #|        <subscription thread="3" kind="origin"></subscription>
+      #|      </subscriptions>
+      #|    </ticket>
+      #|  </tickets>
       #|</eval>
     ),
   )

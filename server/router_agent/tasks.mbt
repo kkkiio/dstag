@@ -108,8 +108,9 @@ async fn prompt(
       )
     }
     let images = load_eval_images(db, files, batch)
+    let facts = @orchestration.eval_facts(db, batch)
     let initial : Array[@agent_loop.InputMessageContent] = [
-      Text(@xml_prompt.eval_context(batch)),
+      Text(@xml_prompt.eval_context(batch, facts~)),
     ]
     if !images.is_empty() {
       initial.push(Text(attachment_manifest(images)))
@@ -150,6 +151,64 @@ async fn prompt(
 }
 
 ///|
+async fn prompt_notice(
+  db : @database.DB,
+  llm : &@agent_loop.LLM,
+  active : Ref[@orchestration.Router],
+  notice : @orchestration.Notice,
+  policy_version : String,
+  accesses : @memory.Accesses,
+  identity : @channels.RouterName,
+  instructions : String,
+  purpose : String,
+  extra : Array[@tools.ToolDefinition],
+) -> Unit {
+  @async.with_task_group(group => {
+    let make_session = (
+      router : @orchestration.Router,
+      journal : @session_journal.PostgresSessionJournal,
+    ) => {
+      let tools = @orchestrator_tools.for_notice(
+        db, router, notice, policy_version,
+      )
+      tools.append(extra)
+      tools.append(@memory.for_eval(db, router.channel_id, accesses~))
+      tools.append(@memory.wiki_for_eval(db, router.channel_id))
+      new_router_session(
+        llm,
+        journal~,
+        identity~,
+        purpose~,
+        instructions~,
+        tools~,
+        vm_launcher=async fn() -> &@codemode.VmChannel {
+          Sandbox(
+            @json_process.spawn(group, "node", ["router_agent/sandbox.mjs"]),
+          )
+        },
+      )
+    }
+    let initial : Array[@agent_loop.InputMessageContent] = [
+      Text(@xml_prompt.owned_notice(notice)),
+    ]
+    let session = prepare_context(
+      db,
+      active,
+      llm,
+      make_session,
+      -notice.id,
+      initial,
+    )
+    @memory.attach(db, session, active.val.channel_id, active.val.session_id)
+    session.prompt([{ content: initial, timestamp: @env.now(), }])
+    guard session.messages().last()
+      is Some(Assistant({ stop_reason: Stop, .. })) else {
+      fail("Router did not finish normally")
+    }
+  })
+}
+
+///|
 async fn evaluate(
   db : @database.DB,
   queues : @jobs.Queues,
@@ -173,6 +232,38 @@ async fn evaluate(
     let instructions : String = row.get(1)
     let policy_version : String = row.get(2)
     let purpose : String = row.get(3)
+    if @orchestration.next_notice(db, channel) is Some(notice) {
+      let accesses = @memory.Accesses::new()
+      let outcome : Result[Unit, Error] = try {
+        prompt_notice(
+          db,
+          llm,
+          router,
+          notice,
+          policy_version,
+          accesses,
+          identity,
+          instructions,
+          purpose,
+          match mcp {
+            Some(runtime) => runtime.tools(channel, row.get(5))
+            None => []
+          },
+        )
+        Ok(())
+      } catch {
+        e => Err(e)
+      }
+      if outcome is Err(e) {
+        if last_attempt && !@async.is_being_cancelled() {
+          @orchestration.finish_notice(db, router.val, notice.id)
+        }
+        raise e
+      }
+      @orchestration.finish_notice(db, router.val, notice.id)
+      db.with_transaction(tx => accesses.commit(tx, channel))
+      continue
+    }
     guard @orchestration.begin_eval(db, router.val, policy_version~)
       is Some(batch) else {
       return

@@ -110,6 +110,11 @@ fn input_element(input : Json) -> String {
   optional_attr(attrs, fields, "id", "id")
   optional_attr(attrs, fields, "kind", "kind")
   optional_attr(attrs, fields, "context", "context")
+  optional_attr(attrs, fields, "owned", "owned")
+  optional_attr(attrs, fields, "state", "state")
+  optional_attr(attrs, fields, "trigger_id", "trigger")
+  optional_attr(attrs, fields, "thread_id", "thread")
+  optional_attr(attrs, fields, "content_ref", "ref")
   let text = match fields.get("text") {
     Some(String(value)) => value
     Some(value) => value.stringify()
@@ -198,7 +203,10 @@ fn optional_id_attr(
 }
 
 ///|
-fn trigger_context(trigger : @orchestration.Trigger) -> String {
+fn trigger_context(
+  trigger : @orchestration.Trigger,
+  fact : @orchestration.TriggerFacts,
+) -> String {
   let attrs : Array[XmlAttr] = [
     attr("id", trigger.id.to_string()),
     attr("kind", trigger.kind),
@@ -216,25 +224,89 @@ fn trigger_context(trigger : @orchestration.Trigger) -> String {
     children.push(text_element("actor", actor))
   }
   children.push(text_element("trigger_text", trigger.content))
+  if !fact.handed_back.is_empty() {
+    children.push(
+      element(
+        "handed_back",
+        children=fact.handed_back.map(item => {
+          element("ticket", attrs=[
+            attr("id", item.ticket_id.to_string()),
+            attr("reason", item.reason),
+          ])
+        }),
+      ),
+    )
+  }
+  if !fact.delivered_to.is_empty() {
+    children.push(
+      element(
+        "delivered_to",
+        children=fact.delivered_to.map(id => {
+          element("ticket", attrs=[attr("id", id.to_string())])
+        }),
+      ),
+    )
+  }
   element("trigger", attrs~, children~)
+}
+
+///|
+fn ticket_card(ticket : @orchestration.EvalTicket) -> String {
+  let attrs : Array[XmlAttr] = [
+    attr("id", ticket.id.to_string()),
+    attr("status", ticket.status),
+  ]
+  if ticket.outcome is Some(outcome) {
+    attrs.push(attr("outcome", outcome))
+  }
+  let children : Array[String] = [
+    text_element("title", ticket.title),
+    text_element("scope", ticket.scope),
+  ]
+  children.push(
+    element(
+      "subscriptions",
+      children=ticket.subscriptions.map(item => {
+        element("subscription", attrs=[
+          attr("thread", item.thread_id.to_string()),
+          attr("kind", item.kind),
+        ])
+      }),
+    ),
+  )
+  element("ticket", attrs~, children~)
 }
 
 ///|
 /// Renders a frozen Eval as the pseudo-XML user prompt for one Router turn.
 ///
 /// - `batch`: the frozen Eval and all Triggers selected for the turn.
-/// - Returns: prompt text with Eval and Trigger metadata in attributes and
-///   actor/content fields in child elements. Absent optional references and
-///   actors are omitted. Values are not XML-escaped.
-pub fn eval_context(batch : @orchestration.Eval) -> String {
-  let triggers = batch.triggers.map(trigger_context)
+/// - `facts`: routing facts loaded for the batch.
+/// - Returns: prompt text with Eval and Trigger metadata in attributes, actor,
+///   content, handback and delivery state in child elements, related Tickets
+///   with their subscriptions, and the total count of related Tickets.
+///   Values are not XML-escaped.
+pub fn eval_context(
+  batch : @orchestration.Eval,
+  facts~ : @orchestration.EvalFacts,
+) -> String {
+  let triggers : Array[String] = []
+  for i, trigger in batch.triggers {
+    guard i < facts.triggers.length() else { continue }
+    triggers.push(trigger_context(trigger, facts.triggers[i]))
+  }
+  let tickets = element(
+    "tickets",
+    attrs=[attr("total", facts.tickets_total.to_string())],
+    children=facts.tickets.map(ticket_card),
+  )
   element(
     "eval",
     attrs=[
       attr("id", batch.id.to_string()),
       attr("thread", batch.thread_id.to_string()),
     ],
-    children=[element("triggers", children=triggers)],
+    children=[element("triggers", children=triggers), tickets],
   )
 }
 
@@ -300,4 +372,34 @@ pub fn worker_task_prompt(
     children.push(inputs_element(inputs))
   }
   element("worker_task", attrs~, children~)
+}
+
+///|
+/// Renders one ownership notice as pseudo-XML for a Router turn.
+///
+/// - `notice`: the owned follow-up notice and its owning Ticket.
+/// - Returns: prompt text stating that the Trigger belongs to the Ticket with
+///   its title and scope and cannot be routed elsewhere; only stopping at the
+///   person's request is allowed.
+pub fn owned_notice(notice : @orchestration.Notice) -> String {
+  let attrs : Array[XmlAttr] = [
+    attr("notice", notice.id.to_string()),
+    attr("trigger", notice.trigger_id.to_string()),
+    attr("ticket", notice.ticket_id.to_string()),
+    attr("thread", notice.thread_id.to_string()),
+    attr("time", notice.occurred_at),
+  ]
+  let children : Array[String] = [
+    text_element(
+      "instruction",
+      "This human follow-up is owned by Ticket \{notice.ticket_id}. Do not route it elsewhere. You may only stop the Ticket when the person explicitly asks to stop the work.",
+    ),
+    text_element("title", notice.ticket_title),
+    text_element("scope", notice.ticket_scope),
+  ]
+  if notice.actor is Some(actor) {
+    children.push(text_element("actor", actor))
+  }
+  children.push(text_element("message", notice.content))
+  element("owned_followup", attrs~, children~)
 }
