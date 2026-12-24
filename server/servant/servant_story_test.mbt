@@ -85,18 +85,20 @@ async test "servant story snapshots one Ticket's request and Worker reply" (
     t.write(
       "Servant story: one Ticket's life, from @ds request to Worker reply\n\n",
     )
-    let request = @orchestration.ingest(
-      db,
-      source_id=source,
-      thread_key="login-redirect",
-      event_key="root",
-      content="@ds 登录后一直跳到 /login，请修复",
-      is_human=true,
-      actor=Some("alice"),
-      addressed=Some(Mention),
-      occurred_at=Some("2026-12-22T09:00:00Z"),
+    ignore(
+      @orchestration.ingest(
+        db,
+        source_id=source,
+        thread_key="login-redirect",
+        event_key="root",
+        content="@ds 登录后一直跳到 /login，请修复",
+        is_human=true,
+        actor=Some("alice"),
+        addressed=Some(Mention),
+        occurred_at=Some("2026-12-22T09:00:00Z"),
+      ),
     )
-    let batch = @orchestration.begin_batch(db, servant, request.thread_id).unwrap()
+    let batch = @orchestration.begin_batch(db, servant).unwrap()
     let llm1 = @faux.FauxLLM()
     llm1.set_responses([
       @faux.faux_message(
@@ -118,12 +120,7 @@ async test "servant story snapshots one Ticket's request and Worker reply" (
     session1.prompt([
       { content: [Text(@xml_prompt.batch_context(batch))], timestamp: 1, },
     ])
-    @orchestration.finish_batch(
-      db,
-      servant,
-      batch.thread_id,
-      batch.max_event_id,
-    )
+    ignore(@orchestration.finish_batch(db, servant, batch))
     t.write("=== 1. Servant creates a Ticket for a new request\n\n")
     t.write(normalize_servant_story(servant_yaml(journal1, session1)))
     t.write("\n\n")
@@ -145,11 +142,7 @@ async test "servant story snapshots one Ticket's request and Worker reply" (
         params=[ticket, assignment],
       ),
     )
-    let worker_batch = @orchestration.begin_batch(
-      db,
-      servant,
-      request.thread_id,
-    ).unwrap()
+    let worker_batch = @orchestration.begin_batch(db, servant).unwrap()
     let llm2 = @faux.FauxLLM()
     llm2.set_responses([
       @faux.faux_message(
@@ -174,12 +167,7 @@ async test "servant story snapshots one Ticket's request and Worker reply" (
         timestamp: 2,
       },
     ])
-    @orchestration.finish_batch(
-      db,
-      servant,
-      worker_batch.thread_id,
-      worker_batch.max_event_id,
-    )
+    ignore(@orchestration.finish_batch(db, servant, worker_batch))
     t.write("=== 2. Servant replies in the thread with the Worker result\n\n")
     t.write(normalize_servant_story(servant_yaml(journal2, session2)))
     t.write("\n")

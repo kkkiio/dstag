@@ -164,6 +164,11 @@ async fn finish_turn(
 ) -> Unit {
   guard !text.trim().is_empty() else { fail("Empty worker response") }
   db.with_transaction(tx => {
+    ignore(
+      tx.query_opt("SELECT id FROM channels WHERE id=$1 FOR UPDATE", params=[
+        turn.channel,
+      ]),
+    )
     guard tx.query_opt("SELECT id FROM tickets WHERE id=$1 FOR UPDATE", params=[
         turn.ticket,
       ])
@@ -207,7 +212,6 @@ async fn finish_turn(
         params=[session, if failed { "waiting" } else { "idle" }],
       ),
     )
-    ignore(@jobs.evaluate.enqueue(queues.tasks, tx, args=turn.thread_id))
     let pending_attachments : Bool = tx
       .query_one(
         "SELECT EXISTS(SELECT 1 FROM ticket_events WHERE ticket_id=$1 AND processed_by_assignment_id IS NULL)",

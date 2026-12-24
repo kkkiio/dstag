@@ -187,14 +187,9 @@ async test "Channel administrators bind MCP tools to the Router and only workspa
       let ingest = @tasks.Worker::new(
         store=queue,
         queue_name=@jobs.chat_queue,
-        tasks=[@source.handler(db, queues=Some(queues))],
+        tasks=[@source.handler(db)],
       )
       let llm = @faux.FauxLLM()
-      let route = @tasks.Worker::new(
-        store=queue,
-        queue_name=@jobs.servant_queue,
-        tasks=[@servant.handler(db, queues, llm, mcp=Some(mcp))],
-      )
       for _ in 0..<2 {
         let code =
           #|const result = await tools.mcp__monitor__status({})
@@ -208,7 +203,7 @@ async test "Channel administrators bind MCP tools to the Router and only workspa
         ])
         let root = @chat.post(db, queue, "a", channel, "@ds status?")
         run_job(ingest, db, @chat.created.name)
-        run_job(route, db, @jobs.evaluate.name)
+        @servant.consume_channel(db, queues, llm, channel, mcp=Some(mcp))
         @source.deliver(db)
         assert_true(
           @chat.messages(db, "a", channel, root=Some(root))

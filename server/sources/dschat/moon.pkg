@@ -1,5 +1,4 @@
 import {
-  "KKKIIO/dstag/jobs",
   "KKKIIO/dstag/dschat" @chat,
   "KKKIIO/dstag/orchestration",
   "KKKIIO/moondark/database",
@@ -7,6 +6,7 @@ import {
 }
 
 import {
+  "KKKIIO/dstag/jobs",
   "KKKIIO/dstag/channels",
   "KKKIIO/dstag/tickets",
   "KKKIIO/moondark_postgresql/database" @pg,

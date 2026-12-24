@@ -2,7 +2,6 @@
 package "KKKIIO/dstag/sources/dschat"
 
 import {
-  "KKKIIO/dstag/jobs",
   "KKKIIO/moondark/database",
   "KKKIIO/moondark/tasks",
 }
@@ -10,7 +9,7 @@ import {
 // Values
 pub async fn deliver(@database.DB) -> Unit
 
-pub fn handler(@database.DB, queues? : @jobs.Queues?) -> @tasks.TaskHandler
+pub fn handler(@database.DB) -> @tasks.TaskHandler
 
 // Errors
 

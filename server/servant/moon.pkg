@@ -9,9 +9,9 @@ import {
   "KKKIIO/dstag/orchestrator_tools",
   "KKKIIO/dstag/session_journal",
   "KKKIIO/dstag/xml_prompt",
+  "KKKIIO/slog",
   "KKKIIO/moondark/database",
   "KKKIIO/moondark/files",
-  "KKKIIO/moondark/tasks",
   "moonbitlang/core/env",
   "moonbitlang/core/string",
   "moonbitlang/async",
@@ -25,7 +25,9 @@ import {
 
 import {
   "moonbitlang/core/test",
+  "KKKIIO/moondark/tasks",
   "KKKIIO/dstag/dschat" @chat,
+  "KKKIIO/dstag/dschat/agent_reaction",
   "moonbitlang/core/async" @core_async,
   "moonbitlang/core/async/http",
   "moonbitlang/core/async/socket",

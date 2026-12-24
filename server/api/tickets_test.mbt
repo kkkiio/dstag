@@ -36,7 +36,7 @@ async test "Web Ticket reads require current dschat membership on both routes" {
       addressed=Some(Mention),
     )
     let servant = @orchestration.ensure_servant(db, channel)
-    let batch = @orchestration.begin_batch(db, servant, event.thread_id).unwrap()
+    let batch = @orchestration.begin_batch(db, servant).unwrap()
     let result = @orchestration.route(
       db,
       servant,
@@ -48,12 +48,7 @@ async test "Web Ticket reads require current dschat membership on both routes" {
         acknowledgement=None,
       ),
     )
-    @orchestration.finish_batch(
-      db,
-      servant,
-      batch.thread_id,
-      batch.max_event_id,
-    )
+    ignore(@orchestration.finish_batch(db, servant, batch))
     let auth = @auth.Auth(@auth.MemoryCredentialStore(), bcrypt_cost=4)
     auth.set_password("b", identifier="bob@example.test", password="test")
     let app = @api.app(db, auth, @tasks.DummyBackend::new(), secure=false)

@@ -187,14 +187,14 @@ fn ticket_card(ticket : @orchestration.TicketView) -> String {
 pub fn batch_context(batch : @orchestration.Batch) -> String {
   let events = element("events", children=batch.events.map(event_context))
   let tickets = element("tickets", children=batch.tickets.map(ticket_card))
-  element(
-    "servant_batch",
-    attrs=[
-      attr("thread", batch.thread_id.to_string()),
-      attr("last_event", batch.max_event_id.to_string()),
-    ],
-    children=[events, tickets],
-  )
+  let attrs : Array[XmlAttr] = [
+    attr("thread", batch.thread_id.to_string()),
+    attr("last_event", batch.max_event_id.to_string()),
+  ]
+  if batch.attempt > 1 {
+    attrs.push(attr("attempt", batch.attempt.to_string()))
+  }
+  element("servant_batch", attrs~, children=[events, tickets])
 }
 
 ///|

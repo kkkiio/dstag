@@ -3,10 +3,6 @@
 pub let chat_queue : String = "chat"
 
 ///|
-/// Queue for Servant evaluation tasks.
-pub let servant_queue : String = "servant"
-
-///|
 /// Queue for dispatch tasks that have no active Worker assignment.
 pub let worker_fallback_queue : String = "worker"
 
@@ -20,14 +16,6 @@ pub fn worker_queue(worker_name : String) -> String {
 /// Shared task backend for Chat, Servant and Worker queues.
 pub(all) struct Queues {
   tasks : &@tasks.DBTaskBackend
-}
-
-///|
-/// A wakeup for one Thread. The database owns the pending Event stream.
-pub let evaluate : @tasks.Task[Int64] = {
-  name: "servant.evaluate",
-  queue_name: "servant",
-  max_attempts: 8,
 }
 
 ///|

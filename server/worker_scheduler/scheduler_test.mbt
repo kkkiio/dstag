@@ -110,10 +110,9 @@ async test "worker executes a Ticket and reports a worker_response Event" {
     assert_eq((report.get(4) : String), "Done: Fix redirect")
     let queued : Int64 = db
       .query_one(
-        "SELECT count(*) FROM dschat_tasks WHERE task_name=$1 AND status='ready'",
-        params=[@jobs.evaluate.name],
+        "SELECT count(*) FROM dschat_tasks WHERE task_name='servant.evaluate'",
       )
       .get(0)
-    assert_eq(queued, 1L)
+    assert_eq(queued, 0L)
   })
 }

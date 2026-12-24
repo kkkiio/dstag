@@ -56,7 +56,7 @@ async test "worker story snapshots one Ticket's brief and report" (
       occurred_at=Some("2026-12-22T09:00:00Z"),
     )
     let servant = @orchestration.ensure_servant(db, channel)
-    let batch = @orchestration.begin_batch(db, servant, request.thread_id).unwrap()
+    let batch = @orchestration.begin_batch(db, servant).unwrap()
     let accepted = @orchestration.route(
       db,
       servant,
@@ -69,12 +69,7 @@ async test "worker story snapshots one Ticket's brief and report" (
       ),
       worker_name=Some("worker"),
     )
-    @orchestration.finish_batch(
-      db,
-      servant,
-      batch.thread_id,
-      batch.max_event_id,
-    )
+    ignore(@orchestration.finish_batch(db, servant, batch))
     let assignment = accepted.assignment_id.unwrap()
     let events : Array[Json] = [
       {

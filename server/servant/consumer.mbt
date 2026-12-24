@@ -129,16 +129,15 @@ async fn prompt(
 }
 
 ///|
-async fn evaluate(
+async fn process_channel(
   db : @database.DB,
   queues : @jobs.Queues,
   llm : &@agent_loop.LLM,
   channel : Int64,
-  thread_id : Int64,
   identity : @channels.ServantName,
   mcp : @mcp.Runtime?,
   files : &@files.FileStore?,
-  progress~ : &@orchestration.ProgressSink? = None,
+  progress : &@orchestration.ProgressSink?,
 ) -> Unit {
   let settings =
     #|SELECT COALESCE((config->>'servant_enabled')::boolean,true),
@@ -154,9 +153,8 @@ async fn evaluate(
     let batch : @orchestration.Batch? = @orchestration.begin_batch(
       db,
       servant.val,
-      thread_id,
     ) catch {
-      @orchestration.InactiveThread => None
+      @orchestration.InactiveServant => None
       err => raise err
     }
     guard batch is Some(batch) else { return }
@@ -201,64 +199,108 @@ async fn evaluate(
       e => Err(e)
     }
     if outcome is Err(e) {
-      @async.protect_from_cancel(() => report(false, true))
-      raise e
+      let failure = @orchestration.fail_batch(
+        db,
+        servant.val,
+        batch,
+        e.to_string(),
+      )
+      if failure is Skipped {
+        @async.protect_from_cancel(() => report(false, true))
+        continue
+      }
+      return
     }
-    @orchestration.finish_batch(
-      db,
-      servant.val,
-      batch.thread_id,
-      batch.max_event_id,
-      on_completed=tx => accesses.commit(tx, channel),
-    )
+    let finished = @orchestration.finish_batch(db, servant.val, batch, on_completed=tx => {
+      accesses.commit(tx, channel)
+    })
+    guard finished else { return }
     report(false, false)
   }
 }
 
 ///|
-/// Serialize Servant turns per Channel. Each prompt waits for the full AgentLoop,
-/// including tool effects, before committing the Thread Event offset.
-pub fn handler(
+/// Consumes due batches for one Channel while holding its advisory lock.
+pub async fn consume_channel(
   db : @database.DB,
   queues : @jobs.Queues,
   llm : &@agent_loop.LLM,
-  mcp~ : @mcp.Runtime? = None,
+  channel : Int64,
   identity~ : @channels.ServantName = @channels.default_servant,
+  mcp~ : @mcp.Runtime? = None,
   files~ : &@files.FileStore? = None,
   progress~ : &@orchestration.ProgressSink? = None,
-) -> @tasks.TaskHandler {
-  @jobs.evaluate.bind((ctx, thread_id) => {
-    let channel : Int64? = match
-      db.query_opt(
-        "SELECT s.channel_id FROM threads th JOIN sources s ON s.id=th.source_id WHERE th.id=$1",
-        params=[thread_id],
-      ) {
-      Some(row) => Some(row.get(0))
-      None => None
+) -> Unit {
+  db.with_conn(conn => {
+    let acquired : Bool = conn
+      .query_one("SELECT pg_try_advisory_lock($1::bigint)", params=[channel])
+      .get(0)
+    guard acquired else { return }
+    defer @async.protect_from_cancel(() => {
+      ignore(
+        conn.query_one("SELECT pg_advisory_unlock($1::bigint)", params=[channel]),
+      )
+    })
+    process_channel(db, queues, llm, channel, identity, mcp, files, progress)
+  })
+}
+
+///|
+/// Polls Channels every second and runs a consumer coroutine per due Channel.
+pub async fn run_consumer(
+  db : @database.DB,
+  queues : @jobs.Queues,
+  llm : &@agent_loop.LLM,
+  identity~ : @channels.ServantName = @channels.default_servant,
+  mcp~ : @mcp.Runtime? = None,
+  files~ : &@files.FileStore? = None,
+  progress~ : &@orchestration.ProgressSink? = None,
+) -> Unit {
+  @async.with_task_group(group => {
+    while true {
+      let channels : Array[Int64] = @orchestration.due_channels(db) catch {
+        err => {
+          if @async.is_being_cancelled() {
+            raise err
+          }
+          @slog.warn(
+            "Servant consumer poll failed",
+            category="dstag.servant",
+            attrs=({ "error": Json::string(err.to_string()) } : Json),
+          )
+          []
+        }
+      }
+      for channel in channels {
+        group.spawn_bg(no_wait=true, () => {
+          consume_channel(
+            db,
+            queues,
+            llm,
+            channel,
+            identity~,
+            mcp~,
+            files~,
+            progress~,
+          ) catch {
+            err => {
+              if @async.is_being_cancelled() {
+                raise err
+              }
+              @slog.error(
+                "Servant channel consumer failed",
+                category="dstag.servant",
+                attrs=(
+                  {
+                    "channel_id": Json::number(channel.to_double()),
+                    "error": Json::string(err.to_string()),
+                  } : Json),
+              )
+            }
+          }
+        })
+      }
+      @async.sleep(1000)
     }
-    guard channel is Some(channel) else { return Json::null() }
-    let _ = channel
-    @jobs.serialized(
-      db,
-      channel,
-      queues.tasks,
-      @jobs.evaluate,
-      thread_id,
-      queue_name=ctx.task_result.queue_name,
-      () => {
-        evaluate(
-          db,
-          queues,
-          llm,
-          channel,
-          thread_id,
-          identity,
-          mcp,
-          files,
-          progress~,
-        )
-      },
-    )
-    Json::null()
   })
 }

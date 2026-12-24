@@ -106,34 +106,20 @@ pub async fn run(
         let worker = @tasks.Worker::new(
           store=queue,
           queue_name=@jobs.chat_queue,
-          tasks=[
-            @dschat.handler(
-              db,
-              queues=if llm is Some(_) || !agents.is_empty() {
-                Some(queues)
-              } else {
-                None
-              },
-            ),
-          ],
+          tasks=[@dschat.handler(db)],
         )
         if llm is Some(llm) {
-          let routing = @tasks.Worker::new(
-            store=queue,
-            queue_name=@jobs.servant_queue,
-            tasks=[
-              @servant.handler(
-                db,
-                queues,
-                llm,
-                identity~,
-                mcp=Some(mcp),
-                files=Some(files),
-                progress=Some(presence),
-              ),
-            ],
-          )
-          group.spawn_bg(no_wait=true, () => routing.run())
+          group.spawn_bg(no_wait=true, () => {
+            @servant.run_consumer(
+              db,
+              queues,
+              llm,
+              identity~,
+              mcp=Some(mcp),
+              files=Some(files),
+              progress=Some(presence),
+            )
+          })
         }
         let dispatch = @worker_scheduler.handler(
           db,
