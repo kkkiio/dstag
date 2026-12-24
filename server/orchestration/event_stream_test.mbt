@@ -216,6 +216,109 @@ async test "trigger rules skip chatter and muted Events while advancing the curs
 }
 
 ///|
+async test "muted human Events are excluded from batches while the cursor advances" {
+  with_db(db => {
+    let (channel, source) = setup_source(db)
+    let first = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="thread-1",
+      event_key="event-1",
+      content="@ds start",
+      is_human=true,
+      addressed=Some(Mention),
+    )
+    let servant = @orchestration.ensure_servant(db, channel)
+    let initial = @orchestration.begin_batch(db, servant).unwrap()
+    assert_true(@orchestration.finish_batch(db, servant, initial))
+    ignore(
+      db.execute(
+        "UPDATE threads SET muted_until=now()+interval '1 hour' WHERE id=$1",
+        params=[first.thread_id],
+      ),
+    )
+    let trigger : Int64 = db
+      .query_one(
+        (
+          #|INSERT INTO events(channel_id,thread_id,kind,source_id,alias,is_human,addressed,occurred_at,content_snapshot)
+          #|VALUES($1,$2,'source_event',$3,'event-2',true,'mention',now(),'@ds trigger') RETURNING id
+        ),
+        params=[channel, first.thread_id, source],
+      )
+      .get(0)
+    let muted = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="thread-1",
+      event_key="event-3",
+      content="muted chatter",
+      is_human=true,
+    )
+    let batch = @orchestration.begin_batch(db, servant).unwrap()
+    assert_eq(batch.events.map(event => event.id), [trigger])
+    assert_eq(batch.max_event_id, muted.event_id)
+    assert_true(@orchestration.finish_batch(db, servant, batch))
+    let cursor : Int64 = db
+      .query_one(
+        "SELECT last_event_id FROM servant_consumers WHERE channel_id=$1",
+        params=[channel],
+      )
+      .get(0)
+    assert_eq(cursor, muted.event_id)
+  })
+}
+
+///|
+async test "retry loading excludes muted human Events from the stored batch" {
+  with_db(db => {
+    let (channel, source) = setup_source(db)
+    let first = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="thread-1",
+      event_key="event-1",
+      content="@ds start",
+      is_human=true,
+      addressed=Some(Mention),
+    )
+    let follow = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="thread-1",
+      event_key="event-2",
+      content="follow-up",
+      is_human=true,
+    )
+    let servant = @orchestration.ensure_servant(db, channel)
+    let batch = @orchestration.begin_batch(db, servant).unwrap()
+    assert_eq(batch.events.map(event => event.id), [
+      first.event_id,
+      follow.event_id,
+    ])
+    assert_eq(
+      @orchestration.fail_batch(db, servant, batch, "boom"),
+      @orchestration.Retry,
+    )
+    ignore(
+      db.execute(
+        "UPDATE threads SET muted_until=now()+interval '1 hour' WHERE id=$1",
+        params=[first.thread_id],
+      ),
+    )
+    ignore(
+      db.execute(
+        "UPDATE servant_consumers SET next_attempt_at=now()-interval '1 second' WHERE channel_id=$1",
+        params=[channel],
+      ),
+    )
+    let retry = @orchestration.begin_batch(db, servant).unwrap()
+    assert_eq(retry.events.map(event => event.id), [first.event_id])
+    assert_eq(retry.max_event_id, follow.event_id)
+    assert_true(@orchestration.finish_batch(db, servant, retry))
+  })
+}
+
+///|
 async test "failed batches retry three times and then skip without blocking the Channel" {
   with_db(db => {
     let (channel, source) = setup_source(db)

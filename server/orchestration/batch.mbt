@@ -111,6 +111,11 @@ fn triggers(
 }
 
 ///|
+fn muted_event(event : Event, muted : Bool) -> Bool {
+  event.is_human && event.addressed is None && muted
+}
+
+///|
 fn retry_delay(attempt : Int32) -> Int32 {
   if attempt <= 1 {
     1
@@ -159,12 +164,17 @@ async fn load_events(
     #|FROM events e JOIN threads th ON th.id=e.thread_id
     #|WHERE e.channel_id=$1 AND e.thread_id=$2 AND e.id >= $3 AND e.id <= $4
     #|ORDER BY e.id
-  tx
-  .query_all(sql, params=[channel_id, thread_id, first_event_id, last_event_id])
-  .map(row => {
-    let (event, _) = decode_event(row)
-    event
-  })
+  let events : Array[Event] = []
+  for
+    row in tx.query_all(sql, params=[
+      channel_id, thread_id, first_event_id, last_event_id,
+    ]) {
+    let (event, muted) = decode_event(row)
+    if !muted_event(event, muted) {
+      events.push(event)
+    }
+  }
+  events
 }
 
 ///|
@@ -319,6 +329,7 @@ pub async fn begin_batch(
     let mut batch_first : Int64 = 0
     let mut batch_last : Int64 = 0
     let mut batch_events : Array[Event] = []
+    let mut batch_count = 0
     let mut batch_found = false
     let mut done = false
     let scan_sql =
@@ -353,8 +364,9 @@ pub async fn begin_batch(
             batch_first = event.id
             batch_last = event.id
             batch_events = [event]
+            batch_count = 1
             scan_after = event.id
-            if batch_events.length() >= limit {
+            if batch_count >= limit {
               done = true
               break
             }
@@ -362,12 +374,14 @@ pub async fn begin_batch(
             committed_cursor = event.id
             scan_after = event.id
           }
-        } else if event.thread_id == batch_thread &&
-          batch_events.length() < limit {
+        } else if event.thread_id == batch_thread && batch_count < limit {
           batch_last = event.id
-          batch_events.push(event)
+          batch_count += 1
           scan_after = event.id
-          if batch_events.length() >= limit {
+          if !muted_event(event, muted) {
+            batch_events.push(event)
+          }
+          if batch_count >= limit {
             done = true
             break
           }
