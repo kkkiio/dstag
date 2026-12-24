@@ -23,11 +23,14 @@ pub(all) struct Queues {
 }
 
 ///|
-/// A wakeup for one Thread. The database owns the pending Event stream.
+/// A wakeup for one Thread whose delivery is at most once.
+///
+/// The database owns the pending Event stream and `begin_batch` acknowledges
+/// Events before the agent loop, so a failed wakeup is recorded without retry.
 pub let evaluate : @tasks.Task[Int64] = {
   name: "servant.evaluate",
   queue_name: "servant",
-  max_attempts: 8,
+  max_attempts: 1,
 }
 
 ///|

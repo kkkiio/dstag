@@ -135,7 +135,6 @@ async fn evaluate(
   llm : &@agent_loop.LLM,
   channel : Int64,
   thread_id : Int64,
-  attempt : Int32,
   identity : @channels.ServantName,
   mcp : @mcp.Runtime?,
   files : &@files.FileStore?,
@@ -203,30 +202,7 @@ async fn evaluate(
     }
     if outcome is Err(e) {
       @async.protect_from_cancel(() => report(false, true))
-      let mut addressed_count = 0
-      for event in batch.events {
-        if event.is_human && event.addressed is Some(_) {
-          addressed_count += 1
-        }
-      }
-      @slog.error(
-        "Servant batch failed after acknowledgement",
-        category="dstag.servant",
-        attrs=(
-          {
-            "channel_id": Json::number(channel.to_double()),
-            "thread_id": Json::number(thread_id.to_double()),
-            "batch_max_event_id": Json::number(batch.max_event_id.to_double()),
-            "event_count": Json::number(batch.events.length().to_double()),
-            "addressed_count": Json::number(addressed_count.to_double()),
-            "attempt": Json::number(attempt.to_double()),
-            "error": Json::string(e.to_string()),
-          } : Json),
-      )
-      if @async.is_being_cancelled() {
-        raise e
-      }
-      return
+      raise e
     }
     @orchestration.finish_batch(db, servant.val, batch.thread_id, on_completed=tx => {
       accesses.commit(tx, channel)
@@ -236,8 +212,8 @@ async fn evaluate(
 }
 
 ///|
-/// Serialize Servant turns per Channel. Each prompt waits for the full AgentLoop,
-/// including tool effects, before committing the Thread Event offset.
+/// Serialize Servant turns per Channel. Each prompt runs after `begin_batch`
+/// acknowledges the Thread Event offset.
 pub fn handler(
   db : @database.DB,
   queues : @jobs.Queues,
@@ -257,7 +233,6 @@ pub fn handler(
       None => None
     }
     guard channel is Some(channel) else { return Json::null() }
-    let attempt = ctx.attempt
     @jobs.serialized(
       db,
       channel,
@@ -272,7 +247,6 @@ pub fn handler(
           llm,
           channel,
           thread_id,
-          attempt,
           identity,
           mcp,
           files,

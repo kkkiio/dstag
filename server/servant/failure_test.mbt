@@ -33,11 +33,14 @@ async test "a failed Servant turn acknowledges its batch and records a failed re
     assert_true(ingest.run_once())
     assert_true(servant.run_once())
     let task = db.query_one(
-      "SELECT status,attempts FROM dschat_tasks WHERE task_name=$1 ORDER BY started_at DESC LIMIT 1",
+      "SELECT status,attempts,errors::text FROM dschat_tasks WHERE task_name=$1 ORDER BY started_at DESC LIMIT 1",
       params=[@jobs.evaluate.name],
     )
-    assert_eq((task.get(0) : String), "successful")
+    assert_eq((task.get(0) : String), "failed")
     assert_eq((task.get(1) : Int32), 1)
+    assert_true(
+      (task.get(2) : String).contains("Servant did not finish normally"),
+    )
     let event_id : Int64 = db
       .query_one(
         "SELECT id FROM events WHERE channel_id=$1 AND content_snapshot='@ds status?'",

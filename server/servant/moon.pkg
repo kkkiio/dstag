@@ -9,7 +9,6 @@ import {
   "KKKIIO/dstag/orchestrator_tools",
   "KKKIIO/dstag/session_journal",
   "KKKIIO/dstag/xml_prompt",
-  "KKKIIO/slog",
   "KKKIIO/moondark/database",
   "KKKIIO/moondark/files",
   "KKKIIO/moondark/tasks",
