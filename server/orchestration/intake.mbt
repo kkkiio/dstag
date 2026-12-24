@@ -43,6 +43,11 @@ pub async fn ingest(
       Some(row) => row.get(0)
       None => raise InvalidInput("source")
     }
+    ignore(
+      tx.query_opt("SELECT id FROM channels WHERE id=$1 FOR UPDATE", params=[
+        channel,
+      ]),
+    )
     let thread = tx.query_opt(
       (
         #|INSERT INTO threads (source_id, alias, external_key, last_event_at)

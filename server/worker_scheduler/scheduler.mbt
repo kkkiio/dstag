@@ -164,6 +164,11 @@ async fn finish_turn(
 ) -> Unit {
   guard !text.trim().is_empty() else { fail("Empty worker response") }
   db.with_transaction(tx => {
+    ignore(
+      tx.query_opt("SELECT id FROM channels WHERE id=$1 FOR UPDATE", params=[
+        turn.channel,
+      ]),
+    )
     guard tx.query_opt("SELECT id FROM tickets WHERE id=$1 FOR UPDATE", params=[
         turn.ticket,
       ])
