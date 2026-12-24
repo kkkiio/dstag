@@ -16,7 +16,7 @@ pub fn classify_receipt(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Progr
 
 pub async fn ensure_servant(@database.DB, Int64) -> Servant
 
-pub async fn finish_batch(@database.DB, Servant, Int64, Int64, on_completed? : async (@database.Transaction) -> Unit) -> Unit
+pub async fn finish_batch(@database.DB, Servant, Int64, on_completed? : async (@database.Transaction) -> Unit) -> Unit
 
 pub async fn handoff_servant(@database.Transaction, Servant, String) -> Servant
 

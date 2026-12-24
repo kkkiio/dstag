@@ -79,10 +79,12 @@ async fn save_offset(
 }
 
 ///|
-/// Reads the next mutable batch of Events for one Thread after its Servant offset.
+/// Reads and acknowledges the next batch of Events for one Thread after its Servant offset.
 ///
-/// Muted unaddressed human Events are skipped and the offset advances past them
-/// without entering the prompt. Returns None when no visible Events remain.
+/// The Thread offset advances to the batch maximum inside the same transaction,
+/// so a failed Servant turn does not replay the batch. Muted unaddressed human
+/// Events are skipped and acknowledged without entering the prompt. Returns None
+/// when no visible Events remain.
 pub async fn begin_batch(
   db : @database.DB,
   servant : Servant,
@@ -140,6 +142,7 @@ pub async fn begin_batch(
       save_offset(tx, thread_id, next_offset)
       offset = next_offset
     }
+    save_offset(tx, thread_id, max_event_id)
     let ticket_sql =
       #|SELECT t.id,t.title,t.brief,t.status,t.outcome,t.origin_event_id
       #|FROM tickets t JOIN events e ON e.id=t.origin_event_id
@@ -166,12 +169,11 @@ pub async fn begin_batch(
 }
 
 ///|
-/// Commits the batch offset after all side effects have been written.
+/// Commits additional batch side effects after the Thread offset has been acknowledged.
 pub async fn finish_batch(
   db : @database.DB,
   servant : Servant,
   thread_id : Int64,
-  max_event_id : Int64,
   on_completed~ : async (@database.Transaction) -> Unit = _ => (),
 ) -> Unit {
   db.with_transaction(tx => {
@@ -182,6 +184,5 @@ pub async fn finish_batch(
       ]),
     )
     on_completed(tx)
-    save_offset(tx, thread_id, max_event_id)
   })
 }

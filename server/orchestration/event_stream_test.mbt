@@ -61,15 +61,44 @@ async test "event ingestion is idempotent and offsets consume batches linearly" 
     assert_eq(batch.events.length(), 1)
     assert_eq(batch.events[0].id, first.event_id)
     assert_eq(batch.max_event_id, first.event_id)
-    @orchestration.finish_batch(
-      db,
-      servant,
-      first.thread_id,
-      batch.max_event_id,
-    )
+    @orchestration.finish_batch(db, servant, first.thread_id)
     assert_true(
       @orchestration.begin_batch(db, servant, first.thread_id) is None,
     )
+  })
+}
+
+///|
+async test "acknowledged batch is not replayed after a failed turn" {
+  with_db(db => {
+    let (channel, source) = setup_source(db)
+    let first = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="thread-1",
+      event_key="event-1",
+      content="@ds fix redirect",
+      is_human=true,
+      addressed=Some(Mention),
+    )
+    let servant = @orchestration.ensure_servant(db, channel)
+    let batch = @orchestration.begin_batch(db, servant, first.thread_id).unwrap()
+    assert_eq(batch.events.length(), 1)
+    assert_true(
+      @orchestration.begin_batch(db, servant, first.thread_id) is None,
+    )
+    let follow = @orchestration.ingest(
+      db,
+      source_id=source,
+      thread_key="thread-1",
+      event_key="event-2",
+      content="follow-up",
+      is_human=true,
+    )
+    let next = @orchestration.begin_batch(db, servant, first.thread_id).unwrap()
+    assert_eq(next.events.length(), 1)
+    assert_eq(next.events[0].id, follow.event_id)
+    @orchestration.finish_batch(db, servant, next.thread_id)
   })
 }
 
@@ -134,12 +163,7 @@ async test "route creates one Ticket and one reply on replay" {
         .get(0) : Int64),
       1L,
     )
-    @orchestration.finish_batch(
-      db,
-      servant,
-      batch.thread_id,
-      batch.max_event_id,
-    )
+    @orchestration.finish_batch(db, servant, batch.thread_id)
     assert_true(
       @orchestration.begin_batch(db, servant, batch.thread_id) is None,
     )
@@ -160,13 +184,8 @@ async test "muted unaddressed Events advance the offset without entering a batch
       addressed=Some(Mention),
     )
     let servant = @orchestration.ensure_servant(db, channel)
-    let first = @orchestration.begin_batch(db, servant, result.thread_id).unwrap()
-    @orchestration.finish_batch(
-      db,
-      servant,
-      result.thread_id,
-      first.max_event_id,
-    )
+    ignore(@orchestration.begin_batch(db, servant, result.thread_id))
+    @orchestration.finish_batch(db, servant, result.thread_id)
     ignore(
       db.execute(
         "UPDATE threads SET muted_until=now()+interval '1 hour' WHERE id=$1",
@@ -211,12 +230,7 @@ async test "muted unaddressed Events advance the offset without entering a batch
     let batch = @orchestration.begin_batch(db, servant, result.thread_id).unwrap()
     assert_eq(batch.events.length(), 1)
     assert_eq(batch.events[0].id, explicit.event_id)
-    @orchestration.finish_batch(
-      db,
-      servant,
-      result.thread_id,
-      batch.max_event_id,
-    )
+    @orchestration.finish_batch(db, servant, result.thread_id)
     let follow = @orchestration.ingest(
       db,
       source_id=source,
@@ -262,12 +276,7 @@ async test "attach_event links a follow-up Event and starts a new Assignment" {
         acknowledgement=None,
       ),
     )
-    @orchestration.finish_batch(
-      db,
-      servant,
-      batch.thread_id,
-      batch.max_event_id,
-    )
+    @orchestration.finish_batch(db, servant, batch.thread_id)
     let ticket = created.ticket_id.unwrap()
     ignore(
       db.execute(
@@ -315,6 +324,6 @@ async test "attach_event links a follow-up Event and starts a new Assignment" {
         .get(0) : Int64),
       2L,
     )
-    @orchestration.finish_batch(db, servant, next.thread_id, next.max_event_id)
+    @orchestration.finish_batch(db, servant, next.thread_id)
   })
 }

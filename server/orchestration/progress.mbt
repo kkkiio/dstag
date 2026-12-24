@@ -154,7 +154,7 @@ pub async fn report_batch(
 }
 
 ///|
-/// Lists active Servant Threads and message locators for a Channel.
+/// Lists active Servant Threads and currently processing message locators for a Channel.
 pub(all) struct ActivePresence {
   threads : Array[String]
   messages : Array[String]
@@ -179,10 +179,13 @@ pub async fn active_presence(
     #|FROM dschat_tasks t
     #|JOIN threads th ON th.id = CASE WHEN jsonb_typeof(t.args)='number' THEN (t.args #>> '{}')::bigint END
     #|JOIN sources s ON s.id=th.source_id AND s.channel_id=$1
-    #|LEFT JOIN servant_offsets o ON o.thread_id=th.id
-    #|JOIN events e ON e.thread_id=th.id AND e.id>COALESCE(o.last_event_id,0)
+    #|JOIN events e ON e.thread_id=th.id
+    #|JOIN dschat_message_reactions r ON r.actor_type='agent' AND r.emoji='👀'
+    #|AND r.message_id::text = e.meta->>'message_id'
     #|WHERE t.task_name='servant.evaluate' AND t.status='running'
     #|AND e.is_human AND e.addressed IS NOT NULL AND e.meta ? 'message_id'
+    #|AND t.started_at IS NOT NULL
+    #|AND r.created_at >= to_timestamp(t.started_at::double precision / 1000)
   {
     threads: db
     .query_all(threads, params=[channel])

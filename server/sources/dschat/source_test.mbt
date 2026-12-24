@@ -86,12 +86,7 @@ async test "Chat snapshots cross the queue once and create Tickets and replies" 
         acknowledgement=Some("On it"),
       ),
     )
-    @orchestration.finish_batch(
-      db,
-      servant,
-      batch.thread_id,
-      batch.max_event_id,
-    )
+    @orchestration.finish_batch(db, servant, batch.thread_id)
     let ticket = accepted.ticket_id.unwrap()
     try @tickets.detail(db, other, ticket) catch {
       @channels.NotFound => ()

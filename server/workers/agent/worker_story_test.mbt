@@ -69,12 +69,7 @@ async test "worker story snapshots one Ticket's brief and report" (
       ),
       worker_name=Some("worker"),
     )
-    @orchestration.finish_batch(
-      db,
-      servant,
-      batch.thread_id,
-      batch.max_event_id,
-    )
+    @orchestration.finish_batch(db, servant, batch.thread_id)
     let assignment = accepted.assignment_id.unwrap()
     let events : Array[Json] = [
       {

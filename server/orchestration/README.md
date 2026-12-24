@@ -12,10 +12,10 @@ Events are immutable facts in a Thread. Servant reads each Thread from its row i
   - `reply` queues an OutboxMessage in the Thread.
   - `stop_ticket` ends a Ticket at a person's request.
   - `mute_thread` stops future ordinary wakeups on the Thread for a bounded time.
-  - Events without an action are skipped when the batch commits.
+  - Events without an action are acknowledged with the batch.
 - Effects are idempotent per Event: `tickets.origin_event_id` is unique and Outbox replies are unique per Event and kind.
-- A failed Servant turn leaves the offset unchanged so the task retry replays the same batch.
+- `begin_batch` advances the Thread offset as the durable acknowledgement before Servant runs the agent loop. A failed turn reports its receipts as failed, logs the dropped batch, and does not replay it; the Source Events remain readable from history.
 
 ## Offsets
 
-`servant_offsets` stores one `last_event_id` per Thread. Offsets are not stored on Thread or Event rows. Worker execution progress is tracked by Assignment state and the Worker report Event it produces.
+`servant_offsets` stores one acknowledged `last_event_id` per Thread. Offsets are not stored on Thread or Event rows. `begin_batch` commits the new offset before returning Events to Servant, so task delivery is at most once per acknowledged batch. Worker execution progress is tracked by Assignment state and the Worker report Event it produces.
