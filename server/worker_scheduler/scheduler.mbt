@@ -207,7 +207,6 @@ async fn finish_turn(
         params=[session, if failed { "waiting" } else { "idle" }],
       ),
     )
-    ignore(@jobs.evaluate.enqueue(queues.tasks, tx, args=turn.thread_id))
     let pending_attachments : Bool = tx
       .query_one(
         "SELECT EXISTS(SELECT 1 FROM ticket_events WHERE ticket_id=$1 AND processed_by_assignment_id IS NULL)",

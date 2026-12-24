@@ -4,23 +4,28 @@ package "KKKIIO/dstag/orchestration"
 import {
   "KKKIIO/dstag/jobs",
   "KKKIIO/moondark/database",
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
 // Values
 pub async fn active_presence(@database.DB, Int64) -> ActivePresence
 
-pub async fn begin_batch(@database.DB, Servant, Int64, limit? : Int32) -> Batch?
+pub async fn begin_batch(@database.DB, Servant, limit? : Int32) -> Batch?
 
 pub fn classify_receipt(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Progress?
 
+pub async fn due_channels(@database.DB) -> Array[Int64]
+
 pub async fn ensure_servant(@database.DB, Int64) -> Servant
 
-pub async fn finish_batch(@database.DB, Servant, Int64, on_completed? : async (@database.Transaction) -> Unit) -> Unit
+pub async fn fail_batch(@database.DB, Servant, Batch, String) -> BatchFailure
+
+pub async fn finish_batch(@database.DB, Servant, Batch, on_completed? : async (@database.Transaction) -> Unit) -> Bool
 
 pub async fn handoff_servant(@database.Transaction, Servant, String) -> Servant
 
-pub async fn ingest(@database.DB, source_id~ : Int64, thread_key~ : String, event_key~ : String, content~ : String, is_human~ : Bool, actor? : String?, addressed? : Addressed?, occurred_at? : String?, meta? : @json.Json, queues? : @jobs.Queues?) -> IntakeResult
+pub async fn ingest(@database.DB, source_id~ : Int64, thread_key~ : String, event_key~ : String, content~ : String, is_human~ : Bool, actor? : String?, addressed? : Addressed?, occurred_at? : String?, meta? : @json.Json) -> IntakeResult
 
 pub async fn report_batch(@database.DB, &ProgressSink, String, Int64, Int64, Array[Event], active~ : Bool, failed? : Bool) -> Unit
 
@@ -49,9 +54,19 @@ pub(all) enum Addressed {
 pub(all) struct Batch {
   thread_id : Int64
   channel_id : Int64
+  first_event_id : Int64
   max_event_id : Int64
+  attempt_id : Int64
+  attempt : Int32
   events : Array[Event]
   tickets : Array[TicketView]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BatchFailure {
+  Lost
+  Retry
+  Skipped
 }
 
 pub(all) struct Event {

@@ -74,7 +74,7 @@ async test "Chat snapshots cross the queue once and create Tickets and replies" 
     let event = db.query_one("SELECT content_snapshot FROM events")
     assert_eq((event.get(0) : String), "@ds fix the redirect")
     let servant = @orchestration.ensure_servant(db, channel)
-    let batch = @orchestration.begin_batch(db, servant, 1).unwrap()
+    let batch = @orchestration.begin_batch(db, servant).unwrap()
     let accepted = @orchestration.route(
       db,
       servant,
@@ -86,7 +86,7 @@ async test "Chat snapshots cross the queue once and create Tickets and replies" 
         acknowledgement=Some("On it"),
       ),
     )
-    @orchestration.finish_batch(db, servant, batch.thread_id)
+    ignore(@orchestration.finish_batch(db, servant, batch))
     let ticket = accepted.ticket_id.unwrap()
     try @tickets.detail(db, other, ticket) catch {
       @channels.NotFound => ()

@@ -168,24 +168,19 @@ pub async fn active_presence(
 ) -> ActivePresence {
   let threads =
     #|SELECT DISTINCT th.external_key
-    #|FROM dschat_tasks t
-    #|JOIN threads th ON th.id = CASE WHEN jsonb_typeof(t.args)='number' THEN (t.args #>> '{}')::bigint END
+    #|FROM servant_consumers o
+    #|JOIN threads th ON th.id=o.batch_thread_id
     #|JOIN sources s ON s.id=th.source_id
     #|JOIN channels c ON c.id=s.channel_id
-    #|WHERE t.task_name='servant.evaluate' AND t.status='running' AND s.channel_id=$1
+    #|WHERE o.channel_id=$1 AND o.batch_thread_id IS NOT NULL
     #|AND COALESCE((c.config->>'servant_enabled')::boolean,true)
   let messages =
     #|SELECT DISTINCT e.meta->>'message_id'
-    #|FROM dschat_tasks t
-    #|JOIN threads th ON th.id = CASE WHEN jsonb_typeof(t.args)='number' THEN (t.args #>> '{}')::bigint END
-    #|JOIN sources s ON s.id=th.source_id AND s.channel_id=$1
-    #|JOIN events e ON e.thread_id=th.id
-    #|JOIN dschat_message_reactions r ON r.actor_type='agent' AND r.emoji='👀'
-    #|AND r.message_id::text = e.meta->>'message_id'
-    #|WHERE t.task_name='servant.evaluate' AND t.status='running'
+    #|FROM servant_consumers o
+    #|JOIN events e ON e.thread_id=o.batch_thread_id
+    #|AND e.id>=o.batch_first_event_id AND e.id<=o.batch_last_event_id
+    #|WHERE o.channel_id=$1 AND o.batch_thread_id IS NOT NULL
     #|AND e.is_human AND e.addressed IS NOT NULL AND e.meta ? 'message_id'
-    #|AND t.started_at IS NOT NULL
-    #|AND r.created_at >= to_timestamp(t.started_at::double precision / 1000)
   {
     threads: db
     .query_all(threads, params=[channel])

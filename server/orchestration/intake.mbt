@@ -13,7 +13,7 @@ pub(all) struct IntakeResult {
 
 ///|
 /// Records one admitted Source Event on its Thread. `event_key` must be
-/// stable within the Source. Retries return the original IDs without scheduling another wakeup.
+/// stable within the Source. Retries return the original IDs without duplicating the Event.
 /// `occurred_at` is an ISO timestamp; omission uses the database clock.
 pub async fn ingest(
   db : @database.DB,
@@ -26,7 +26,6 @@ pub async fn ingest(
   addressed~ : Addressed? = None,
   occurred_at~ : String? = None,
   meta~ : Json = {},
-  queues~ : @jobs.Queues? = None,
 ) -> IntakeResult {
   require_text(thread_key, "thread key")
   require_text(event_key, "event key")
@@ -87,38 +86,18 @@ pub async fn ingest(
       }
     }
     let explicit = is_human && addressed is Some(_)
-    let wake =
-      #|SELECT COALESCE((c.config->>'servant_enabled')::boolean,true),
-      #| th.muted_until IS NOT NULL AND th.muted_until > now(),
-      #| EXISTS(SELECT 1 FROM events prev WHERE prev.thread_id=th.id
-      #|   AND prev.id<>$2 AND prev.is_human AND prev.addressed IS NOT NULL)
-      #|FROM threads th JOIN sources s ON s.id=th.source_id
-      #|JOIN channels c ON c.id=s.channel_id WHERE th.id=$1
-    let wake_row = tx.query_one(wake, params=[thread_id, event_id])
-    let enabled : Bool = wake_row.get(0)
-    let muted : Bool = wake_row.get(1)
-    let has_addressed : Bool = wake_row.get(2)
-    if explicit && muted {
-      ignore(
-        tx.execute("UPDATE threads SET muted_until=NULL WHERE id=$1", params=[
-          thread_id,
-        ]),
-      )
-    }
-    if queues is Some(q) &&
-      enabled &&
-      (explicit || has_addressed) &&
-      (explicit || !muted) {
-      if explicit {
-        ignore(@jobs.evaluate.enqueue(q.tasks, tx, args=thread_id))
-      } else {
-        let due : Int64 = tx
-          .query_one(
-            "SELECT ceil(extract(epoch from clock_timestamp() + interval '3 seconds') * 1000)::bigint",
-          )
-          .get(0)
+    if explicit {
+      let muted : Bool = tx
+        .query_one(
+          "SELECT muted_until IS NOT NULL AND muted_until > now() FROM threads WHERE id=$1",
+          params=[thread_id],
+        )
+        .get(0)
+      if muted {
         ignore(
-          @jobs.evaluate.enqueue(q.tasks, tx, args=thread_id, run_after=due),
+          tx.execute("UPDATE threads SET muted_until=NULL WHERE id=$1", params=[
+            thread_id,
+          ]),
         )
       }
     }

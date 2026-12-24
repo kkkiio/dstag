@@ -20,27 +20,46 @@ async test "a failed Servant turn acknowledges its batch and records a failed re
     let queue = @pg_tasks.PostgresTaskBackend::new(db, table="dschat_tasks")
     let queues : @jobs.Queues = { tasks: queue, }
     let ingest = @tasks.Worker::new(store=queue, queue_name=@jobs.chat_queue, tasks=[
-      @source.handler(db, queues=Some(queues)),
+      @source.handler(db),
     ])
     let llm = @faux.FauxLLM()
     let progress = @agent_reaction.sink()
-    let servant = @tasks.Worker::new(
-      store=queue,
-      queue_name=@jobs.servant_queue,
-      tasks=[@servant.handler(db, queues, llm, progress=Some(progress))],
-    )
     let message = @chat.post(db, queue, "a", channel, "@ds status?")
     assert_true(ingest.run_once())
-    assert_true(servant.run_once())
-    let task = db.query_one(
-      "SELECT status,attempts,errors::text FROM dschat_tasks WHERE task_name=$1 ORDER BY started_at DESC LIMIT 1",
-      params=[@jobs.evaluate.name],
-    )
-    assert_eq((task.get(0) : String), "failed")
-    assert_eq((task.get(1) : Int32), 1)
-    assert_true(
-      (task.get(2) : String).contains("Servant did not finish normally"),
-    )
+    @servant.consume_channel(db, queues, llm, channel, progress=Some(progress))
+    for _ in 0..<2 {
+      ignore(
+        db.execute(
+          "UPDATE servant_consumers SET next_attempt_at=now()-interval '1 second' WHERE channel_id=$1",
+          params=[channel],
+        ),
+      )
+      @servant.consume_channel(
+        db,
+        queues,
+        llm,
+        channel,
+        progress=Some(progress),
+      )
+    }
+    let attempts = db
+      .query_all(
+        "SELECT attempt,status,error FROM servant_attempts WHERE channel_id=$1 ORDER BY id",
+        params=[channel],
+      )
+      .map(row => {
+        (
+          (row.get(0) : Int32),
+          (row.get(1) : String),
+          (row.get(2) : String?).unwrap_or(""),
+        )
+      })
+    assert_eq(attempts.map(entry => (entry.0, entry.1)), [
+      (1, "failed"),
+      (2, "failed"),
+      (3, "skipped"),
+    ])
+    assert_true(attempts[2].2.contains("Servant did not finish normally"))
     let event_id : Int64 = db
       .query_one(
         "SELECT id FROM events WHERE channel_id=$1 AND content_snapshot='@ds status?'",
@@ -49,11 +68,17 @@ async test "a failed Servant turn acknowledges its batch and records a failed re
       .get(0)
     let offset : Int64 = db
       .query_one(
-        "SELECT last_event_id FROM servant_offsets WHERE thread_id=(SELECT thread_id FROM events WHERE id=$1)",
-        params=[event_id],
+        "SELECT last_event_id FROM servant_consumers WHERE channel_id=$1",
+        params=[channel],
       )
       .get(0)
     assert_eq(offset, event_id)
+    let queued : Int64 = db
+      .query_one(
+        "SELECT count(*) FROM dschat_tasks WHERE task_name='servant.evaluate'",
+      )
+      .get(0)
+    assert_eq(queued, 0L)
     let state : String = db
       .query_one(
         "SELECT state FROM dschat_message_progress WHERE message_id=$1",
